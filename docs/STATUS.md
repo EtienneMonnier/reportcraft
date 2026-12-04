@@ -67,7 +67,7 @@
   of their own, the row grown to their height, text beside them centred) and leaves lines, boxes
   and charts out with a warning.
 - A "data only" XLSX (`"dataOnly": true` with `"format": "xlsx"`, `render --format xlsx
-  --data-only`): the detail rows alone, as an Excel table (header row with filters, banded rows,
+  --data-only`, File ▸ Export Excel (data only)… in the designer): the detail rows alone, as an Excel table (header row with filters, banded rows,
   header frozen) for further analysis. Columns: the group fields (unless the detail shows them),
   then each field, formula, total or parameter of the detail band from top to bottom and left to
   right, headed by the text above it in the innermost group header, the page header or the report

@@ -92,6 +92,11 @@ fn reports_are_saved_opened_and_exported() {
         d.export(format, &out);
         assert!(std::fs::metadata(&out).is_ok_and(|m| m.len() > 100), "{format}: {}", d.status());
     }
+    let rows = dir.join("rows.xlsx");
+    d.export_rows(&rows);
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    let bytes = std::fs::read(&rows).unwrap_or_default();
+    assert!(bytes.starts_with(b"PK") && bytes.windows(13).any(|w| w == b"tables/table1"), "an Excel table inside");
     d.open_report(&dir.join("missing.json"));
     assert!(d.status().contains("missing.json"));
     let _ = std::fs::remove_dir_all(&dir);
