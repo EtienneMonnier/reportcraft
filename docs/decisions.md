@@ -1124,3 +1124,25 @@ bring the numbers into formulas.
 - The layout's run order is the same for a given report and data, so the second layout differs
   from the first only where a page count changed what is drawn.
 
+## Keep with next on the detail band and subreport headers (R2.3)
+
+`keep_with_next` was honoured on group headers only. Two more cases leave a band alone:
+
+- A group's footer (its total) at the top of a page, after the group's last row on the page
+  before. On the detail band, `keep_with_next` now keeps a group's last row with the footers that
+  close after it, and the last row of the report with the report footer too: when they don't fit
+  after the row, the row moves on with them. Rows in the middle of a group keep nothing: keeping
+  each row with the next would chain the whole group, which is `keep_together`'s job.
+- Column titles at the bottom of a page with the first line on the next. In a subreport, bands are
+  laid out on an endless page and cut into blocks the parent places; blocks now carry the band's
+  "keep" (`Mark::keep`, `Block::keep`), and the parent places a kept block only where the next one
+  fits after it (a chain of kept blocks needs room for all of them). A subreport's report header
+  with `keep_with_next` (its column titles) therefore never ends a page alone; a group header
+  inside a subreport keeps with its first row the same way.
+- The main report's header always starts page one, so it can't move: keeping it with the first
+  group would need a blank first page. It stays as it is, and `report.validate` doesn't flag it
+  (the same report may be used as a subreport). Page bands, group footers and the report footer
+  have nothing to keep with: `report.validate` warns.
+- Heights are the bands' designed heights, as for group headers (a band that grows or shrinks is
+  estimated at its design height).
+

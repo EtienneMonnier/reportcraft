@@ -382,7 +382,8 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         }
         let group = w.open.last().copied().and_then(|g| order.get(g.start..g.end)).unwrap_or(&order);
         let scope = Scope { group: Some(group), ..Scope::new(std::slice::from_ref(&row), Some(row)) };
-        w.detail(&report.detail, scope, &order)?;
+        let following = if report.detail.keep_with_next { closing_after(report, rows, &order, pos, &group_cols) } else { 0.0 };
+        w.detail(&report.detail, scope, &order, following)?;
     }
     if !order.is_empty() {
         w.close_groups(&order, order.len(), 0)?;
@@ -402,12 +403,16 @@ struct Mark {
     item: usize,
     top: f64,
     height: f64,
+    /// Never left alone at the bottom of a page: it moves on with the next block when that
+    /// doesn't fit after it (a band kept with the next one).
+    keep: bool,
 }
 
 /// A subreport's content cut at its band boundaries, items relative to each block's top.
 struct Block {
     height: f64,
     items: Vec<Item>,
+    keep: bool,
 }
 
 /// Lays a subreport out over its rows on an endless page as wide as its element, and cuts it
@@ -423,7 +428,7 @@ fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<
         for it in &mut part {
             it.y_mm -= m.top;
         }
-        blocks.push(Block { height: m.height, items: part });
+        blocks.push(Block { height: m.height, items: part, keep: m.keep });
     }
     blocks.reverse();
     Ok(blocks)
@@ -489,6 +494,20 @@ fn sorted_rows(report: &Report, rows: &RowSet, group_cols: &[usize]) -> Result<V
             .unwrap_or(Ordering::Equal)
     });
     Ok(order)
+}
+
+/// The height of what closes after the row at `pos`: the footers of the groups that end with it
+/// and, after the last row, the report footer (what a detail row kept with the next band keeps).
+fn closing_after(report: &Report, rows: &RowSet, order: &[usize], pos: usize, group_cols: &[usize]) -> f64 {
+    let Some(&row) = order.get(pos) else { return 0.0 };
+    let (from, end) = match order.get(pos + 1) {
+        None => (0, report.report_footer.height_mm),
+        Some(&next) => {
+            let changed = group_cols.iter().position(|&c| rows.value(row_of(rows, row), c) != rows.value(row_of(rows, next), c));
+            (changed.unwrap_or(group_cols.len()), 0.0)
+        }
+    };
+    report.groups.iter().skip(from).map(|g| g.footer.height_mm).sum::<f64>() + end
 }
 
 /// One past the last position of the group at `level` that starts at `start`.
@@ -834,7 +853,7 @@ impl<'a> Writer<'a> {
         if !self.fresh && self.y + fit.height + following > self.body_bottom() + 1e-9 {
             self.next_column_or_page(true, order)?;
         }
-        self.place(band, &fit, scope, true, order)?;
+        self.place(band, &fit, scope, true, order, following > 0.0)?;
         self.column_bottom = self.column_bottom.max(self.y);
         self.fresh = false;
         self.break_after = self.band_breaks_after(band, scope);
@@ -867,7 +886,7 @@ impl<'a> Writer<'a> {
     }
 
     /// Draws a band at the current height and moves below it, flowing its subreport if it has one.
-    fn place(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, order: &[usize]) -> Result<()> {
+    fn place(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, order: &[usize], keep: bool) -> Result<()> {
         let (top, item) = (self.y, self.page.items.len());
         let mut subreport = None;
         for (i, el) in band.elements.iter().enumerate().filter(|(_, e)| matches!(e.content, Content::Subreport { .. })) {
@@ -880,11 +899,11 @@ impl<'a> Writer<'a> {
         self.draw_part(band, fit, scope, columned, f64::NEG_INFINITY, cut);
         match subreport {
             None => {
-                self.marks.push(Mark { item, top, height: fit.height });
+                self.marks.push(Mark { item, top, height: fit.height, keep });
                 self.y += fit.height;
             }
             Some((i, el)) => {
-                self.marks.push(Mark { item, top, height: fit.y(i, el) });
+                self.marks.push(Mark { item, top, height: fit.y(i, el), keep });
                 self.flow_subreport((i, el), band, fit, top, scope, (columned, order))?;
             }
         }
@@ -920,8 +939,19 @@ impl<'a> Writer<'a> {
         let below = (fit.height - cut).max(0.0);
         let mut y = top + fit.y(index, el);
         let (mut moved, mut fresh) = (false, false);
-        for block in blocks {
-            if !fresh && y + block.height > self.body_bottom() + 1e-9 {
+        // A block kept with the next one needs room for both (and for the one after, when that
+        // is kept too).
+        let mut needed: Vec<f64> = blocks.iter().map(|b| b.height).collect();
+        for i in (0..blocks.len().saturating_sub(1)).rev() {
+            if blocks.get(i).is_some_and(|b| b.keep) {
+                let next = needed.get(i + 1).copied().unwrap_or(0.0);
+                if let Some(n) = needed.get_mut(i) {
+                    *n += next;
+                }
+            }
+        }
+        for (block, needed) in blocks.into_iter().zip(needed) {
+            if !fresh && y + needed > self.body_bottom() + 1e-9 {
                 self.next_column_or_page(columned, order)?;
                 y = self.y;
                 moved = true;
@@ -930,7 +960,7 @@ impl<'a> Writer<'a> {
                 fresh = false;
             }
             let left = self.left(columned) + el.x_mm;
-            self.marks.push(Mark { item: self.page.items.len(), top: y, height: block.height });
+            self.marks.push(Mark { item: self.page.items.len(), top: y, height: block.height, keep: block.keep });
             for mut it in block.items {
                 it.x_mm += left;
                 it.y_mm += y;
@@ -950,7 +980,7 @@ impl<'a> Writer<'a> {
         self.y = tail - cut;
         self.draw_part(band, fit, scope, columned, cut, f64::INFINITY);
         let end = tail + below;
-        self.marks.push(Mark { item, top: y.min(tail), height: end - y.min(tail) });
+        self.marks.push(Mark { item, top: y.min(tail), height: end - y.min(tail), keep: false });
         self.y = end;
         Ok(())
     }
@@ -1005,7 +1035,7 @@ impl<'a> Writer<'a> {
     }
 
     /// Places a detail band: down a column, or in the next cell of a row of labels.
-    fn detail(&mut self, band: &Band, scope: Scope<'_>, order: &[usize]) -> Result<()> {
+    fn detail(&mut self, band: &Band, scope: Scope<'_>, order: &[usize], following: f64) -> Result<()> {
         if band.is_empty() || !self.band_visible(band, scope) {
             return Ok(());
         }
@@ -1014,7 +1044,7 @@ impl<'a> Writer<'a> {
             self.new_page(order)?;
         }
         if !self.across() {
-            self.band_in(band, scope, order)?;
+            self.band_in_keeping(band, scope, order, following)?;
             self.rows_on_page = self.rows_on_page.saturating_add(1);
             self.page_rows.extend(scope.current);
             return Ok(());
@@ -1052,7 +1082,7 @@ impl<'a> Writer<'a> {
         if !self.fresh && (self.take_break_after() || self.band_breaks(band, scope) || self.y + fit.height > self.body_bottom() + 1e-9) {
             self.new_page(order)?;
         }
-        self.place(band, &fit, scope, false, order)?;
+        self.place(band, &fit, scope, false, order, band.keep_with_next)?;
         self.column_top = self.y;
         self.column_bottom = self.y;
         self.fresh = false;
@@ -1665,6 +1695,67 @@ mod tests {
         assert_eq!(numbers(&r), ["1 / 2", "2 / 2", "1 / 1"]);
         r.groups[0].restart_page_numbers = false;
         assert_eq!(numbers(&r), ["1 / 3", "2 / 3", "3 / 3"]);
+    }
+
+    #[test]
+    fn a_detail_row_kept_with_the_next_band_takes_the_group_footer_along() {
+        let field = |f: &str| Content::Field { field: f.into() };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 40 mm of body: two 15 mm rows, then 10 mm left for Lyon's 12 mm footer.
+        r.detail = Band { height_mm: 15.0, elements: vec![el(field("amount"))], ..Band::default() };
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            header: Band::default(),
+            footer: Band { height_mm: 12.0, elements: vec![el(Content::Text { text: "end".into() })], ..Band::default() },
+            restart_page_numbers: false,
+        });
+        let pages = |r: &Report| -> Vec<Vec<String>> {
+            layout(r, &rows(), &Params::new()).unwrap().pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect()
+        };
+        assert_eq!(pages(&r), [vec!["10", "2.5"], vec!["end", "5", "end"]], "the footer alone at the top of page two");
+        r.detail.keep_with_next = true;
+        assert_eq!(pages(&r), [vec!["10"], vec!["2.5", "end"], vec!["5", "end"]], "each group's last row goes along with its footer");
+        // The report footer follows the last row too.
+        r.groups.clear();
+        r.report_footer = Band { height_mm: 12.0, elements: vec![el(Content::Text { text: "all".into() })], ..Band::default() };
+        assert_eq!(pages(&r), [vec!["10", "5"], vec!["2.5", "all"]]);
+    }
+
+    #[test]
+    fn a_subreport_header_kept_with_the_next_band_never_ends_a_page() {
+        let field = |f: &str| Content::Field { field: f.into() };
+        let mut child = Report::new("lines");
+        child.report_header = Band { height_mm: 5.0, elements: vec![el(Content::Text { text: "Amount".into() })], ..Band::default() };
+        child.detail = Band { height_mm: 5.0, elements: vec![el(field("amount"))], ..Band::default() };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 40 mm of body: a 33 mm title, then the subreport's 5 mm header fits but not its first line.
+        r.report_header = Band { height_mm: 33.0, elements: vec![el(Content::Text { text: "title".into() })], ..Band::default() };
+        r.report_footer = Band {
+            height_mm: 5.0,
+            elements: vec![el(Content::Subreport { report: Box::new(child), dataset: "lines".into(), links: vec![], hide_when_empty: true })],
+            ..Band::default()
+        };
+        let datasets = Datasets::from([("lines".to_owned(), Arc::new(rows()))]);
+        let pages = |r: &Report| -> Vec<Vec<String>> {
+            render(r, &RowSet { columns: rows().columns, rows: vec![] }, &datasets, &Params::new(), &Cancel::default())
+                .unwrap()
+                .pages
+                .iter()
+                .map(|p| p.items.iter().map(|i| i.text.clone()).collect())
+                .collect()
+        };
+        assert_eq!(pages(&r), [vec!["title", "Amount"], vec!["10", "5", "2.5"]]);
+        if let Content::Subreport { report: child, .. } = &mut r.report_footer.elements[0].content {
+            child.report_header.keep_with_next = true;
+        }
+        assert_eq!(pages(&r), [vec!["title"], vec!["Amount", "10", "5", "2.5"]]);
     }
 
     #[test]

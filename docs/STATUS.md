@@ -118,11 +118,15 @@
 - Labels: `column_order: across` fills a row of columns with detail bands, then the next row;
   group headers and footers start a new row.
 - Group pagination: a group header kept with its first row (`keep_with_next`: never alone at the
-  bottom of a page or column), keep a group on one page when it fits, repeat its header on the pages it
-  continues on, start each group on a new page; never a blank page or an endless break.
+  bottom of a page or column), a detail band kept with what closes after a group's last row (its
+  footers, and the report footer after the last row: a total never alone at the top of a page), a
+  subreport's report header kept with its first band (column titles never end a page alone), keep
+  a group on one page when it fits, repeat its header on the pages it continues on, start each group
+  on a new page; never a blank page or an endless break. `report.validate` warns about
+  `keep_with_next` where it is ignored (page bands, footers).
 - `report.validate` / `reportcraft-cli validate`: every error and warning with its location (unknown
-  fields, text totals, undeclared parameters, elements past the margin or their band, fields in page
-  headers/footers), checked against the loaded data's columns.
+  fields, text totals, undeclared parameters, elements past the margin or their band, totals in page
+  headers), checked against the loaded data's columns.
 - Formats on fields and totals: number (decimals, grouping), currency (symbol before or after),
   percent, date (locale pattern or `strftime` pattern; ISO, SQL and RFC 3339 inputs), following the
   report's `locale` (`en`, `en-US`, `en-GB`, `fr`, `fr-CH`, `de`, `de-CH`, `es`, `it`, `nl`, `pt`), day and
@@ -299,7 +303,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 293 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 295 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
