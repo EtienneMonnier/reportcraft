@@ -952,7 +952,10 @@ impl Report {
 }
 
 /// A chart's fields against the data's columns, and a chart where no rows are summarised.
-fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, repeating: bool) -> Vec<Diagnostic> {
+/// What a total in a page header gets.
+const PAGE_HEADER_TOTALS: &str = "a page header is drawn before its page is laid out and totals no rows: put page totals in the page footer (a running total over \"report\" works here)";
+
+fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     if let Some(cols) = columns {
         for f in fields {
@@ -962,8 +965,8 @@ fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, repea
             }
         }
     }
-    if repeating {
-        out.push(Diagnostic::warning(at, "page headers and footers summarise no rows: this chart is empty"));
+    if no_rows {
+        out.push(Diagnostic::warning(at, "a page header totals no rows: this chart is empty (in the page footer, it charts the page's rows)"));
     }
     out
 }
@@ -1056,9 +1059,11 @@ impl Report {
         let mut elements = 0usize;
         for (band_name, band) in self.bands() {
             let repeating = band_name == "page_header" || band_name == "page_footer";
+            // A page header is drawn before its page is laid out: it totals no rows.
+            let no_rows = band_name == "page_header";
             let spans_page = repeating || band_name.starts_with("report_");
             let (width, edge) = if spans_page || self.page.columns <= 1 { (full_width, "the right margin") } else { (column_width, "its column") };
-            out.extend(self.check_conditions(&band_name, band, columns, repeating));
+            out.extend(self.check_conditions(&band_name, band, columns, repeating, no_rows));
             for (i, el) in band.elements.iter().enumerate() {
                 elements += 1;
                 let at = format!("{band_name}.elements[{i}]");
@@ -1076,18 +1081,13 @@ impl Report {
                     Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } if column(field) == Some(None) => {
                         out.push(Diagnostic::error(&at, unknown(field)));
                     }
-                    Content::Chart { category, value, .. } => out.extend(check_chart(&at, [category, value], columns, repeating)),
+                    Content::Chart { category, value, .. } => out.extend(check_chart(&at, [category, value], columns, no_rows)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
-                        out.extend(check_chart(&at, [rows, across], columns, repeating));
+                        out.extend(check_chart(&at, [rows, across], columns, no_rows));
                         out.extend(check_chart(&at, [value, value], columns, false).into_iter().take(1));
                     }
-                    Content::Field { .. }
-                    | Content::Aggregate { .. }
-                    | Content::Barcode { field: Some(_), .. }
-                    | Content::Image { field: Some(_), .. }
-                        if repeating =>
-                    {
-                        out.push(Diagnostic::warning(&at, "page headers and footers have no current row: this shows nothing"));
+                    Content::Aggregate { .. } if no_rows => {
+                        out.push(Diagnostic::warning(&at, PAGE_HEADER_TOTALS));
                     }
                     Content::Aggregate { function: AggregateFn::Sum | AggregateFn::Avg | AggregateFn::Min | AggregateFn::Max, field } => {
                         if let Some(Some(c)) = column(field)
@@ -1103,7 +1103,7 @@ impl Report {
                             out.push(Diagnostic::warning(&at, problem));
                         }
                     }
-                    Content::Formula { expression } => out.extend(self.check_formula(&at, expression, columns, repeating)),
+                    Content::Formula { expression } => out.extend(self.check_formula(&at, expression, columns, no_rows)),
                     Content::Parameter { name } if !self.parameters.iter().any(|p| &p.name == name) => {
                         out.push(Diagnostic::warning(
                             &at,
@@ -1130,10 +1130,10 @@ impl Report {
     }
 
     /// A band's `visible_if` and page breaks, and its elements' `visible_if`.
-    fn check_conditions(&self, band_name: &str, band: &Band, columns: Option<&[Column]>, repeating: bool) -> Vec<Diagnostic> {
+    fn check_conditions(&self, band_name: &str, band: &Band, columns: Option<&[Column]>, repeating: bool, no_rows: bool) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         if let Some(c) = &band.visible_if {
-            out.extend(self.check_formula(&format!("{band_name}.visible_if"), c, columns, repeating));
+            out.extend(self.check_formula(&format!("{band_name}.visible_if"), c, columns, no_rows));
         }
         for (what, breaks) in [("page_break_before_if", &band.page_break_before_if), ("page_break_after_if", &band.page_break_after_if)] {
             match breaks {
@@ -1156,15 +1156,16 @@ impl Report {
         for (i, el) in band.elements.iter().enumerate() {
             for (what, c) in [("visible_if", &el.visible_if), ("color_formula", &el.color_formula), ("background_formula", &el.background_formula)] {
                 if let Some(c) = c {
-                    out.extend(self.check_formula(&format!("{band_name}.elements[{i}].{what}"), c, columns, repeating));
+                    out.extend(self.check_formula(&format!("{band_name}.elements[{i}].{what}"), c, columns, no_rows));
                 }
             }
         }
         out
     }
 
-    /// A formula's fields against the data, its parameters against the declarations.
-    fn check_formula(&self, at: &str, expression: &str, columns: Option<&[Column]>, repeating: bool) -> Vec<Diagnostic> {
+    /// A formula's fields against the data, its parameters against the declarations; `no_rows`
+    /// in a band that totals no rows (the page header).
+    fn check_formula(&self, at: &str, expression: &str, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         let expr = match reportcraft_expr::parse(expression) {
             Ok(e) => e,
@@ -1187,8 +1188,8 @@ impl Report {
                 ));
             }
         }
-        if repeating && (expr.uses_row() || expr.uses_ranges()) {
-            out.push(Diagnostic::warning(at, "page headers and footers have no current row: fields in this formula are blank"));
+        if no_rows && expr.summarises_band() {
+            out.push(Diagnostic::warning(at, PAGE_HEADER_TOTALS));
         }
         out
     }
@@ -1343,7 +1344,7 @@ mod tests {
         let at = |loc: &str, sev| found.iter().any(|d| d.location == loc && d.severity == sev);
         assert!(at("groups[0]", Severity::Error));
         assert!(!found.iter().any(|d| d.location == "sort[0]"), "a known sort field is fine");
-        assert!(at("page_header.elements[0]", Severity::Warning));
+        assert!(!at("page_header.elements[0]", Severity::Warning), "a page header reads its page's first row");
         assert!(at("detail.elements[0]", Severity::Error));
         assert_eq!(found.iter().filter(|d| d.location == "detail.elements[1]").count(), 3, "past the margin, below its band, a text total");
         assert!(at("detail.elements[2]", Severity::Warning));
@@ -1643,7 +1644,13 @@ mod tests {
         assert!(!found.iter().any(|d| d.location == "detail.elements[0]" && d.severity == Severity::Error), "formula names are fields: {found:?}");
         assert!(has("detail.elements[1]", Severity::Error, "unknown field `nope`"));
         assert!(has("detail.elements[2]", Severity::Error, "ends"));
-        assert!(has("page_footer.elements[0]", Severity::Warning, "no current row"));
+        assert!(!found.iter().any(|d| d.location.starts_with("page_footer")), "a page footer reads its page's rows: {found:?}");
+        r.page_header =
+            Band { height_mm: 5.0, elements: vec![el("SUM([price])"), el("RUNNINGSUM([price], \"report\") - [price]")], ..Band::default() };
+        let found = r.check(Some(&columns));
+        let has = |loc: &str, sev, text: &str| found.iter().any(|d| d.location == loc && d.severity == sev && d.message.contains(text));
+        assert!(has("page_header.elements[0]", Severity::Warning, "put page totals in the page footer"), "{found:?}");
+        assert!(!found.iter().any(|d| d.location == "page_header.elements[1]"), "brought forward: {found:?}");
         let clash = [Column { name: "NET".into(), field_type: FieldType::Number }, Column { name: "price".into(), field_type: FieldType::Number }];
         assert!(r.check(Some(&clash)).iter().any(|d| d.location == "formulas[0]" && d.message.contains("name of a data field")));
         let read: Report = serde_json::from_str(&r.to_json().unwrap()).unwrap();
@@ -1694,7 +1701,7 @@ mod tests {
         let has = |loc: &str, sev, text: &str| found.iter().any(|d| d.location == loc && d.severity == sev && d.message.contains(text));
         assert!(has("detail.visible_if", Severity::Error, "unknown field `nope`"), "{found:?}");
         assert!(!found.iter().any(|d| d.location.starts_with("detail.page_break") || d.location.starts_with("detail.elements[0].visible_if")));
-        assert!(has("page_footer.visible_if", Severity::Warning, "no current row"));
+        assert!(!found.iter().any(|d| d.location == "page_footer.visible_if"), "it reads the page's last row");
         assert!(has("page_footer.page_break_before_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.page_break_after_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.rows_per_page", Severity::Warning, "only the detail band"));
@@ -1865,6 +1872,6 @@ mod tests {
         let mut in_header = with(by_field);
         in_header.page_header = std::mem::take(&mut in_header.detail);
         let columns = [Column { name: "photo".into(), field_type: FieldType::Text }];
-        assert!(in_header.check(Some(&columns)).iter().any(|d| d.message.contains("no current row")));
+        assert!(in_header.check(Some(&columns)).is_empty(), "a page header's picture comes from its page's first row");
     }
 }

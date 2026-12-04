@@ -163,6 +163,9 @@ fn running_totals_add_up_to_the_current_row() {
     let wrong = parse("RUNNINGSUM([a], \"page\")").unwrap_err();
     assert!(wrong.message.contains("RUNNINGSUM([amount], [branch])"), "{}", wrong.message);
     assert!(parse("RUNNINGSUM([a], 1)").is_err());
+    let band = |f: &str| parse(f).unwrap_or_else(|e| panic!("{e}")).summarises_band();
+    assert!(band("RUNNINGSUM([a])") && band("1 + SUM([a])") && band("COUNTIF([a], \">1\")"));
+    assert!(!band("RUNNINGSUM([a], \"report\") - [a]") && !band("RUNNINGCOUNT([a], [b])") && !band("ROUND([a], 2)"));
     struct Scoped;
     impl Env for Scoped {
         fn field(&self, _: &str) -> Val {

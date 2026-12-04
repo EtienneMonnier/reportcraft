@@ -91,6 +91,20 @@ impl Expr {
         found
     }
 
+    /// Whether the formula totals the rows its band summarises: an aggregate, or a running total
+    /// without a field or `"report"` to run over.
+    pub fn summarises_band(&self) -> bool {
+        let mut found = false;
+        self.visit(&mut |e| {
+            found |= match e {
+                Expr::Call { func: Func::RunningSum | Func::RunningCount, args, .. } => args.len() < 2,
+                Expr::Call { func, args, .. } => (0..args.len()).any(|i| func.takes_range(i)),
+                _ => false,
+            }
+        });
+        found
+    }
+
     /// Whether the formula reads the current row (a field, or a running total up to it).
     pub fn uses_row(&self) -> bool {
         let mut found = false;

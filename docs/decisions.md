@@ -1083,3 +1083,25 @@ scope. ReportCraft takes a second argument:
 - Speed: the report's order is walked once per field, function and reset field, and kept with
   each row's position (`formula::Memo`), as the band running totals are.
 
+## Page totals (R2.2)
+
+Long lists printed on paper carry a page total and the amount carried forward at the foot of each
+page, and the amount brought forward at the top of the next. Until now page headers and footers
+read a row (their page's first or last) but totalled none.
+
+- A page footer totals the detail rows placed on its page: the writer keeps them as it places
+  them, so whatever moved a row to the next page (a page break, a group kept together, labels
+  across) is already settled. `SUM([amount])` and sum elements are the page total; `RUNNINGSUM`
+  without a scope runs over the page's rows; `RUNNINGSUM([amount], "report")` is the amount
+  carried forward. Group headers and footers and the report's bands aren't detail rows and don't
+  count.
+- A page header is drawn before its page is laid out, so it totals no rows; it reads the page's
+  first row, so `RUNNINGSUM([amount], "report") - [amount]` is the amount brought forward. Totals
+  there would need a second pass, as "page N / M" has; they are on the roadmap, and
+  `report.validate` warns about them (an aggregate or a band running total in the page header).
+- The old warning that page headers and footers "have no current row" went: it predates page
+  bands reading their page's row (R4.1). Fields, pictures and conditions in page bands are fine.
+- Rows read through a subreport (an imported invoice's lines) belong to the subreport, not to the
+  page's detail rows: page totals over them are on the roadmap. A detail row whose subreport runs
+  over several pages counts on the page it ends on.
+
