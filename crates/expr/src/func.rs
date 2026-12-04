@@ -58,6 +58,9 @@ pub enum Func {
     // Dates
     Today,
     Now,
+    // Pages
+    PageNumber,
+    TotalPages,
     Date,
     DateValue,
     Year,
@@ -127,6 +130,8 @@ const CATALOGUE: &[(&str, Func, usize, usize)] = &[
     ("TEXT", Func::Text, 2, 2),
     ("TODAY", Func::Today, 0, 0),
     ("NOW", Func::Now, 0, 0),
+    ("PAGENUMBER", Func::PageNumber, 0, 0),
+    ("TOTALPAGES", Func::TotalPages, 0, 0),
     ("DATE", Func::Date, 3, 3),
     ("DATEVALUE", Func::DateValue, 1, 1),
     ("YEAR", Func::Year, 1, 1),

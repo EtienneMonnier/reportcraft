@@ -168,7 +168,38 @@ pub fn render_with_files(
     report.validate()?;
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
     let computed = formula::with_formulas(report, rows, params, cancel)?;
-    Ok(run(report, computed.as_ref().unwrap_or(rows), &ctx)?.into_document())
+    Ok(run_paged(report, computed.as_ref().unwrap_or(rows), &ctx)?.into_document())
+}
+
+/// Lays the report out; again, with the page counts the first layout found, when a formula
+/// shows `TOTALPAGES()` (until they no longer change, at most three times in all).
+fn run_paged<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>) -> Result<Writer<'a>> {
+    let mut w = run(report, rows, ctx, None)?;
+    if !uses_total_pages(report) {
+        return Ok(w);
+    }
+    for _ in 0..2 {
+        let totals = w.run_totals();
+        let again = run(report, rows, ctx, Some(totals.clone()))?;
+        let settled = again.run_totals() == totals;
+        w = again;
+        if settled {
+            break;
+        }
+    }
+    Ok(w)
+}
+
+/// Whether a formula of the report's bands (elements and conditions) shows `TOTALPAGES()`.
+fn uses_total_pages(report: &Report) -> bool {
+    let uses = |f: &String| reportcraft_expr::parse(f).is_ok_and(|e| e.uses_total_pages());
+    report.bands().into_iter().any(|(_, band)| {
+        [&band.visible_if, &band.page_break_before_if, &band.page_break_after_if].into_iter().flatten().any(uses)
+            || band.elements.iter().any(|el| {
+                matches!(&el.content, Content::Formula { expression } if uses(expression))
+                    || [&el.visible_if, &el.color_formula, &el.background_formula].into_iter().flatten().any(uses)
+            })
+    })
 }
 
 /// `render`, on one endless page as wide as the report's body, for writers that don't paginate
@@ -206,7 +237,8 @@ pub fn render_continuous_with_files(
     let endless = Report { page, groups, page_footer: Band::default(), ..report.clone() };
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
     let computed = formula::with_formulas(&endless, rows, params, cancel)?;
-    let mut doc = run(&endless, computed.as_ref().unwrap_or(rows), &ctx)?.into_document();
+    // One page: page 1 of 1.
+    let mut doc = run(&endless, computed.as_ref().unwrap_or(rows), &ctx, Some(vec![1]))?.into_document();
     // Nothing goes below the last item.
     doc.height_mm = doc.pages.iter().flat_map(|p| &p.items).map(|i| i.y_mm + i.height_mm).fold(0.0, f64::max);
     Ok(doc)
@@ -256,8 +288,18 @@ pub fn evaluate_formula(report: &Report, rows: &RowSet, params: &Params, express
     let memo = formula::Memo::default();
     let now = formula::now(params);
     let at = |current: Option<usize>| {
-        let env =
-            formula::BandEnv { report, rows, current, summary: &all, order: &all, params, now, memo: &memo, locale: formula::locale_of(report) };
+        let env = formula::BandEnv {
+            report,
+            rows,
+            current,
+            summary: &all,
+            order: &all,
+            pages: (None, None),
+            params,
+            now,
+            memo: &memo,
+            locale: formula::locale_of(report),
+        };
         formula::to_value(reportcraft_expr::evaluate(&expr, &env))
     };
     if all.is_empty() {
@@ -277,8 +319,9 @@ struct Context<'a> {
     depth: usize,
 }
 
-/// Lays a (validated) report out and hands back the writer with every page.
-fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>) -> Result<Writer<'a>> {
+/// Lays a (validated) report out and hands back the writer with every page; `page_totals` are
+/// each page's page count from an earlier layout, for `TOTALPAGES()`.
+fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals: Option<Vec<usize>>) -> Result<Writer<'a>> {
     let cancel = ctx.cancel;
     let group_cols = report
         .groups
@@ -288,6 +331,7 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>) -> Result<Wr
     let order = sorted_rows(report, rows, &group_cols)?;
     let mut w = Writer::new(report, rows, ctx);
     w.order.clone_from(&order);
+    w.page_totals = page_totals;
     w.next_row = order.first().copied();
     // Page one: the report header comes first, then the page header.
     w.start_page(false, &order)?;
@@ -370,7 +414,7 @@ struct Block {
 /// into the blocks the parent places one after another.
 fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<Vec<Block>> {
     let computed = formula::with_formulas(child, rows, ctx.params, ctx.cancel)?;
-    let w = run(child, computed.as_ref().unwrap_or(rows), ctx)?;
+    let w = run(child, computed.as_ref().unwrap_or(rows), ctx, None)?;
     let mut items: Vec<Item> = w.pages.into_iter().flat_map(|p| p.items).collect();
     let marks = w.marks;
     let mut blocks = Vec::with_capacity(marks.len());
@@ -626,6 +670,8 @@ struct Writer<'a> {
     conditions: HashMap<usize, Option<Box<reportcraft_expr::Expr>>>,
     memo: formula::Memo,
     now: Option<chrono::NaiveDateTime>,
+    /// For each page, its run's page count from an earlier layout (`TOTALPAGES()`).
+    page_totals: Option<Vec<usize>>,
     /// The report's rows in the order they are laid out (what running totals over the report run over).
     order: Vec<usize>,
 }
@@ -648,6 +694,7 @@ impl<'a> Writer<'a> {
             conditions: HashMap::new(),
             memo: formula::Memo::default(),
             now: formula::now(ctx.params),
+            page_totals: None,
             locale,
             pages: Vec::new(),
             page: Page::default(),
@@ -1253,6 +1300,7 @@ impl<'a> Writer<'a> {
                     current: scope.current,
                     summary: scope.group.unwrap_or(scope.rows),
                     order: &self.order,
+                    pages: self.page_numbers(),
                     params: self.params,
                     now: self.now,
                     memo: &self.memo,
@@ -1318,6 +1366,7 @@ impl<'a> Writer<'a> {
             current: scope.current,
             summary: scope.group.unwrap_or(scope.rows),
             order: &self.order,
+            pages: self.page_numbers(),
             params: self.params,
             now: self.now,
             memo: &self.memo,
@@ -1359,15 +1408,40 @@ impl<'a> Writer<'a> {
         (text, keep.then(|| Cell { value, format: format.cloned() }))
     }
 
-    fn into_document(mut self) -> Document {
+    /// The page `page` (counted from 0) is in its run of pages numbered together: from the last
+    /// restart at or before it.
+    fn number_of(&self, page: usize) -> usize {
+        page - self.restarts.iter().rev().find(|&&r| r <= page).copied().unwrap_or(0) + 1
+    }
+
+    /// For each page, how many pages its run of pages numbered together has.
+    fn run_totals(&self) -> Vec<usize> {
         let count = self.pages.len();
+        (0..count)
+            .map(|page| {
+                let first = self.restarts.iter().rev().find(|&&r| r <= page).copied().unwrap_or(0);
+                let next = self.restarts.iter().find(|&&r| r > page).copied().unwrap_or(count);
+                next.saturating_sub(first)
+            })
+            .collect()
+    }
+
+    /// `PAGENUMBER()` and `TOTALPAGES()` for the page being laid out; neither in a subreport
+    /// (laid out on a page of its own, then cut and placed).
+    fn page_numbers(&self) -> (Option<usize>, Option<usize>) {
+        if self.depth > 0 {
+            return (None, None);
+        }
+        let page = self.pages.len();
+        (Some(self.number_of(page)), self.page_totals.as_ref().and_then(|t| t.get(page).copied()))
+    }
+
+    fn into_document(mut self) -> Document {
+        let totals = self.run_totals();
         for (page, item) in std::mem::take(&mut self.page_number_items) {
-            // The run of pages numbered together: from the last restart at or before this page
-            // to the next one.
-            let first = self.restarts.iter().rev().find(|&&r| r <= page).copied().unwrap_or(0);
-            let next = self.restarts.iter().find(|&&r| r > page).copied().unwrap_or(count);
+            let text = format!("{} / {}", self.number_of(page), totals.get(page).copied().unwrap_or(0));
             if let Some(it) = self.pages.get_mut(page).and_then(|p| p.items.get_mut(item)) {
-                it.text = format!("{} / {}", page - first + 1, next.saturating_sub(first));
+                it.text = text;
             }
         }
         let (width_mm, height_mm) = self.report.page.size();
@@ -1815,6 +1889,41 @@ mod tests {
             [vec!["brought 0", "10", "5", "page 15 in 2, carried 15"], vec!["brought 15", "2.5", "17.5", "page 2.5 in 1, carried 17.5"],],
             "the report footer's total isn't a detail row of its page"
         );
+    }
+
+    #[test]
+    fn formulas_read_the_page_number_and_the_page_count() {
+        let f = |e: &str| el(Content::Formula { expression: e.into() });
+        let band = |h: f64, elements: Vec<Element>| Band { height_mm: h, elements, ..Band::default() };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 60 - 2 * 10 - 5 = 35 mm of body: one 20 mm row per page.
+        r.detail = band(20.0, vec![el(Content::Field { field: "amount".into() })]);
+        r.page_footer = band(5.0, vec![f("\"Page \" & PAGENUMBER() & \" of \" & TOTALPAGES()")]);
+        let mut last = f("\"last page\"");
+        last.visible_if = Some("PAGENUMBER() = TOTALPAGES()".into());
+        r.page_footer.elements.push(last);
+        let pages = |doc: &Document| -> Vec<Vec<String>> { doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect() };
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(pages(&doc), [vec!["10", "Page 1 of 3"], vec!["5", "Page 2 of 3"], vec!["2.5", "Page 3 of 3", "last page"]]);
+        // A group numbering its own pages: each branch counts from 1.
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: true,
+            header: Band::default(),
+            footer: Band::default(),
+            restart_page_numbers: true,
+        });
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(pages(&doc), [vec!["10", "Page 1 of 2"], vec!["2.5", "Page 2 of 2", "last page"], vec!["5", "Page 1 of 1", "last page"]]);
+        // Without TOTALPAGES, one layout; a spreadsheet is one page.
+        r.page_footer.elements.clear();
+        r.detail.elements.push(f("PAGENUMBER() & \"/\" & TOTALPAGES()"));
+        let doc = render_continuous(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+        assert!(texts(&doc).iter().filter(|t| t.contains('/')).all(|t| t == "1/1"), "{:?}", texts(&doc));
     }
 
     #[test]

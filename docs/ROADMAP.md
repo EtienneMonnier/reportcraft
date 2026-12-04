@@ -68,7 +68,8 @@ Anything marked **decision** waits for a maintainer.
       - [ ] Page totals in page headers (needs the page laid out first: a second pass)
   - [ ] Totals in named formulas (a computed field that reads its group's sum)
   - [x] Formulas on element properties: visibility and page breaks (R2.10), colour and background (R2.4)
-  - [ ] `PAGENUMBER()` / `TOTALPAGES()` in formulas (needs a second pass, as "page N / M" does)
+  - [x] `PAGENUMBER()` / `TOTALPAGES()` in formulas: the report laid out again with the first layout's page counts when `TOTALPAGES()` is shown (#8)
+    - [ ] Page numbers in subreports (today `#N/A`: a subreport is laid out on a page of its own, then cut)
   - [ ] A formula editor in the designer with the function list, field names and live errors (R3)
 - [x] R2.3 Keep-together, repeat group header on new page, page break before group (#9)
   - [x] Keep a band with the next one (a group header never alone at the bottom of a page): `keep_with_next` on group headers

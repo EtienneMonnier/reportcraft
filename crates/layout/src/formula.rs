@@ -202,6 +202,8 @@ pub(crate) struct BandEnv<'a> {
     pub summary: &'a [usize],
     /// Every row of the report, in its order (what `"report"` running totals run over).
     pub order: &'a [usize],
+    /// The page number and page count (`PAGENUMBER()`, `TOTALPAGES()`), when known.
+    pub pages: (Option<usize>, Option<usize>),
     pub params: &'a Params,
     pub now: Option<NaiveDateTime>,
     pub memo: &'a Memo,
@@ -260,6 +262,14 @@ impl Env for BandEnv<'_> {
 
     fn locale(&self) -> reportcraft_expr::Locale {
         self.locale
+    }
+
+    fn page_number(&self) -> Option<usize> {
+        self.pages.0
+    }
+
+    fn total_pages(&self) -> Option<usize> {
+        self.pages.1
     }
 
     fn running(&self, name: &str, func: reportcraft_expr::Func, over: RunningScope<'_>) -> std::result::Result<Val, ExprError> {

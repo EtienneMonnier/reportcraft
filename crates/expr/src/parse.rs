@@ -105,6 +105,20 @@ impl Expr {
         found
     }
 
+    /// Whether the formula reads the page it is on (`PAGENUMBER()`, `TOTALPAGES()`).
+    pub fn uses_pages(&self) -> bool {
+        let mut found = false;
+        self.visit(&mut |e| found |= matches!(e, Expr::Call { func: Func::PageNumber | Func::TotalPages, .. }));
+        found
+    }
+
+    /// Whether the formula needs the page count (`TOTALPAGES()`), known after a first layout.
+    pub fn uses_total_pages(&self) -> bool {
+        let mut found = false;
+        self.visit(&mut |e| found |= matches!(e, Expr::Call { func: Func::TotalPages, .. }));
+        found
+    }
+
     /// Whether the formula reads the current row (a field, or a running total up to it).
     pub fn uses_row(&self) -> bool {
         let mut found = false;
