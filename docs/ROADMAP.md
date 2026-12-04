@@ -73,7 +73,9 @@ Anything marked **decision** waits for a maintainer.
   - [ ] A formula editor in the designer with the function list, field names and live errors (R3)
 - [x] R2.3 Keep-together, repeat group header on new page, page break before group (#9)
   - [x] Keep a band with the next one (a group header never alone at the bottom of a page): `keep_with_next` on group headers
-  - [ ] `keep_with_next` on other bands (a detail row with the group footer, a report header with the first group)
+  - [x] `keep_with_next` on other bands: a detail row with the footers closing after it (and the report footer), a subreport's report header with its first band (#9)
+    - [ ] The main report's header kept with the first group (today it always starts page one, so it can't move; a "keep with next" there would need a blank first page)
+    - [ ] Turn it on in imported QWeb templates where Odoo's tables keep their header row with the first line
   - [ ] Widow/orphan control for detail rows (at least N rows of a group on a page)
 - [x] R2.4 Lines and boxes in bands (#10)
   - [x] Images in bands: PNG or JPEG embedded in the report or read from a field (base64, `data:` URI, or a database blob), kept in proportion or stretched, in HTML, PDF, DOCX and the designer (#10)

@@ -330,8 +330,10 @@ pub struct Band {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows_per_page: Option<u32>,
     /// Never print this band alone at the bottom of a page or column: when what follows it
-    /// doesn't fit after it, it moves on too. Honoured on group headers, where what follows is
-    /// the inner groups' headers and the first detail row.
+    /// doesn't fit after it, it moves on too. Honoured on group headers (what follows is the
+    /// inner groups' headers and the first detail row), on the detail band (a group's last row
+    /// and the footers that close after it, and the report footer after the last row), and on a
+    /// subreport's report header (its first band: column titles never end a page alone).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_with_next: bool,
     /// Elements that aren't drawn (hidden by `visible_if`, or text with nothing to show) give
@@ -1156,6 +1158,12 @@ impl Report {
                 "only page headers and footers skip the first page: this is ignored",
             ));
         }
+        if band.keep_with_next && (repeating || band_name == "report_footer" || band_name.ends_with(".footer")) {
+            out.push(Diagnostic::warning(
+                format!("{band_name}.keep_with_next"),
+                "only group headers, the detail band and the report header keep with what follows: this is ignored",
+            ));
+        }
         if band.rows_per_page.is_some() && band_name != "detail" {
             out.push(Diagnostic::warning(format!("{band_name}.rows_per_page"), "only the detail band counts its rows per page: this is ignored"));
         }
@@ -1711,6 +1719,12 @@ mod tests {
         assert!(has("page_footer.page_break_before_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.page_break_after_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.rows_per_page", Severity::Warning, "only the detail band"));
+        assert!(!found.iter().any(|d| d.location.ends_with("keep_with_next")));
+        r.page_footer.keep_with_next = true;
+        r.detail.keep_with_next = true;
+        let found = r.check(Some(&columns));
+        assert!(found.iter().any(|d| d.location == "page_footer.keep_with_next" && d.message.contains("ignored")), "{found:?}");
+        assert!(!found.iter().any(|d| d.location == "detail.keep_with_next"));
         r.detail.page_break_after_if = Some("[qty] = ".into());
         assert!(r.validate().unwrap_err().to_string().contains("detail: page_break_after_if"));
         r.detail.page_break_after_if = Some("[qty] = 0".into());
