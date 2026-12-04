@@ -106,7 +106,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Barcodes as images in DOCX
   - [x] Barcodes as images in XLSX
   - [x] A "data only" XLSX: detail rows as a table with a header row (no group or report bands), for further analysis (#13)
-    - [ ] Choose it in the designer's export (today `report.render` with `dataOnly`, or `render --data-only`)
+    - [x] Choose it in the designer's export: File ▸ Export Excel (data only)… (#13)
     - [ ] Data only in CSV too, and the subreports' rows as tables of their own
   - [ ] One sheet per group, or per subreport, as an option
   - [ ] XLSX and DOCX in the browser build (the writers build for wasm; the clock-free path needs checking)
