@@ -287,7 +287,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.render",
         label: "Render",
         menu: "Report",
-        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
+        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
         access: Access::Read,
         run: report_render,
     },
@@ -1428,6 +1428,25 @@ fn render_office(_: &Session, _: &reportcraft_layout::Document, format: &str, _:
     Err(bad("report.render", format!("{format} export is not available in the browser build yet")))
 }
 
+/// The report's detail rows as an XLSX table, base64-encoded (`xlsxBase64`).
+#[cfg(not(target_arch = "wasm32"))]
+fn render_table(s: &Session, table: &reportcraft_layout::DataTable, cancel: &reportcraft_core::Cancel) -> EngineResult<Json> {
+    let out = reportcraft_office::table_to_xlsx(table, cancel)?;
+    Ok(json!({
+        "rows": table.rows.len(),
+        "columns": table.columns.iter().map(|c| c.label.clone()).collect::<Vec<_>>(),
+        "bytes": out.bytes.len(),
+        "warnings": out.warnings,
+        "refreshedAt": s.refreshed_at,
+        "xlsxBase64": crate::base64::encode(&out.bytes),
+    }))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn render_table(_: &Session, _: &reportcraft_layout::DataTable, _: &reportcraft_core::Cancel) -> EngineResult<Json> {
+    Err(bad("report.render", "xlsx export is not available in the browser build yet"))
+}
+
 /// The system's printers (CUPS queues, or the Windows spooler's printers).
 #[cfg(not(target_arch = "wasm32"))]
 fn file_printers(_: &mut Session, _: &Json) -> EngineResult<Json> {
@@ -1537,6 +1556,13 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     let format = params.get("format").and_then(Json::as_str).unwrap_or("html");
     if !["html", "pdf", "json", "xlsx", "docx"].contains(&format) {
         return Err(bad("report.render", format!("unknown format `{format}` (html, pdf, xlsx, docx or json)")));
+    }
+    if params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false) {
+        if format != "xlsx" {
+            return Err(bad("report.render", "`dataOnly` is for the xlsx format"));
+        }
+        let table = reportcraft_layout::detail_table(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params))?;
+        return render_table(s, &table, &render_limit(s, params));
     }
     // A spreadsheet isn't paginated: one continuous sheet, the page header once at the top.
     let files = picture_files(s);

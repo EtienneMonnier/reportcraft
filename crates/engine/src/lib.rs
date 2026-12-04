@@ -525,6 +525,19 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_detail_rows_as_an_xlsx_table() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let r = s.execute("report.render", &json!({"format": "xlsx", "dataOnly": true})).unwrap();
+        assert_eq!(r["columns"], json!(["branch", "Item", "Days", "Amount"]), "the group field, then the page header's titles");
+        assert_eq!(r["rows"], json!(s.rows.rows.len()));
+        let bytes = base64::decode(r["xlsxBase64"].as_str().unwrap()).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+        let err = s.execute("report.render", &json!({"format": "pdf", "dataOnly": true})).unwrap_err().to_string();
+        assert!(err.contains("dataOnly"), "{err}");
+    }
+
+    #[test]
     fn print_says_what_it_would_send_until_confirmed() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

@@ -1,6 +1,6 @@
 # Status
 
-> **Last updated:** 2026-11-23 · Stage: foundation (pre-alpha)
+> **Last updated:** 2026-12-04 · Stage: foundation (pre-alpha)
 
 ## Works
 - Report definitions in JSON, validated, with a format version.
@@ -66,6 +66,13 @@
   images and barcodes as pictures anchored on the row of the line they stand beside (in a column
   of their own, the row grown to their height, text beside them centred) and leaves lines, boxes
   and charts out with a warning.
+- A "data only" XLSX (`"dataOnly": true` with `"format": "xlsx"`, `render --format xlsx
+  --data-only`): the detail rows alone, as an Excel table (header row with filters, banded rows,
+  header frozen) for further analysis. Columns: the group fields (unless the detail shows them),
+  then each field, formula, total or parameter of the detail band from top to bottom and left to
+  right, headed by the text above it in the innermost group header, the page header or the report
+  header (else the field's name or the formula); values typed with their number format, rows in
+  the report's order, rows the detail band hides left out, elements it hides blank.
 - Printing through craft-libs' `craft-print` (CUPS `lp` on Linux and macOS, the Windows print API):
   `file.printers` lists the printers, `file.print` renders the report to PDF and sends it with
   printer, copies (1–99), collation, duplex, grayscale, exact size or shrink to fit, and page ranges
@@ -284,7 +291,7 @@
 - Page headers and footers read a row: the header the first row placed on its page, the footer
   the last one (a field in a page header shows the document the page belongs to); they still
   total no rows.
-- CLI and MCP server reaching every command. 283 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 289 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

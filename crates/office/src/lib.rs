@@ -13,7 +13,7 @@ mod png;
 mod xlsx;
 
 pub use docx::to_docx;
-pub use xlsx::to_xlsx;
+pub use xlsx::{table_to_xlsx, to_xlsx};
 
 use reportcraft_layout::Item;
 
