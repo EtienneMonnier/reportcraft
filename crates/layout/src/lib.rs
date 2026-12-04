@@ -602,6 +602,8 @@ struct Writer<'a> {
     break_after: bool,
     /// Detail rows placed on the page (for `rows_per_page`).
     rows_on_page: u32,
+    /// Those rows, in order: what the page footer totals.
+    page_rows: Vec<usize>,
     /// Pages where the numbering starts again at 1 (a group numbering its own pages starts on
     /// them), in order.
     restarts: Vec<usize>,
@@ -659,6 +661,7 @@ impl<'a> Writer<'a> {
             page_number_items: Vec::new(),
             break_after: false,
             rows_on_page: 0,
+            page_rows: Vec::new(),
             restarts: Vec::new(),
             next_row: None,
             last_row: None,
@@ -677,6 +680,7 @@ impl<'a> Writer<'a> {
         self.page = Page::default();
         self.y = self.report.page.margin_mm;
         self.rows_on_page = 0;
+        self.page_rows.clear();
         self.column = 0;
         self.row_height = 0.0;
         self.column_top = self.y;
@@ -717,7 +721,7 @@ impl<'a> Writer<'a> {
     }
 
     /// The page header, reading the row the page starts with (a document's letterhead when each
-    /// document starts a page). It summarises no rows.
+    /// document starts a page). It summarises no rows: the page isn't laid out yet.
     fn page_header(&mut self) {
         let report = self.report;
         let scope = Scope::new(&[], self.next_row);
@@ -739,8 +743,10 @@ impl<'a> Writer<'a> {
         self.y = self.body_bottom();
         let report = self.report;
         // The page footer reads the last row drawn on the page (or before it, on a page that
-        // holds none). A hidden one keeps its room: the body ends at the same place on every page.
-        let scope = Scope::new(&[], self.last_row.or(self.next_row));
+        // holds none) and totals the detail rows of the page. A hidden one keeps its room: the
+        // body ends at the same place on every page.
+        let page_rows = std::mem::take(&mut self.page_rows);
+        let scope = Scope::new(&page_rows, self.last_row.or(self.next_row));
         let first = self.pages.is_empty();
         if !(first && report.page_footer.hide_on_first_page) && self.band_visible(&report.page_footer, scope) {
             self.draw(&report.page_footer, &Fit::plain(&report.page_footer), scope, false);
@@ -963,6 +969,7 @@ impl<'a> Writer<'a> {
         if !self.across() {
             self.band_in(band, scope, order)?;
             self.rows_on_page = self.rows_on_page.saturating_add(1);
+            self.page_rows.extend(scope.current);
             return Ok(());
         }
         if !self.fresh && (self.take_break_after() || self.band_breaks(band, scope)) {
@@ -977,6 +984,7 @@ impl<'a> Writer<'a> {
         self.column_bottom = self.column_bottom.max(self.y + self.row_height);
         self.fresh = false;
         self.rows_on_page = self.rows_on_page.saturating_add(1);
+        self.page_rows.extend(scope.current);
         self.break_after = self.band_breaks_after(band, scope);
         self.column += 1;
         if self.column >= usize::from(self.report.page.columns) {
@@ -1748,8 +1756,8 @@ mod tests {
         let doc = layout(&r, &rows(), &Params::new()).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
             texts(&doc),
-            ["Lyon from 10", "1: 10 → 10", "2: 2.5 → 12.5", "total 12.5 in 2", "Paris from 5", "1: 5 → 5", "total 5 in 1", "all 17.5", "page ."],
-            "header: the first row's; footer: the group's total; a page footer runs over nothing"
+            ["Lyon from 10", "1: 10 → 10", "2: 2.5 → 12.5", "total 12.5 in 2", "Paris from 5", "1: 5 → 5", "total 5 in 1", "all 17.5", "page 17.5."],
+            "header: the first row's; footer: the group's total; a page footer runs over its page's rows"
         );
     }
 
@@ -1784,6 +1792,28 @@ mod tests {
             texts(&doc),
             ["Amiens 2/2/1", "Lille 1/3/2", "Lille 4/6/3", "region 6 of 6", "Nice 4/4/4", "region 4 of 10", "carried 10"],
             "the branch, the region and the whole report each run on; a page footer reads the page's last row"
+        );
+    }
+
+    #[test]
+    fn page_footers_total_the_rows_of_their_page() {
+        let f = |e: &str| el(Content::Formula { expression: e.into() });
+        let band = |h: f64, elements: Vec<Element>| Band { height_mm: h, elements, ..Band::default() };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 60 - 2 * 10 - 5 - 5 = 30 mm of body: two 12 mm rows per page.
+        r.page_header = band(5.0, vec![f("\"brought \" & (RUNNINGSUM([amount], \"report\") - [amount])")]);
+        r.detail = band(12.0, vec![el(Content::Field { field: "amount".into() })]);
+        r.page_footer =
+            band(5.0, vec![f("\"page \" & SUM([amount]) & \" in \" & COUNT([amount]) & \", carried \" & RUNNINGSUM([amount], \"report\")")]);
+        r.report_footer = band(5.0, vec![el(Content::Aggregate { function: AggregateFn::Sum, field: "amount".into() })]);
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        let pages: Vec<Vec<String>> = doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect();
+        assert_eq!(
+            pages,
+            [vec!["brought 0", "10", "5", "page 15 in 2, carried 15"], vec!["brought 15", "2.5", "17.5", "page 2.5 in 1, carried 17.5"],],
+            "the report footer's total isn't a detail row of its page"
         );
     }
 

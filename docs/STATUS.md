@@ -291,9 +291,13 @@
   (`print_with_payments`, with a warning), and a block floated right (`float-end`) takes the
   right half.
 - Page headers and footers read a row: the header the first row placed on its page, the footer
-  the last one (a field in a page header shows the document the page belongs to); they still
-  total no rows.
-- CLI and MCP server reaching every command. 290 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
+  the last one (a field in a page header shows the document the page belongs to). Page footers
+  total the detail rows of their page: `SUM([amount])` or a sum element is the page total,
+  `RUNNINGSUM([amount], "report")` the amount carried forward, and a chart or cross-tab there
+  covers the page's rows; the page header, drawn before its page is laid out, totals none
+  (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
+  `report.validate` says so.
+- CLI and MCP server reaching every command. 291 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

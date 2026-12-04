@@ -63,7 +63,9 @@ Anything marked **decision** waits for a maintainer.
   - [x] `TEXT(value, format)` and numbers turned into text in the report's locale (`10,8` in French)
   - [x] Running totals: `RUNNINGSUM([field])` and `RUNNINGCOUNT([field])` over the rows a band summarises, up to the current row (#8)
     - [x] Running totals over an outer group or the whole report: a second argument, the field they start again at or `"report"` (#8)
-    - [ ] Page totals (the rows of the page) in page footers
+    - [x] Page totals in page footers: they total the detail rows of their page (#8)
+      - [ ] Rows of subreports in the page's totals (an invoice's lines read through a subreport), and a detail row whose subreport runs over pages counted on the page it starts on (today the one it ends on)
+      - [ ] Page totals in page headers (needs the page laid out first: a second pass)
   - [ ] Totals in named formulas (a computed field that reads its group's sum)
   - [x] Formulas on element properties: visibility and page breaks (R2.10), colour and background (R2.4)
   - [ ] `PAGENUMBER()` / `TOTALPAGES()` in formulas (needs a second pass, as "page N / M" does)
@@ -189,7 +191,8 @@ Anything marked **decision** waits for a maintainer.
       - [ ] The partner's country's address format (`res_country.address_format`; today street, street2, postcode and city, country)
       - [ ] Python calls in an address block (`o._get_document_partner_ident_line()`, the VAT line), shown as written today
     - [ ] The company's chosen layout (boxed, bold, striped…), colours, tagline (`report_header`) and footer text (`report_footer`)
-    - [ ] Totals in page headers and footers (the rows of the page: carried forward, page totals)
+    - [x] Totals in page headers and footers (the rows of the page: carried forward, page totals), as R2.2 gives them
+      - [ ] For lines read through a subreport (an invoice's), see R2.2
   - [x] Table columns that ask for a share of the table (`w-100`, `w-50`…): an invoice's description takes what the others leave (#20)
     - [ ] Columns as wide as their values (today as their header, at least 20 mm), and widths written in `style` (`width: 30%`)
   - [ ] More Python expressions — `in (…)`, `not in`, `not (…)`, parentheses and `t-set` names for conditions done
