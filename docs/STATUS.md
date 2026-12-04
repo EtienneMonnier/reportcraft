@@ -161,7 +161,7 @@
   fields of every row, usable in elements, groups, sort, totals, links and other formulas (in
   dependency order; a circle is an error); `formula` elements compute over the current row and the
   rows their band summarises (`[amount] / SUM([amount])` is a share of the group in the detail
-  band). Operators `+ - * / ^ % &` and comparisons with Excel's precedence; 63 functions: logical
+  band). Operators `+ - * / ^ % &` and comparisons with Excel's precedence; 65 functions: logical
   (`IF`, `IFS`, `SWITCH`, `AND`, `OR`, `NOT`, `IFERROR`, `IS…`), maths (`ROUND`, `ROUNDUP`,
   `ROUNDDOWN`, `INT`, `MOD`, `POWER`, `SQRT`, `ABS`, `SIGN`), aggregates (`SUM`, `AVERAGE`, `COUNT`,
   `COUNTA`, `MIN`, `MAX`, `SUMIF`, `COUNTIF`, `AVERAGEIF` with `">10"`, `"<>"`, `"Ly*"` criteria;
@@ -171,7 +171,9 @@
   forward), computed once per group or per report),
   text (`CONCAT`, `LEFT`, `MID`, `SUBSTITUTE`, `FIND`, `SEARCH`, `PROPER`, `TRIM`…), dates (`DATE`,
   `EDATE`, `EOMONTH`, `DATEDIF`, `DAYS`, `WEEKDAY`, `ISOWEEKNUM`, `TODAY`/`NOW` from the render's
-  clock…) and `PARAM("name")` (typed; `PARAM("period.from")` for a range's ends). Blanks, errors
+  clock…), pages (`PAGENUMBER()`, `TOTALPAGES()`: counted per group when the group numbers its own
+  pages; the report is laid out again when the page count is shown, so `"Page " & PAGENUMBER() &
+  " of " & TOTALPAGES()` or a footer shown only on the last page work) and `PARAM("name")` (typed; `PARAM("period.from")` for a range's ends). Blanks, errors
   (`#DIV/0!`, `#VALUE!`, `#NAME?`, `#NUM!`, `#N/A`) and `IFERROR` behave as in Excel; dates are
   their own values (a date plus days, a date minus a date). Numbers written into text follow the
   report's locale (`"Average " & 10.8` is `Average 10,8` in French), and `TEXT(value, "#,##0.00 €")`
@@ -297,7 +299,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 291 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 293 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

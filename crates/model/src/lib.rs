@@ -1033,6 +1033,12 @@ impl Report {
         let columns = extended.as_deref();
         for (i, f) in self.formulas.iter().enumerate() {
             out.extend(self.check_formula(&format!("formulas[{i}]"), &f.expression, columns, false));
+            if reportcraft_expr::parse(&f.expression).is_ok_and(|e| e.uses_pages()) {
+                out.push(Diagnostic::warning(
+                    format!("formulas[{i}]"),
+                    "named formulas are computed before the pages: PAGENUMBER() and TOTALPAGES() give #N/A here; use them in a band",
+                ));
+            }
         }
         let column = |name: &str| columns.map(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(name)));
         let unknown = |name: &str| {
@@ -1756,6 +1762,14 @@ mod tests {
         r.detail.elements = vec![Element { background_formula: None, ..el }];
         let columns = [Column { name: "amount".into(), field_type: FieldType::Number }];
         assert!(r.check(Some(&columns)).iter().any(|d| d.location == "detail.elements[0].color_formula" && d.message.contains("amout")));
+    }
+
+    #[test]
+    fn page_numbers_in_named_formulas_are_flagged() {
+        let mut r = Report::new("t");
+        r.formulas = vec![FormulaField { name: "page".into(), expression: "PAGENUMBER() & \"/\" & TOTALPAGES()".into() }];
+        let found = r.check(None);
+        assert!(found.iter().any(|d| d.location == "formulas[0]" && d.message.contains("#N/A")), "{found:?}");
     }
 
     #[test]

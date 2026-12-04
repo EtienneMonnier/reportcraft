@@ -33,6 +33,15 @@ pub trait Env {
         let _ = (name, func, over);
         Err(ExprError::Value)
     }
+    /// The number of the page being laid out (counted from its group's first page when the group
+    /// numbers its own pages); `None` (`#N/A`) outside a paginated band.
+    fn page_number(&self) -> Option<usize> {
+        None
+    }
+    /// How many pages that numbering runs to; `None` (`#N/A`) while it isn't known.
+    fn total_pages(&self) -> Option<usize> {
+        None
+    }
     /// Remembers the result of an aggregate that doesn't depend on the current row, keyed by the
     /// call's identity, for the rows being summarised. The default doesn't remember.
     fn memo(&self, key: usize, compute: &mut dyn FnMut() -> Val) -> Val {
@@ -191,6 +200,8 @@ fn call(func: Func, args: &[Expr], env: &dyn Env) -> Val {
         }
         Func::Today => env.now().map(|n| Val::Date(n.date())).ok_or(ExprError::Na),
         Func::Now => env.now().map(Val::DateTime).ok_or(ExprError::Na),
+        Func::PageNumber => env.page_number().map(|n| Val::Number(n as f64)).ok_or(ExprError::Na),
+        Func::TotalPages => env.total_pages().map(|n| Val::Number(n as f64)).ok_or(ExprError::Na),
         Func::Param => match args.first() {
             Some(Expr::Text(name)) => Ok(env.param(name)),
             _ => Err(ExprError::Value),

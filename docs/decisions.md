@@ -1105,3 +1105,22 @@ read a row (their page's first or last) but totalled none.
   page's detail rows: page totals over them are on the roadmap. A detail row whose subreport runs
   over several pages counts on the page it ends on.
 
+## Page numbers in formulas (R2.2)
+
+The "page N / M" element writes its text after the layout, when the page count is known. That is
+enough for a footer, not for "Page 2 of 5" in the report's words, a footer shown on the last page
+only, or "continued on the next page" everywhere but there. `PAGENUMBER()` and `TOTALPAGES()`
+bring the numbers into formulas.
+
+- `PAGENUMBER()` is known while a band is placed (the writer's page, counted from the last
+  restart when a group numbers its own pages). `TOTALPAGES()` isn't: when a band formula (an
+  element, or a condition) shows it, the report is laid out a second time with each page's count
+  from the first. A count that moves the layout (a wider text that grows a band) gets a third and
+  last layout; Crystal Reports and SSRS make the same two-pass trade. Reports that don't use it
+  are laid out once.
+- A spreadsheet or a data table is one page: 1 of 1. A subreport is laid out on a page of its own
+  and then cut, so it doesn't know its page: `#N/A`, on the roadmap.
+- Named formulas are computed per row before any layout: `#N/A` there, and `report.validate` warns.
+- The layout's run order is the same for a given report and data, so the second layout differs
+  from the first only where a page count changed what is drawn.
+
