@@ -1058,3 +1058,28 @@ Excel export and SSRS's CSV export are used.
   empty report writes the header row alone, in bold.
 - Fixed text, pictures, barcodes, lines, charts and subreports are left out: they aren't data.
   The subreports' rows as tables of their own, and CSV, are on the roadmap.
+
+## Running totals over an outer group or the report (R2.2)
+
+`RUNNINGSUM([field])` runs over the rows its band summarises, which in the detail band is the
+innermost group. A ledger needs more: a balance that runs over a whole customer while the report
+groups by customer and month, or a line number across the report. Crystal Reports' running totals
+have a "reset" setting (never, on change of group, on change of field), SSRS's `RunningValue` a
+scope. ReportCraft takes a second argument:
+
+- `RUNNINGSUM([amount], [region])`: over the report's rows in their order, starting again where
+  `region` changes. With an outer group's field, that is the outer group; any other field works
+  too (it starts again wherever the value changes from one row to the next, as Crystal's "on
+  change of field").
+- `RUNNINGSUM([amount], "report")`: over every row of the report, never starting again. The word
+  is the only text accepted: anything else is a syntax error, so a typo can't silently run over
+  the band.
+- A field rather than a group number or name: groups have no names in the model, and a field reads
+  the same in the formula and in the group list.
+- Every band reads the value at its current row: a group footer its group's last row (the total
+  so far), and a page header or footer the row its page starts or ends with, so
+  `RUNNINGSUM([amount], "report")` in a page footer is the amount carried forward. A subreport runs
+  over its own rows.
+- Speed: the report's order is walked once per field, function and reset field, and kept with
+  each row's position (`formula::Memo`), as the band running totals are.
+

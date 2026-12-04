@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 use reportcraft_core::{Cancel, Column, Error, FieldType, Result, RowSet, Value};
-use reportcraft_expr::{Env, Expr, ExprError, Val, evaluate, parse};
+use reportcraft_expr::{Env, Expr, ExprError, RunningScope, Val, evaluate, parse};
 use reportcraft_model::{ParamType, ParamValue, Report};
 
 use crate::{PRINTED_AT, Params};
@@ -174,6 +174,16 @@ pub(crate) fn with_formulas(report: &Report, rows: &RowSet, params: &Params, can
 pub(crate) struct Memo {
     scope: RefCell<(usize, usize, HashMap<usize, Val>)>,
     running: RefCell<Running>,
+    report_running: RefCell<ReportRunning>,
+}
+
+/// Running totals over the report's rows in order (`"report"`, or starting again at a field):
+/// where each row is in that order, and each field's values by function and reset field.
+#[derive(Default)]
+struct ReportRunning {
+    order: (usize, usize),
+    positions: HashMap<usize, usize>,
+    values: HashMap<(usize, reportcraft_expr::Func, Option<usize>), Vec<Val>>,
 }
 
 /// Running totals over one scope's rows: where each row is in it, and each field's values.
@@ -190,10 +200,40 @@ pub(crate) struct BandEnv<'a> {
     pub rows: &'a RowSet,
     pub current: Option<usize>,
     pub summary: &'a [usize],
+    /// Every row of the report, in its order (what `"report"` running totals run over).
+    pub order: &'a [usize],
     pub params: &'a Params,
     pub now: Option<NaiveDateTime>,
     pub memo: &'a Memo,
     pub locale: reportcraft_expr::Locale,
+}
+
+impl BandEnv<'_> {
+    /// A running total over the report's rows in order, starting again where the `reset`
+    /// column's value changes (never without one), at the `current` row.
+    fn report_running(&self, c: usize, func: reportcraft_expr::Func, reset: Option<usize>, current: usize) -> std::result::Result<Val, ExprError> {
+        let mut cache = self.memo.report_running.try_borrow_mut().map_err(|_| ExprError::Value)?;
+        let order = (self.order.as_ptr() as usize, self.order.len());
+        if cache.order != order || cache.positions.is_empty() {
+            *cache = ReportRunning { order, positions: self.order.iter().enumerate().map(|(i, &r)| (r, i)).collect(), values: HashMap::new() };
+        }
+        let Some(&at) = cache.positions.get(&current) else { return Ok(Val::Blank) };
+        let row = |r: usize| self.rows.rows.get(r).map_or(&[][..], Vec::as_slice);
+        let values = cache.values.entry((c, func, reset)).or_insert_with(|| {
+            let mut out = Vec::with_capacity(self.order.len());
+            let mut start = 0;
+            while start < self.order.len() {
+                // The run of rows with the same reset value (all of them without one).
+                let first = self.order.get(start).map(|&r| reset.map(|k| self.rows.value(row(r), k)));
+                let len = self.order.iter().skip(start).take_while(|&&r| reset.map(|k| self.rows.value(row(r), k)) == first.flatten()).count().max(1);
+                let column: Vec<Val> = self.order.iter().skip(start).take(len).map(|&r| from_value(self.rows.value(row(r), c))).collect();
+                out.extend(reportcraft_expr::running_values(func, &column));
+                start += len;
+            }
+            out
+        });
+        Ok(values.get(at).cloned().unwrap_or(Val::Blank))
+    }
 }
 
 impl Env for BandEnv<'_> {
@@ -222,9 +262,17 @@ impl Env for BandEnv<'_> {
         self.locale
     }
 
-    fn running(&self, name: &str, func: reportcraft_expr::Func) -> std::result::Result<Val, ExprError> {
+    fn running(&self, name: &str, func: reportcraft_expr::Func, over: RunningScope<'_>) -> std::result::Result<Val, ExprError> {
         let c = resolve(self.rows, name).ok_or(ExprError::Name)?;
         let Some(current) = self.current else { return Ok(Val::Blank) };
+        let reset = match over {
+            RunningScope::Band => None,
+            RunningScope::Report => Some(None),
+            RunningScope::Reset(field) => Some(Some(resolve(self.rows, field).ok_or(ExprError::Name)?)),
+        };
+        if let Some(reset) = reset {
+            return self.report_running(c, func, reset, current);
+        }
         let scope = (self.summary.as_ptr() as usize, self.summary.len());
         let mut cache = self.memo.running.try_borrow_mut().map_err(|_| ExprError::Value)?;
         if cache.scope != scope || cache.positions.is_empty() {

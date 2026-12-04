@@ -58,6 +58,7 @@ pub fn detail_table(report: &Report, rows: &RowSet, datasets: &Datasets, params:
     let columns = sources.iter().map(|s| column(report, s)).collect();
     let ctx = Context { datasets, params, cancel, files: &NoPictureFiles, depth: 0 };
     let mut w = Writer::new(report, rows, &ctx);
+    w.order.clone_from(&order);
     let innermost = group_cols.len().checked_sub(1);
     let (mut start, mut end) = (0, 0);
     let mut out = Vec::new();

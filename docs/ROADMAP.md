@@ -62,7 +62,8 @@ Anything marked **decision** waits for a maintainer.
 - [x] R2.2 Formula fields (expression language: arithmetic, text, dates, `if`) — decided: Excel-style formulas (`IF`, `SUM`, `ROUND`…, fields as `[table.field]`), the syntax most report users already know; no embedded scripting language (a shared report must not run code) (#8)
   - [x] `TEXT(value, format)` and numbers turned into text in the report's locale (`10,8` in French)
   - [x] Running totals: `RUNNINGSUM([field])` and `RUNNINGCOUNT([field])` over the rows a band summarises, up to the current row (#8)
-    - [ ] Running totals over an outer group or the whole report (today the innermost group's rows), and page totals (the rows of the page, carried forward)
+    - [x] Running totals over an outer group or the whole report: a second argument, the field they start again at or `"report"` (#8)
+    - [ ] Page totals (the rows of the page) in page footers
   - [ ] Totals in named formulas (a computed field that reads its group's sum)
   - [x] Formulas on element properties: visibility and page breaks (R2.10), colour and background (R2.4)
   - [ ] `PAGENUMBER()` / `TOTALPAGES()` in formulas (needs a second pass, as "page N / M" does)

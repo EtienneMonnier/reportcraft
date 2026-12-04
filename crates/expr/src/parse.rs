@@ -438,6 +438,19 @@ impl Parser {
         if func == Func::Ifs && args.len() % 2 != 0 {
             return err(at, "IFS takes conditions and values in pairs: IFS(test1, value1, test2, value2…)");
         }
+        if matches!(func, Func::RunningSum | Func::RunningCount)
+            && args.get(1).is_some_and(|a| !matches!(a, Expr::Range(_)) && !matches!(a, Expr::Text(t) if t.eq_ignore_ascii_case("report")))
+        {
+            return err(
+                at,
+                format!(
+                    "{} runs over the band's rows, a field it starts again at ({}([amount], [branch])) or the whole report ({}([amount], \"report\"))",
+                    func.name(),
+                    func.name(),
+                    func.name()
+                ),
+            );
+        }
         if func == Func::Param && !matches!(args.first(), Some(Expr::Text(_))) {
             return err(at, "PARAM takes a parameter name in quotes: PARAM(\"period\")");
         }

@@ -256,7 +256,8 @@ pub fn evaluate_formula(report: &Report, rows: &RowSet, params: &Params, express
     let memo = formula::Memo::default();
     let now = formula::now(params);
     let at = |current: Option<usize>| {
-        let env = formula::BandEnv { report, rows, current, summary: &all, params, now, memo: &memo, locale: formula::locale_of(report) };
+        let env =
+            formula::BandEnv { report, rows, current, summary: &all, order: &all, params, now, memo: &memo, locale: formula::locale_of(report) };
         formula::to_value(reportcraft_expr::evaluate(&expr, &env))
     };
     if all.is_empty() {
@@ -286,6 +287,7 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>) -> Result<Wr
         .collect::<Result<Vec<_>>>()?;
     let order = sorted_rows(report, rows, &group_cols)?;
     let mut w = Writer::new(report, rows, ctx);
+    w.order.clone_from(&order);
     w.next_row = order.first().copied();
     // Page one: the report header comes first, then the page header.
     w.start_page(false, &order)?;
@@ -622,6 +624,8 @@ struct Writer<'a> {
     conditions: HashMap<usize, Option<Box<reportcraft_expr::Expr>>>,
     memo: formula::Memo,
     now: Option<chrono::NaiveDateTime>,
+    /// The report's rows in the order they are laid out (what running totals over the report run over).
+    order: Vec<usize>,
 }
 
 impl<'a> Writer<'a> {
@@ -658,6 +662,7 @@ impl<'a> Writer<'a> {
             restarts: Vec::new(),
             next_row: None,
             last_row: None,
+            order: Vec::new(),
         }
     }
 
@@ -1239,6 +1244,7 @@ impl<'a> Writer<'a> {
                     rows: self.rows,
                     current: scope.current,
                     summary: scope.group.unwrap_or(scope.rows),
+                    order: &self.order,
                     params: self.params,
                     now: self.now,
                     memo: &self.memo,
@@ -1303,6 +1309,7 @@ impl<'a> Writer<'a> {
             rows: self.rows,
             current: scope.current,
             summary: scope.group.unwrap_or(scope.rows),
+            order: &self.order,
             params: self.params,
             now: self.now,
             memo: &self.memo,
@@ -1743,6 +1750,40 @@ mod tests {
             texts(&doc),
             ["Lyon from 10", "1: 10 → 10", "2: 2.5 → 12.5", "total 12.5 in 2", "Paris from 5", "1: 5 → 5", "total 5 in 1", "all 17.5", "page ."],
             "header: the first row's; footer: the group's total; a page footer runs over nothing"
+        );
+    }
+
+    #[test]
+    fn running_totals_run_over_an_outer_group_or_the_whole_report() {
+        let f = |e: &str| el(Content::Formula { expression: e.into() });
+        let band = |elements: Vec<Element>| Band { height_mm: 6.0, elements, ..Band::default() };
+        let group = |field: &str, footer: Vec<Element>| Group {
+            field: field.into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            header: Band::default(),
+            footer: band(footer),
+            restart_page_numbers: false,
+        };
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |region: &str, branch: &str, amount: f64| vec![Value::Text(region.into()), Value::Text(branch.into()), Value::Number(amount)];
+        let rows = RowSet {
+            columns: vec![col("region", FieldType::Text), col("branch", FieldType::Text), col("amount", FieldType::Number)],
+            rows: vec![row("South", "Nice", 4.0), row("North", "Lille", 1.0), row("North", "Amiens", 2.0), row("North", "Lille", 3.0)],
+        };
+        let mut r = Report::new("t");
+        r.groups.push(group("region", vec![f("\"region \" & RUNNINGSUM([amount], [region]) & \" of \" & RUNNINGSUM([amount], \"report\")")]));
+        r.groups.push(group("branch", vec![]));
+        r.detail = band(vec![f(
+            "[branch] & \" \" & RUNNINGSUM([amount]) & \"/\" & RUNNINGSUM([amount], [region]) & \"/\" & RUNNINGCOUNT([amount], \"report\")",
+        )]);
+        r.page_footer = band(vec![f("\"carried \" & RUNNINGSUM([amount], \"report\")")]);
+        let doc = layout(&r, &rows, &Params::new()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            texts(&doc),
+            ["Amiens 2/2/1", "Lille 1/3/2", "Lille 4/6/3", "region 6 of 6", "Nice 4/4/4", "region 4 of 10", "carried 10"],
+            "the branch, the region and the whole report each run on; a page footer reads the page's last row"
         );
     }
 
