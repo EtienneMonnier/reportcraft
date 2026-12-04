@@ -27,10 +27,10 @@ pub trait Env {
     fn locale(&self) -> Locale {
         Locale::default()
     }
-    /// `RUNNINGSUM` or `RUNNINGCOUNT` of `name`: its value at the current row over the rows being
-    /// summarised up to it (see [`running_values`]). `Err(Value)` where nothing is summarised.
-    fn running(&self, name: &str, func: Func) -> Result<Val, ExprError> {
-        let _ = (name, func);
+    /// `RUNNINGSUM` or `RUNNINGCOUNT` of `name`: its value at the current row over the rows
+    /// `over` says, up to it (see [`running_values`]). `Err(Value)` where nothing is summarised.
+    fn running(&self, name: &str, func: Func, over: RunningScope<'_>) -> Result<Val, ExprError> {
+        let _ = (name, func, over);
         Err(ExprError::Value)
     }
     /// Remembers the result of an aggregate that doesn't depend on the current row, keyed by the
@@ -39,6 +39,18 @@ pub trait Env {
         let _ = key;
         compute()
     }
+}
+
+/// The rows a running total adds up, to the current row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunningScope<'a> {
+    /// The rows the band summarises: a detail band's innermost group, a group band's group.
+    Band,
+    /// Every row of the report, in its order: `RUNNINGSUM([amount], "report")`.
+    Report,
+    /// The report's rows in order, starting again where this field's value changes:
+    /// `RUNNINGSUM([amount], [branch])` over an outer group.
+    Reset(&'a str),
 }
 
 /// The formula's value. Never panics; every failure is an error value.
@@ -152,8 +164,10 @@ fn call(func: Func, args: &[Expr], env: &dyn Env) -> Val {
         }
         Func::Sum | Func::Average | Func::Count | Func::CountA | Func::Min | Func::Max => aggregate(func, args, env),
         Func::SumIf | Func::CountIf | Func::AverageIf => conditional(func, args, env),
-        Func::RunningSum | Func::RunningCount => match args.first() {
-            Some(Expr::Range(name)) => env.running(name, func),
+        Func::RunningSum | Func::RunningCount => match (args.first(), args.get(1)) {
+            (Some(Expr::Range(name)), None) => env.running(name, func, RunningScope::Band),
+            (Some(Expr::Range(name)), Some(Expr::Range(reset))) => env.running(name, func, RunningScope::Reset(reset)),
+            (Some(Expr::Range(name)), Some(Expr::Text(t))) if t.eq_ignore_ascii_case("report") => env.running(name, func, RunningScope::Report),
             _ => Err(ExprError::Value),
         },
         Func::Concat => concat(args, env),

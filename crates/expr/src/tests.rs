@@ -156,7 +156,35 @@ fn running_totals_add_up_to_the_current_row() {
     assert_eq!(eval("RUNNINGSUM(1)"), Val::Error(ExprError::Value));
     let e = parse("SUM(RUNNINGSUM([amount]))").unwrap_or_else(|e| panic!("{e}"));
     assert!(e.uses_row() && e.uses_ranges(), "a running total depends on the current row");
-    assert!(parse("RUNNINGCOUNT([a], [b])").is_err());
+    assert!(parse("RUNNINGCOUNT([a], [b], [c])").is_err());
+    // A second argument: the field it starts again at, or the whole report.
+    assert!(parse("RUNNINGCOUNT([a], [b])").is_ok());
+    assert!(parse("RUNNINGSUM([a], \"Report\")").is_ok());
+    let wrong = parse("RUNNINGSUM([a], \"page\")").unwrap_err();
+    assert!(wrong.message.contains("RUNNINGSUM([amount], [branch])"), "{}", wrong.message);
+    assert!(parse("RUNNINGSUM([a], 1)").is_err());
+    struct Scoped;
+    impl Env for Scoped {
+        fn field(&self, _: &str) -> Val {
+            Val::Blank
+        }
+        fn range(&self, _: &str) -> Result<Vec<Val>, ExprError> {
+            Ok(Vec::new())
+        }
+        fn param(&self, _: &str) -> Val {
+            Val::Blank
+        }
+        fn now(&self) -> Option<NaiveDateTime> {
+            None
+        }
+        fn running(&self, name: &str, _: Func, over: crate::RunningScope<'_>) -> Result<Val, ExprError> {
+            Ok(Val::Text(format!("{name} {over:?}")))
+        }
+    }
+    let at = |f: &str| crate::evaluate(&parse(f).unwrap_or_else(|e| panic!("{e}")), &Scoped);
+    assert_eq!(at("RUNNINGSUM([a])"), Val::Text("a Band".into()));
+    assert_eq!(at("RUNNINGSUM([a], \"REPORT\")"), Val::Text("a Report".into()));
+    assert_eq!(at("RUNNINGCOUNT([a], [b])"), Val::Text("a Reset(\"b\")".into()));
 }
 
 #[test]
