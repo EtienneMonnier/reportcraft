@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|json] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|json] [--data-only (xlsx: the detail rows as a table)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -281,16 +281,20 @@ fn query_log_text(log: &Json) -> String {
 }
 
 fn render(args: &[String]) -> Result<(), String> {
-    let (mut format, mut out) = ("html".to_owned(), None);
+    let (mut format, mut out, mut data_only) = ("html".to_owned(), None, false);
     let (mut s, params, timeout) = load_inputs(args, false, |a, it| {
         match a {
             "--format" => format = flag_value(it, a)?.to_owned(),
+            "--data-only" => data_only = true,
             "--out" => out = Some(flag_value(it, a)?.to_owned()),
             other => return Err(format!("unknown option `{other}`")),
         }
         Ok(())
     })?;
     let mut render = json!({"format": format, "params": params});
+    if let (true, Some(map)) = (data_only, render.as_object_mut()) {
+        map.insert("dataOnly".to_owned(), json!(true));
+    }
     if let (Some(t), Some(map)) = (timeout, render.as_object_mut()) {
         map.insert("timeoutSeconds".to_owned(), json!(t));
     }

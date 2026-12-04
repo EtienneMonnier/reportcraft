@@ -1033,3 +1033,28 @@ and SSRS a `RunningValue` function; ReportCraft's formulas are Excel-style, so t
 - A named formula can't hold one: named formulas are computed per row before grouping, and are
   already refused when they summarise rows.
 
+## A "data only" XLSX (R2.7)
+
+The XLSX export copies the report's look (a row per line, a column per left edge), which is
+right for reading but awkward to analyse: group headers and totals sit between the rows. The data
+only export writes the detail rows alone, as an Excel table, the way Crystal Reports' "data only"
+Excel export and SSRS's CSV export are used.
+
+- What a row holds is what the report computes, not the raw query: the detail band's fields,
+  formulas (running totals included), totals and parameters, with their formats, in the report's
+  order (groups, then sort keys). So a formula column the report adds is there, and a column the
+  report doesn't show isn't. Rows the detail band hides (`visible_if`) are left out; an element it
+  hides leaves its cell blank, so columns stay aligned.
+- The group fields come first, on every row: flattened, a row must say which group it belongs to.
+  A group field the detail already shows isn't repeated.
+- Headers: reports already title their columns with fixed text above them, so the header is the
+  text whose span holds the column's centre (or whose centre lies in the column), looked for in
+  the innermost group header first, then the page header, then the report header; text more than
+  twice as wide as the column (a report title) doesn't count. Otherwise the field's name, or the
+  formula. Excel needs table headers unique and not blank: a repeat gets ` 2`, a blank
+  `Column N`.
+- An Excel table (`rust_xlsxwriter::Table`) rather than plain cells: filters and banded rows come
+  with it, and pivot tables read it by name. Excel can't make a table without a data row, so an
+  empty report writes the header row alone, in bold.
+- Fixed text, pictures, barcodes, lines, charts and subreports are left out: they aren't data.
+  The subreports' rows as tables of their own, and CSV, are on the roadmap.

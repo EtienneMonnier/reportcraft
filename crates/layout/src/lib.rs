@@ -10,6 +10,7 @@ mod formula;
 mod html;
 pub mod measure;
 pub mod pixels;
+mod table;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 pub use format::write as format_value;
 pub use html::to_html;
 pub use reportcraft_model::color_is_valid;
+pub use table::{DataTable, TableCell, TableColumn, detail_table};
 
 /// A laid-out report.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
