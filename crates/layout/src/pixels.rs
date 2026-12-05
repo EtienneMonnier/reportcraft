@@ -69,6 +69,20 @@ pub fn reduce(rgba: &Rgba, max: (u32, u32)) -> Option<Rgba> {
     Some(Rgba { width: tw, height: th, pixels: out })
 }
 
+/// The `(x, y, width, height)` part of the pixels; `None` when it isn't inside them or is empty.
+pub fn crop(rgba: &Rgba, (x, y, width, height): (u32, u32, u32, u32)) -> Option<Rgba> {
+    if width == 0 || height == 0 || x.checked_add(width)? > rgba.width || y.checked_add(height)? > rgba.height {
+        return None;
+    }
+    let (sw, x, w) = (usize::try_from(rgba.width).ok()?, usize::try_from(x).ok()?, usize::try_from(width).ok()?);
+    let mut pixels = Vec::with_capacity(w * usize::try_from(height).ok()? * 4);
+    for row in y..y + height {
+        let start = (usize::try_from(row).ok()? * sw + x) * 4;
+        pixels.extend_from_slice(rgba.pixels.get(start..start + w * 4)?);
+    }
+    Some(Rgba { width, height, pixels })
+}
+
 /// The pixels as a compressed PNG file.
 pub fn encode_png(rgba: &Rgba) -> Option<Vec<u8>> {
     let mut out = Vec::new();

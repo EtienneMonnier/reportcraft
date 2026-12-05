@@ -123,8 +123,10 @@
   MCP agents limited to saved connections). For Odoo it is the database's filestore
   (`…/filestore/DATABASE`), and the field `ir_attachment.store_fname`. Only files inside the
   folder are read (no `..`, no absolute path, no link leading out), 512 MB at most per render.
-  Pictures are kept in proportion and centred in their box (`"fit": "contain"`, the default) or
-  stretched (`"stretch"`); at most 16 MB and 50 million pixels each. Drawn in HTML, PDF, DOCX and
+  Pictures are kept in proportion in their box (`"fit": "contain"`, the default), fill it with
+  what overflows cut off (`"cover"`, a photo in a square), or are stretched (`"stretch"`);
+  `"anchor": "start" | "end"` puts them left or top, right or bottom (centred by default), or
+  keeps that part when they cover the box; at most 16 MB and 50 million pixels each. Drawn in HTML, PDF, DOCX and
   the designer's canvas and preview; one much larger than its box needs is sampled down to 300 dpi
   in PDF and DOCX. A blank or unreadable value draws nothing, and a picture damaged past its
   header is left out of the PDF and DOCX with a warning. Insert ▸ Image asks for a file to embed;
@@ -332,7 +334,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 325 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 327 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

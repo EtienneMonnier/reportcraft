@@ -49,7 +49,14 @@ pub(crate) fn apply(report: &mut Report, layout: Layout, doc: &str, fields: &mut
                 Content::Field { field: country },
             ];
             let mut header = vec![
-                at(0.0, 0.0, 50.0, 18.0, TextStyle::default(), Content::Image { data: None, field: Some(logo), fit: ImageFit::Contain }),
+                at(
+                    0.0,
+                    0.0,
+                    50.0,
+                    18.0,
+                    TextStyle::default(),
+                    Content::Image { data: None, field: Some(logo), fit: ImageFit::Contain, anchor: None },
+                ),
                 at(90.0, 0.0, 90.0, 5.5, right(11.0, true), Content::Field { field: name }),
             ];
             header.extend(address.into_iter().zip(0u8..).map(|(c, i)| at(90.0, 6.0 + 4.0 * f64::from(i), 90.0, 4.0, right(8.0, false), c)));

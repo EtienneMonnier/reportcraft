@@ -569,6 +569,10 @@ pub enum Content {
         field: Option<String>,
         #[serde(default)]
         fit: ImageFit,
+        /// Where the picture sits on the side it leaves free (kept proportions), or which part
+        /// of it is kept (cover); centred when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<ImageAnchor>,
     },
     /// A chart of the rows the band summarises (the group in a group band, every row in the
     /// report header and footer): `value` totalled by `function` for each `category`, in the order
@@ -624,6 +628,20 @@ pub enum ImageFit {
     Contain,
     /// Stretched to the box.
     Stretch,
+    /// Fills the box with its proportions kept: what overflows is cut off (a photo in a square).
+    Cover,
+}
+
+/// Where a picture goes along the side of its box where it doesn't fit exactly: the left or top
+/// (`start`), the middle, or the right or bottom (`end`). Only one side ever has room to spare
+/// (kept proportions) or overflows (cover), so one setting covers both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageAnchor {
+    Start,
+    #[default]
+    Center,
+    End,
 }
 
 /// How a chart draws its values.
@@ -2062,11 +2080,16 @@ mod tests {
         let coded = reportcraft_core::base64::encode(&jpeg);
         let json = format!(r#"{{"kind":"image","data":"{coded}","fit":"stretch"}}"#);
         let read: Content = serde_json::from_str(&json).unwrap();
-        assert_eq!(read, Content::Image { data: Some(ImageData(jpeg.to_vec().into())), field: None, fit: ImageFit::Stretch });
+        assert_eq!(read, Content::Image { data: Some(ImageData(jpeg.to_vec().into())), field: None, fit: ImageFit::Stretch, anchor: None });
         assert_eq!(serde_json::to_string(&read).unwrap(), json);
         let by_field: Content = serde_json::from_str(r#"{"kind":"image","field":"photo"}"#).unwrap();
-        assert_eq!(by_field, Content::Image { data: None, field: Some("photo".into()), fit: ImageFit::Contain });
+        assert_eq!(by_field, Content::Image { data: None, field: Some("photo".into()), fit: ImageFit::Contain, anchor: None });
         assert!(serde_json::from_str::<Content>(r#"{"kind":"image","data":"%%"}"#).is_err());
+        let cover = r#"{"kind":"image","field":"photo","fit":"cover","anchor":"end"}"#;
+        let read: Content = serde_json::from_str(cover).unwrap();
+        assert_eq!(read, Content::Image { data: None, field: Some("photo".into()), fit: ImageFit::Cover, anchor: Some(ImageAnchor::End) });
+        assert_eq!(serde_json::to_string(&read).unwrap(), cover);
+        assert!(!serde_json::to_string(&by_field).unwrap().contains("anchor"), "centred is left out");
         let with = |content: Content| {
             let mut r = Report::new("x");
             r.detail.height_mm = 20.0;
@@ -2088,9 +2111,9 @@ mod tests {
             r
         };
         assert!(with(read).validate().is_ok());
-        let not_a_picture = Content::Image { data: Some(ImageData(b"GIF89a".to_vec().into())), field: None, fit: ImageFit::Contain };
+        let not_a_picture = Content::Image { data: Some(ImageData(b"GIF89a".to_vec().into())), field: None, fit: ImageFit::Contain, anchor: None };
         assert!(with(not_a_picture).validate().unwrap_err().to_string().contains("not a PNG, JPEG or WebP"));
-        let neither = Content::Image { data: None, field: None, fit: ImageFit::Contain };
+        let neither = Content::Image { data: None, field: None, fit: ImageFit::Contain, anchor: None };
         assert!(with(neither).validate().unwrap_err().to_string().contains("either embedded"));
         let columns = [Column { name: "asset".into(), field_type: FieldType::Text }];
         let unknown = with(by_field.clone()).check(Some(&columns));

@@ -334,7 +334,7 @@ fn docx_draws_pictures_with_jpeg_converted_to_png() {
         y_mm: 0.0,
         width_mm: 30.0,
         height_mm: 30.0,
-        content: Content::Image { data: Some(ImageData(bytes.into())), field: None, fit: ImageFit::Contain },
+        content: Content::Image { data: Some(ImageData(bytes.into())), field: None, fit: ImageFit::Contain, anchor: None },
         ..el(0.0, 1.0, Content::Text { text: String::new() }, None, Align::Left)
     };
     let mut r = Report::new("Pictures");
@@ -391,7 +391,7 @@ fn xlsx_places_pictures_and_barcodes_on_their_rows() {
     r.report_header = Band {
         height_mm: 22.0,
         elements: vec![
-            at(0.0, 0.0, 40.0, 20.0, Content::Image { data: Some(ImageData(png(80, 40).into())), field: None, fit: ImageFit::Contain }),
+            at(0.0, 0.0, 40.0, 20.0, Content::Image { data: Some(ImageData(png(80, 40).into())), field: None, fit: ImageFit::Contain, anchor: None }),
             at(50.0, 2.0, 100.0, 6.0, Content::Text { text: "Catalogue".into() }),
         ],
         ..Band::default()
@@ -399,7 +399,7 @@ fn xlsx_places_pictures_and_barcodes_on_their_rows() {
     r.detail = Band {
         height_mm: 26.0,
         elements: vec![
-            at(0.0, 1.0, 30.0, 24.0, Content::Image { data: None, field: Some("photo".into()), fit: ImageFit::Stretch }),
+            at(0.0, 1.0, 30.0, 24.0, Content::Image { data: None, field: Some("photo".into()), fit: ImageFit::Stretch, anchor: None }),
             at(50.0, 9.0, 60.0, 5.0, Content::Field { field: "item".into() }),
             at(
                 120.0,

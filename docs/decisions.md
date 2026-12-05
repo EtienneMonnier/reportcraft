@@ -1413,3 +1413,23 @@ tags and older warehouse systems, EAN-8 on small items, UPC-A on goods from Nort
   someone needs them, with GS1-128 and DataMatrix.
 - Checked with zxing-cpp on a rendered page: every symbol decodes to its value, and the UPC-A
   symbols are recognised as UPC-A when the reader is told to look for UPC-A only.
+
+## Pictures that cover their box, and their position (R2.4)
+
+A photo in a square box (a product, a badge) was either shrunk with blank bars or stretched.
+
+- `"fit": "cover"` fills the box with the picture kept in proportion; what overflows is cut off.
+  The layout cuts the pixels itself and hands the writers a picture exactly the box's size, so
+  HTML, PDF, DOCX, XLSX and print need nothing new, and no writer can draw the overflow by
+  mistake. The cut part is a PNG sampled down to print resolution (300 dpi): a JPEG photo grows a
+  little, which a report of a few pictures can afford; there is no JPEG encoder in the tree.
+- An embedded picture is cut once per render and shared by every row and page; a picture read
+  from a field is new each row, so it is cut each row (keyed by the element, never by the
+  picture's address, which a freed picture can hand to the next row's).
+- A picture that can't be decoded isn't dropped silently: it goes uncut, kept in proportion, and
+  the writers report it damaged as before.
+- One `anchor` (start, centre, end) rather than a horizontal and a vertical alignment: kept in
+  proportion or covering, a picture leaves room or overflows on one side only, so a second
+  setting would never do anything. Start is the left or the top, whichever side it is.
+- The designer's canvas draws the overflowing picture clipped to the element's box, the same
+  part the layout keeps.

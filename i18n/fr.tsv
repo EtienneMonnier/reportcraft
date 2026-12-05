@@ -196,6 +196,10 @@
 	no picture yet	pas encore d'image
 	keep proportions	garder les proportions
 	stretch to the box	étirer au cadre
+	fill the box (cropped)	remplir le cadre (recadrée)
+	Position	Position
+	left or top	à gauche ou en haut
+	right or bottom	à droite ou en bas
 	{w} × {h} px, {kb} KB	{w} × {h} px, {kb} Ko
 	Picture folder	Dossier d'images
 	optional: an Odoo filestore, …/filestore/DATABASE	facultatif : un filestore Odoo, …/filestore/BASE
