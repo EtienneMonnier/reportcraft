@@ -384,7 +384,7 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         let placed = w.marks.len();
         for (level, &end) in (open_from..group_cols.len()).zip(&ends) {
             let Some(group) = report.groups.get(level) else { continue };
-            if group.page_break_before && !w.fresh {
+            if (group.page_break_before || w.rows_full()) && !w.fresh {
                 w.new_page(&order)?;
             } else if group.keep_together && !w.fresh {
                 let height = w.group_height(&order, (pos, end), level, &group_cols);
@@ -417,6 +417,9 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         w.detail(&report.detail, scope, &order, following)?;
     }
     if !order.is_empty() {
+        if report.groups.is_empty() {
+            w.fill_rows();
+        }
         w.close_groups(&order, order.len(), 0)?;
     }
     w.full_band(&report.report_footer, Scope::new(&order, order.last().copied()), &order)?;
@@ -1304,7 +1307,7 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         // A page that holds as many rows as the band allows is full.
-        if !self.fresh && band.rows_per_page.is_some_and(|n| self.rows_on_page >= n) {
+        if !self.fresh && self.rows_full() {
             self.new_page(order)?;
         }
         if !self.across() {
@@ -1358,6 +1361,9 @@ impl<'a> Writer<'a> {
     fn close_groups(&mut self, order: &[usize], pos: usize, level: usize) -> Result<()> {
         let last = pos.checked_sub(1).and_then(|p| order.get(p)).copied();
         while let Some(g) = self.open.last().copied().filter(|g| g.level >= level) {
+            if g.level == 0 {
+                self.fill_rows();
+            }
             let footer = self.report.groups.get(g.level).map(|gr| &gr.footer);
             if let (Some(footer), Some(scope)) = (footer, order.get(g.start..pos)) {
                 self.band_in(footer, Scope::new(scope, last), order)?;
@@ -1365,6 +1371,34 @@ impl<'a> Writer<'a> {
             self.open.pop();
         }
         Ok(())
+    }
+
+    /// Whether the page holds as many detail rows as the band allows: a group starting now
+    /// starts on the next page, rather than leaving its header alone at the bottom of this one.
+    fn rows_full(&self) -> bool {
+        self.report.detail.rows_per_page.is_some_and(|n| self.rows_on_page >= n)
+    }
+
+    /// Blank detail rows, lines and boxes only, up to the band's rows per page (`fill_rows`), as
+    /// many as fit above the page footer; on a page of one column, never in a subreport.
+    fn fill_rows(&mut self) {
+        let band = &self.report.detail;
+        let Some(n) = band.rows_per_page.filter(|_| band.fill_rows && self.depth == 0 && self.report.page.columns <= 1) else { return };
+        let blank = Band {
+            height_mm: band.height_mm,
+            elements: band.elements.iter().filter(|e| matches!(e.content, Content::Line { .. } | Content::Rect { .. })).cloned().collect(),
+            ..Band::default()
+        };
+        let fit = Fit::plain(&blank);
+        self.close_row();
+        self.y = self.y.max(self.column_bottom);
+        while self.rows_on_page < n && self.rows_on_page > 0 && self.y + fit.height <= self.body_bottom() + 1e-9 {
+            self.draw(&blank, &fit, Scope::new(&[], None), false);
+            self.y += fit.height;
+            self.rows_on_page += 1;
+        }
+        self.column_top = self.y;
+        self.column_bottom = self.y;
     }
 
     /// Draws a band at the current height; `columned` bands go into the current column.
@@ -1939,6 +1973,7 @@ mod tests {
                 rows_per_page: None,
                 hide_on_first_page: false,
                 hide_when_blank: false,
+                fill_rows: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -1951,6 +1986,7 @@ mod tests {
                 rows_per_page: None,
                 hide_on_first_page: false,
                 hide_when_blank: false,
+                fill_rows: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -1966,6 +2002,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         r.report_footer = Band {
             height_mm: 6.0,
@@ -1978,6 +2015,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(texts(&doc), ["Lyon", "10", "2.5", "12.5", "Paris", "5", "5", "17.5"]);
@@ -1999,6 +2037,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         r.detail = Band {
             height_mm: 15.0,
@@ -2011,6 +2050,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(doc.pages.len(), 2);
@@ -2030,6 +2070,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let mut r = Report::new("t");
         r.page.height_mm = 60.0;
@@ -2336,6 +2377,75 @@ mod tests {
     }
 
     #[test]
+    fn blank_rows_fill_a_form_up_to_its_rows_per_page() {
+        // A ruled row: a box with the amount in it.
+        let ruled = |r: &mut Report, rows_per_page: u32| {
+            r.detail = Band {
+                height_mm: 5.0,
+                rows_per_page: Some(rows_per_page),
+                fill_rows: true,
+                elements: vec![
+                    el(Content::Rect { border_mm: 0.2, border_color: "#000000".into(), fill: None }),
+                    el(Content::Field { field: "amount".into() }),
+                ],
+                ..Band::default()
+            };
+        };
+        // Per page: (top of each box, texts).
+        let pages = |r: &Report| -> Vec<(Vec<f64>, Vec<String>)> {
+            let doc = layout(r, &rows(), &Params::new()).unwrap();
+            doc.pages
+                .iter()
+                .map(|p| {
+                    let boxes = p.items.iter().filter(|i| matches!(i.shape, Some(Shape::Rect { .. }))).map(|i| i.y_mm).collect();
+                    (boxes, p.items.iter().filter(|i| !i.text.is_empty()).map(|i| i.text.clone()).collect())
+                })
+                .collect()
+        };
+        let mut r = Report::new("t");
+        r.page.height_mm = 100.0;
+        r.page.margin_mm = 10.0;
+        // A form per branch: Lyon's two rows and Paris' one, each page filled to four rows, the
+        // footer below them.
+        ruled(&mut r, 4);
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: true,
+            header: Band::default(),
+            footer: Band { height_mm: 5.0, elements: vec![el(Content::Text { text: "end".into() })], ..Band::default() },
+            restart_page_numbers: false,
+            min_rows: None,
+        });
+        let rows4 = vec![10.0, 15.0, 20.0, 25.0];
+        let own = |t: &[&str]| t.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(pages(&r), [(rows4.clone(), own(&["10", "2.5", "end"])), (rows4.clone(), own(&["5", "end"]))]);
+        let footer_y = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages[0].items.iter().find(|i| i.text == "end").map(|i| i.y_mm);
+        assert_eq!(footer_y(&r), Some(30.0), "below the four rows");
+        // A page full of rows sends the next group over whole: its header doesn't stay behind.
+        let mut plain = r.clone();
+        ruled(&mut plain, 2);
+        plain.detail.fill_rows = false;
+        plain.groups[0].page_break_before = false;
+        plain.groups[0].header = Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "branch".into() })], ..Band::default() };
+        let texts: Vec<Vec<String>> = pages(&plain).into_iter().map(|(_, t)| t).collect();
+        assert_eq!(texts, [own(&["Lyon", "10", "2.5", "end"]), own(&["Paris", "5", "end"])]);
+        // Without groups: the last page only; a full page isn't filled further.
+        r.groups.clear();
+        ruled(&mut r, 2);
+        assert_eq!(pages(&r), [(vec![10.0, 15.0], own(&["10", "5"])), (vec![10.0, 15.0], own(&["2.5"]))]);
+        // Never past the page footer: 16 rows of body at most, whatever the count asks.
+        ruled(&mut r, 50);
+        let all = pages(&r);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].0.len(), 16, "80 mm of body, 5 mm rows");
+        // Off, as before.
+        r.detail.fill_rows = false;
+        assert_eq!(pages(&r)[0].0.len(), 3);
+    }
+
+    #[test]
     fn subreports_hand_their_totals_to_the_parent() {
         use reportcraft_model::{FormulaField, SubreportLink, SubreportResult};
         let col = |n: &str, t| Column { name: n.into(), field_type: t };
@@ -2552,6 +2662,7 @@ mod tests {
                 rows_per_page: None,
                 hide_on_first_page: false,
                 hide_when_blank: false,
+                fill_rows: false,
             },
             footer: Band::default(),
             restart_page_numbers: false,
@@ -2568,6 +2679,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = layout(&r, &many, &Params::new()).unwrap();
         // Body 50 mm: Lyon (6 + 30 x 5 = 156 mm) can't be kept together, so it flows from page one,
@@ -2592,6 +2704,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let mut params = Params::new();
         params.insert(REFRESHED_AT.into(), "2026-10-01T14:05:09+02:00".into());
@@ -2947,6 +3060,7 @@ mod tests {
                 rows_per_page: None,
                 hide_on_first_page: false,
                 hide_when_blank: false,
+                fill_rows: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -2959,6 +3073,7 @@ mod tests {
                 rows_per_page: None,
                 hide_on_first_page: false,
                 hide_when_blank: false,
+                fill_rows: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -2976,6 +3091,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         r.report_footer = Band {
             height_mm: 6.0,
@@ -2988,6 +3104,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(texts(&doc), ["BIG (2)", "80", "67%", "40", "33%", "120", "SMALL (1)", "20", "100%", "20", "Total: 140 over 2 big"]);
@@ -3024,6 +3141,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let mut params = Params::new();
         params.insert("period".into(), "2026-10-01..2026-10-31".into());
@@ -3265,6 +3383,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         r.page_footer = Band {
             height_mm: 5.0,
@@ -3277,6 +3396,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let number = reportcraft_model::Format::Number { decimals: 1, grouping: true };
         r.detail = Band {
@@ -3290,6 +3410,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = render_continuous(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
         assert_eq!(doc.pages.len(), 1);
@@ -3351,6 +3472,7 @@ mod tests {
             rows_per_page: None,
             hide_on_first_page: false,
             hide_when_blank: false,
+            fill_rows: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         let pages: Vec<Vec<String>> = doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect();

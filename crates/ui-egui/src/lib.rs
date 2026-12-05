@@ -1024,7 +1024,7 @@ impl Designer {
                     let formula = |f: &Option<String>| f.clone().unwrap_or_default();
                     (
                         "report.setBand",
-                        json!({"band": band, "height_mm": b.height_mm, "visible_if": formula(&b.visible_if), "page_break_before_if": formula(&b.page_break_before_if), "page_break_after_if": formula(&b.page_break_after_if), "rows_per_page": b.rows_per_page, "hide_on_first_page": b.hide_on_first_page, "keep_with_next": b.keep_with_next, "can_shrink": b.can_shrink, "hide_when_blank": b.hide_when_blank}),
+                        json!({"band": band, "height_mm": b.height_mm, "visible_if": formula(&b.visible_if), "page_break_before_if": formula(&b.page_break_before_if), "page_break_after_if": formula(&b.page_break_after_if), "rows_per_page": b.rows_per_page, "hide_on_first_page": b.hide_on_first_page, "keep_with_next": b.keep_with_next, "can_shrink": b.can_shrink, "hide_when_blank": b.hide_when_blank, "fill_rows": b.fill_rows}),
                     )
                 })
             }

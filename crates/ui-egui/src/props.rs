@@ -641,6 +641,10 @@ pub(crate) fn band(ui: &mut Ui, b: &mut Band, name: &str) -> bool {
             }
             if let Some(n) = b.rows_per_page.as_mut() {
                 done |= finished(&ui.add(egui::DragValue::new(n).range(1..=reportcraft_model::MAX_ROWS_PER_PAGE)));
+                done |= ui
+                    .checkbox(&mut b.fill_rows, tl!("fill with blank rows"))
+                    .on_hover_text(tl!("after each outermost group, its lines and boxes fill the page up to that many rows"))
+                    .changed();
             }
         });
     }

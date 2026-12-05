@@ -224,7 +224,9 @@
 - Conditions (formulas): `visible_if` on bands (a hidden band takes no room) and on elements (their
   room stays), `page_break_before_if` and `page_break_after_if` on bands (after: what follows starts
   a new page, never a blank page at the end; a report header on a page of its own), and
-  `rows_per_page` on the detail band (rows, or labels, on a page). TRUE or a non-zero number holds; FALSE, 0 or a blank
+  `rows_per_page` on the detail band (rows, or labels, on a page; a group starting on a full page
+  starts the next one, header included), with `fill_rows` to fill the page with blank rows (the
+  band's lines and boxes) after each outermost group, for forms. TRUE or a non-zero number holds; FALSE, 0 or a blank
   doesn't; an error never hides a band or element and never breaks a page. Hidden rows still count
   in their group's totals. A hidden page header takes no room, a hidden page footer keeps its room.
   `report.validate` checks the conditions as formulas. Without a formula, `hide_when_blank` hides a
@@ -342,7 +344,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 332 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 333 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

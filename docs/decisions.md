@@ -1484,3 +1484,21 @@ Printing could start at label N; a PDF exported from the designer to print later
   make (the wrong field picked), and it never gives a false alarm through a conversion.
 - A warning, not an error: a text column of numbers written as text (a `varchar` of amounts)
   computes correctly, as Excel does. Each field is named once per formula.
+
+## Blank rows that fill a form (R2.10)
+
+A delivery note or an invoice printed as a form has a ruled table of a fixed number of lines, and
+the totals sit below it at the same place on every page, however many lines the document has.
+
+- `fill_rows` on the detail band, with `rows_per_page`: after the last row of each outermost
+  group (each document; the report, without groups), blank rows fill the page up to that count,
+  before the group's footer. A blank row draws the band's lines and boxes only: its fields,
+  formulas, pictures and barcodes would have no row to show, and a formula there would print 0
+  or an error.
+- Never past the page footer, and never a new page for blank rows alone; not in labels or
+  columns, where a "row" is a cell, nor in subreports, which have no page of their own.
+- Blank rows count as rows of the page, not as data: page totals, running totals and
+  `hide_when_blank` don't see them.
+- While at it: a page that held exactly `rows_per_page` rows when a group ended left the next
+  group's header alone at its bottom (the row count only broke the page before the next row). A
+  group starting on a full page now starts on the next one. No golden report changed.
