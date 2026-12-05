@@ -1,5 +1,6 @@
-//! EAN-13 (ISO/IEC 15420): 12 digits plus a check digit; the first digit is carried by the
-//! parity pattern of the next six.
+//! EAN-13, EAN-8 and UPC-A (ISO/IEC 15420): digits plus a check digit. In an EAN-13 the first
+//! digit is carried by the parity pattern of the next six; an UPC-A is an EAN-13 whose first
+//! digit is 0; an EAN-8 has four digits on each side, all in sets A and C.
 
 use crate::Symbol;
 
@@ -10,10 +11,55 @@ const SET_A: [u8; 10] = [0b0001101, 0b0011001, 0b0010011, 0b0111101, 0b0100011, 
 /// leftmost of the six.
 const PARITY: [u8; 10] = [0b000000, 0b001011, 0b001101, 0b001110, 0b010011, 0b011001, 0b011100, 0b010101, 0b010110, 0b011010];
 
-/// The check digit of 12 digits: weights 1 and 3 from the left, up to the next multiple of 10.
+/// The check digit of the data digits: weights 3 and 1 from the right, up to the next multiple
+/// of 10.
 fn check_digit(digits: &[u8]) -> u8 {
-    let sum: u32 = digits.iter().enumerate().map(|(i, &d)| u32::from(d) * if i % 2 == 0 { 1 } else { 3 }).sum();
+    let sum: u32 = digits.iter().rev().enumerate().map(|(i, &d)| u32::from(d) * if i % 2 == 0 { 3 } else { 1 }).sum();
     u8::try_from((10 - sum % 10) % 10).unwrap_or(0)
+}
+
+/// `value`'s digits with the check digit: added after `data` digits, or verified when given.
+fn with_check(value: &str, data: usize, name: &str) -> Result<Vec<u8>, String> {
+    let t = value.trim();
+    if !(t.len() == data || t.len() == data + 1) || !t.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("{name} needs {data} or {} digits", data + 1));
+    }
+    let mut digits: Vec<u8> = t.bytes().map(|b| b - b'0').collect();
+    let check = check_digit(digits.get(..data).unwrap_or_default());
+    match digits.get(data) {
+        Some(&given) if given != check => return Err(format!("{name} check digit should be {check}, not {given}")),
+        Some(_) => {}
+        None => digits.push(check),
+    }
+    Ok(digits)
+}
+
+/// An EAN-8: 7 digits (the check digit is added) or 8 (it is verified).
+pub fn encode_ean8(value: &str) -> Result<Symbol, String> {
+    let digits = with_check(value, 7, "EAN-8")?;
+    let mut modules = Vec::with_capacity(67);
+    modules.extend([true, false, true]);
+    for &d in digits.iter().take(4) {
+        push_bits(SET_A.get(usize::from(d)).copied().unwrap_or(0), &mut modules);
+    }
+    modules.extend([false, true, false, true, false]);
+    for &d in digits.iter().skip(4) {
+        push_bits(!SET_A.get(usize::from(d)).copied().unwrap_or(0) & 0x7F, &mut modules);
+    }
+    modules.extend([true, false, true]);
+    let text = digits.iter().map(|d| char::from(b'0' + d)).collect();
+    Ok(Symbol { columns: modules.len(), rows: 1, quiet: 7, modules, text })
+}
+
+/// An UPC-A: 11 digits (the check digit is added) or 12 (it is verified), drawn as the EAN-13
+/// that starts with 0.
+pub fn encode_upc_a(value: &str) -> Result<Symbol, String> {
+    let digits = with_check(value, 11, "UPC-A")?;
+    let text: String = digits.iter().map(|d| char::from(b'0' + d)).collect();
+    let mut symbol = encode(&format!("0{text}"))?;
+    symbol.text = text;
+    symbol.quiet = 9;
+    Ok(symbol)
 }
 
 fn push_bits(pattern: u8, out: &mut Vec<bool>) {
@@ -21,17 +67,7 @@ fn push_bits(pattern: u8, out: &mut Vec<bool>) {
 }
 
 pub fn encode(value: &str) -> Result<Symbol, String> {
-    let t = value.trim();
-    if !(t.len() == 12 || t.len() == 13) || !t.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("EAN-13 needs 12 or 13 digits".into());
-    }
-    let mut digits: Vec<u8> = t.bytes().map(|b| b - b'0').collect();
-    let check = check_digit(digits.get(..12).unwrap_or_default());
-    match digits.get(12) {
-        Some(&given) if given != check => return Err(format!("EAN-13 check digit should be {check}, not {given}")),
-        Some(_) => {}
-        None => digits.push(check),
-    }
+    let digits = with_check(value, 12, "EAN-13")?;
     let first = usize::from(digits.first().copied().unwrap_or(0));
     let parity = PARITY.get(first).copied().unwrap_or(0);
     let mut modules = Vec::with_capacity(95);
@@ -62,6 +98,20 @@ mod tests {
         assert!(encode("4006381333932").unwrap_err().contains("should be 1"));
         assert!(encode("40063813339").is_err());
         assert!(encode("40063813339x").is_err());
+    }
+
+    #[test]
+    fn ean8_and_upc_a_add_or_check_the_check_digit() {
+        // Published examples: EAN-8 9638507(4), UPC-A 03600029145(2).
+        assert_eq!(encode_ean8("9638507").unwrap().text, "96385074");
+        assert_eq!(encode_ean8("96385074").unwrap().columns, 67);
+        assert!(encode_ean8("96385075").unwrap_err().contains("should be 4"));
+        assert!(encode_ean8("963850").is_err());
+        let upc = encode_upc_a("03600029145").unwrap();
+        assert_eq!(upc.text, "036000291452");
+        assert_eq!(upc.columns, 95);
+        assert_eq!(upc.modules, encode("0036000291452").unwrap().modules, "an EAN-13 starting with 0");
+        assert!(encode_upc_a("036000291453").is_err());
     }
 
     #[test]

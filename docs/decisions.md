@@ -1395,3 +1395,21 @@ read only ISO text, so those columns printed as `1796481000`.
   from 1899-12-31, days after from 1899-12-30, so both 1 January 1900 and today come out right;
   day 60 itself prints as 1 March.
 - Values out of chrono's range (1e300) stay as they are rather than failing the render.
+
+## More symbologies: Code 39, EAN-8, UPC-A (R2.11)
+
+Equipment labels and small packages use other codes than Code 128 and EAN-13: Code 39 on asset
+tags and older warehouse systems, EAN-8 on small items, UPC-A on goods from North America.
+
+- EAN-8 and UPC-A share the EAN-13 code: digits with the check digit added (7 or 11 digits) or
+  verified (8 or 12), weights 3 and 1 from the right. An UPC-A is drawn as the EAN-13 that starts
+  with 0 (the standard defines it so), with its 12 digits under the bars.
+- Code 39 takes the 43 characters of its table and refuses lower case rather than changing the
+  value: a reader would give back capitals, not what the data said. `*` is only start and stop.
+  Wide elements are 3 modules (the standard allows 2 to 3; 3 reads best on poor printers), with a
+  narrow gap between characters. No check character: it is optional and readers don't expect it
+  unless told.
+- Full ASCII Code 39 (lower case as two-character pairs) and the check character are left for when
+  someone needs them, with GS1-128 and DataMatrix.
+- Checked with zxing-cpp on a rendered page: every symbol decodes to its value, and the UPC-A
+  symbols are recognised as UPC-A when the reader is told to look for UPC-A only.

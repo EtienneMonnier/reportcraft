@@ -1,10 +1,11 @@
-//! ReportCraft barcodes (L0): Code 128, EAN-13 and QR code encoders, written from the public
-//! standards (ISO/IEC 15417, ISO/IEC 15420, ISO/IEC 18004). No dependencies on other ReportCraft
+//! ReportCraft barcodes (L0): Code 128, Code 39, EAN-13, EAN-8, UPC-A and QR code encoders, written
+//! from the public standards (ISO/IEC 15417, ISO/IEC 16388, ISO/IEC 15420, ISO/IEC 18004). No dependencies on other ReportCraft
 //! crates, no I/O, wasm-safe. An encoder turns a value into a grid of dark and light modules;
 //! drawing it at a size is the writers' job.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod code128;
+mod code39;
 mod ean;
 mod qr;
 
@@ -21,6 +22,12 @@ pub enum Symbology {
     Ean13,
     /// Any text, UTF-8, up to 2,953 bytes at level L.
     Qr,
+    /// 7 digits (the check digit is added) or 8 (it is verified): small packages.
+    Ean8,
+    /// 11 digits (the check digit is added) or 12 (it is verified): North American retail.
+    UpcA,
+    /// Capitals, digits, space and `- . $ / + %` (industrial and asset labels).
+    Code39,
 }
 
 impl Symbology {
@@ -95,6 +102,9 @@ pub fn encode(symbology: Symbology, value: &str, ec: EcLevel) -> Result<Symbol, 
         Symbology::Code128 => code128::encode(value),
         Symbology::Ean13 => ean::encode(value),
         Symbology::Qr => qr::encode(value.as_bytes(), ec),
+        Symbology::Ean8 => ean::encode_ean8(value),
+        Symbology::UpcA => ean::encode_upc_a(value),
+        Symbology::Code39 => code39::encode(value),
     }
 }
 
@@ -118,5 +128,9 @@ mod tests {
         let e: EcLevel = serde_json::from_str("\"H\"").unwrap();
         assert_eq!(e, EcLevel::H);
         assert!(Symbology::Code128.is_linear() && !Symbology::Qr.is_linear());
+        for (name, s) in [("ean8", Symbology::Ean8), ("upc_a", Symbology::UpcA), ("code39", Symbology::Code39)] {
+            assert_eq!(serde_json::from_str::<Symbology>(&format!("\"{name}\"")).unwrap(), s);
+            assert!(s.is_linear());
+        }
     }
 }
