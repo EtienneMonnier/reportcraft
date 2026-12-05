@@ -596,6 +596,21 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
     },
+    /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
+    /// summarises, in large type under its caption (`label`, else the total's name). With a
+    /// `target`, the share of it reached shows below, and the total is green when it reaches the
+    /// target and red when it doesn't (the other way round with `lower_is_better`: costs, delays).
+    Kpi {
+        value: String,
+        #[serde(default = "sum")]
+        function: AggregateFn,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<f64>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lower_is_better: bool,
+    },
     /// A cross-tab of the rows the band summarises: one row per value of `rows`, one column per
     /// value of `columns` (both in ascending order), each cell `value` totalled by `function`,
     /// with totals on the right and at the bottom. Lines that don't fit the element's height are
@@ -675,6 +690,9 @@ pub const MAX_CROSSTAB_COLUMNS: usize = 40;
 
 /// Most categories a chart draws (the rest are left out, with a diagnostic).
 pub const MAX_CHART_CATEGORIES: usize = 60;
+
+/// Longest caption of a KPI tile.
+pub const MAX_KPI_LABEL: usize = 200;
 
 /// A total a subreport hands its parent: `function` of its `field` (a column of its dataset or
 /// one of its named formulas) over the rows it shows for each parent row, as the parent's field
@@ -952,6 +970,14 @@ impl Report {
                 if el.flow.is_some_and(|f| !(finite_pos(f.x_mm) && f.width_mm.is_finite() && f.width_mm > 0.0)) {
                     return Err(Error::Invalid(format!("{name}: an element's box must have a width and finite edges")));
                 }
+                if let Content::Kpi { target, label, .. } = &el.content {
+                    if target.is_some_and(|t| !t.is_finite()) {
+                        return Err(Error::Invalid(format!("{name}: a KPI tile's target must be a number")));
+                    }
+                    if label.as_ref().is_some_and(|l| l.chars().count() > MAX_KPI_LABEL) {
+                        return Err(Error::Invalid(format!("{name}: a KPI tile's caption is at most {MAX_KPI_LABEL} characters")));
+                    }
+                }
             }
         }
         Ok(())
@@ -1112,6 +1138,16 @@ fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, no_ro
     out
 }
 
+/// A KPI tile's field: known, and a number unless it is counted.
+fn check_kpi(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
+    let mut out: Vec<Diagnostic> = check_chart(at, [value, value], columns, no_rows).into_iter().take(1).collect();
+    let column = columns.and_then(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(value)));
+    if function != AggregateFn::Count && column.is_some_and(|c| matches!(c.field_type, FieldType::Text | FieldType::Bool)) {
+        out.push(Diagnostic::warning(at, format!("`{value}` is not numeric: this tile shows nothing (count it instead)")));
+    }
+    out
+}
+
 /// How serious a diagnostic is: an error stops rendering or gives a wrong result, a warning
 /// shows something the author probably didn't intend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1257,6 +1293,7 @@ impl Report {
                         out.push(Diagnostic::error(&at, unknown(field)));
                     }
                     Content::Chart { category, value, .. } => out.extend(check_chart(&at, [category, value], columns, no_rows)),
+                    Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
                         out.extend(check_chart(&at, [rows, across], columns, no_rows));
                         out.extend(check_chart(&at, [value, value], columns, false).into_iter().take(1));
@@ -1351,7 +1388,7 @@ impl Report {
         let shows_data = |c: &Content| {
             matches!(c, Content::Field { .. } | Content::Formula { .. } | Content::Aggregate { .. } | Content::Parameter { .. })
                 || matches!(c, Content::Barcode { field: Some(_), .. } | Content::Image { field: Some(_), .. })
-                || matches!(c, Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. })
+                || matches!(c, Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. } | Content::Kpi { .. })
         };
         if band.hide_when_blank && !band.elements.iter().any(|e| shows_data(&e.content)) {
             out.push(Diagnostic::warning(
@@ -2327,5 +2364,61 @@ mod tests {
         in_header.page_header = std::mem::take(&mut in_header.detail);
         let columns = [Column { name: "photo".into(), field_type: FieldType::Text }];
         assert!(in_header.check(Some(&columns)).is_empty(), "a page header's picture comes from its page's first row");
+    }
+
+    #[test]
+    fn kpi_tiles_read_check_and_validate() {
+        let tile: Content = serde_json::from_str(r#"{"kind": "kpi", "value": "amount", "target": 1000}"#).unwrap();
+        assert_eq!(
+            tile,
+            Content::Kpi { value: "amount".into(), function: AggregateFn::Sum, label: None, target: Some(1000.0), lower_is_better: false }
+        );
+        assert!(!serde_json::to_string(&tile).unwrap().contains("lower_is_better"), "left out when false");
+        let el = |content: Content| Element {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 50.0,
+            height_mm: 25.0,
+            style: TextStyle::default(),
+            content,
+            format: None,
+            visible_if: None,
+            color_formula: None,
+            background_formula: None,
+            can_grow: false,
+            flow: None,
+            bold_if: None,
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 25.0, elements: vec![el(tile)], ..Band::default() };
+        assert!(r.validate().is_ok());
+        let columns =
+            [Column { name: "amount".into(), field_type: FieldType::Number }, Column { name: "branch".into(), field_type: FieldType::Text }];
+        assert!(r.check(Some(&columns)).is_empty(), "{:?}", r.check(Some(&columns)));
+        // A text field summed shows nothing (counted, it is fine); an unknown field is an error.
+        let kpi = |value: &str, function| Content::Kpi { value: value.into(), function, label: None, target: None, lower_is_better: false };
+        r.report_footer.elements = vec![el(kpi("branch", AggregateFn::Sum))];
+        assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Warning && d.message.contains("count it instead")));
+        r.report_footer.elements = vec![el(kpi("branch", AggregateFn::Count))];
+        assert!(r.check(Some(&columns)).is_empty());
+        r.report_footer.elements = vec![el(kpi("amout", AggregateFn::Sum))];
+        assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Error && d.message.contains("amout")));
+        // A target that isn't a number, or a caption too long, is refused.
+        r.report_footer.elements = vec![el(Content::Kpi {
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            label: None,
+            target: Some(f64::NAN),
+            lower_is_better: false,
+        })];
+        assert!(r.validate().unwrap_err().to_string().contains("target"));
+        r.report_footer.elements = vec![el(Content::Kpi {
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            label: Some("x".repeat(MAX_KPI_LABEL + 1)),
+            target: None,
+            lower_is_better: false,
+        })];
+        assert!(r.validate().unwrap_err().to_string().contains("caption"));
     }
 }

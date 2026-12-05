@@ -132,13 +132,25 @@ pub struct LocaleStyle {
     /// How a boolean format writes true and false.
     pub yes: &'static str,
     pub no: &'static str,
+    /// The word before a KPI tile's target.
+    pub target: &'static str,
 }
 
 const NNBSP: char = '\u{202F}';
 
 /// Known locales. Matching takes the full tag first (`de-CH`), then its language (`de`).
 pub const LOCALES: &[LocaleStyle] = &[
-    LocaleStyle { tag: "en", decimal: '.', group: ',', unit_space: "", date_pattern: "%Y-%m-%d", names: chrono::Locale::en_US, yes: "Yes", no: "No" },
+    LocaleStyle {
+        tag: "en",
+        decimal: '.',
+        group: ',',
+        unit_space: "",
+        date_pattern: "%Y-%m-%d",
+        names: chrono::Locale::en_US,
+        yes: "Yes",
+        no: "No",
+        target: "Target",
+    },
     LocaleStyle {
         tag: "en-US",
         decimal: '.',
@@ -148,6 +160,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::en_US,
         yes: "Yes",
         no: "No",
+        target: "Target",
     },
     LocaleStyle {
         tag: "en-GB",
@@ -158,6 +171,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::en_GB,
         yes: "Yes",
         no: "No",
+        target: "Target",
     },
     LocaleStyle {
         tag: "fr",
@@ -168,6 +182,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::fr_FR,
         yes: "Oui",
         no: "Non",
+        target: "Objectif",
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -178,6 +193,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::fr_CH,
         yes: "Oui",
         no: "Non",
+        target: "Objectif",
     },
     LocaleStyle {
         tag: "de",
@@ -188,6 +204,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::de_DE,
         yes: "Ja",
         no: "Nein",
+        target: "Ziel",
     },
     LocaleStyle {
         tag: "de-CH",
@@ -198,6 +215,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::de_CH,
         yes: "Ja",
         no: "Nein",
+        target: "Ziel",
     },
     LocaleStyle {
         tag: "es",
@@ -208,6 +226,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::es_ES,
         yes: "Sí",
         no: "No",
+        target: "Objetivo",
     },
     LocaleStyle {
         tag: "it",
@@ -218,6 +237,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::it_IT,
         yes: "Sì",
         no: "No",
+        target: "Obiettivo",
     },
     LocaleStyle {
         tag: "nl",
@@ -228,6 +248,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::nl_NL,
         yes: "Ja",
         no: "Nee",
+        target: "Doel",
     },
     LocaleStyle {
         tag: "pt",
@@ -238,6 +259,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         names: chrono::Locale::pt_PT,
         yes: "Sim",
         no: "Não",
+        target: "Meta",
     },
 ];
 
@@ -257,8 +279,17 @@ pub fn locale_or_default(tag: &str) -> LocaleStyle {
     locale_style(tag).unwrap_or(DEFAULT_LOCALE)
 }
 
-const DEFAULT_LOCALE: LocaleStyle =
-    LocaleStyle { tag: "en", decimal: '.', group: ',', unit_space: "", date_pattern: "%Y-%m-%d", names: chrono::Locale::en_US, yes: "Yes", no: "No" };
+const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
+    tag: "en",
+    decimal: '.',
+    group: ',',
+    unit_space: "",
+    date_pattern: "%Y-%m-%d",
+    names: chrono::Locale::en_US,
+    yes: "Yes",
+    no: "No",
+    target: "Target",
+};
 
 #[cfg(test)]
 mod tests {

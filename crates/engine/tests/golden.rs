@@ -1543,6 +1543,55 @@ fn charts() {
     check("charts", &r, &rentals(24), &Params::new());
 }
 
+/// KPI tiles (R5.1): a row of tiles over every row (one with a target reached, one missed with
+/// lower being better, a count, a currency), then one per region in its group footer.
+#[test]
+fn kpi_tiles() {
+    let tile = |x: f64, value: &str, function, label: Option<&str>, target: Option<f64>, lower_is_better, format| Element {
+        x_mm: x,
+        y_mm: 1.0,
+        width_mm: 42.0,
+        height_mm: 24.0,
+        style: TextStyle::default(),
+        content: Content::Kpi { value: value.into(), function, label: label.map(str::to_owned), target, lower_is_better },
+        format,
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let euros = Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true });
+    let mut r = Report::new("KPI tiles");
+    r.locale = "fr".into();
+    r.report_header = Band {
+        height_mm: 27.0,
+        elements: vec![
+            tile(0.0, "amount", AggregateFn::Sum, Some("Chiffre d'affaires"), Some(5000.0), false, euros.clone()),
+            tile(46.0, "days", AggregateFn::Avg, Some("Durée moyenne (jours)"), Some(5.0), true, None),
+            tile(92.0, "item", AggregateFn::Count, Some("Locations"), None, false, None),
+            tile(138.0, "amount", AggregateFn::Max, None, None, false, euros.clone()),
+        ],
+        ..Band::default()
+    };
+    r.groups.push(Group {
+        field: "region".into(),
+        keep_together: false,
+        repeat_header: false,
+        page_break_before: false,
+        header: Band::default(),
+        footer: Band {
+            height_mm: 27.0,
+            elements: vec![tile(0.0, "amount", AggregateFn::Sum, Some("Région"), Some(2500.0), false, euros)],
+            ..Band::default()
+        },
+        restart_page_numbers: false,
+        min_rows: None,
+    });
+    check("kpi_tiles", &r, &rentals(24), &Params::new());
+}
+
 /// Cross-tabs (R5.1): amount by branch and item, with totals, over every row.
 #[test]
 fn crosstab() {

@@ -726,7 +726,7 @@ impl Designer {
                 }
             });
             ui.menu_button(tl!("Insert"), |ui| {
-                for kind in ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "Cross-tab", "Barcode"] {
+                for kind in ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "KPI tile", "Cross-tab", "Barcode"] {
                     if ui.button(tl!(kind)).clicked() {
                         self.insert(kind);
                     }
@@ -949,6 +949,23 @@ impl Designer {
         }
         if matches!(el.content, reportcraft_model::Content::Barcode { .. }) {
             (el.width_mm, el.height_mm) = (50.0, 15.0);
+        }
+        // A tile or chart totals a number: the first numeric column, or a count when there is none.
+        let numeric = self
+            .session
+            .rows
+            .columns
+            .iter()
+            .find(|c| matches!(c.field_type, reportcraft_core::FieldType::Integer | reportcraft_core::FieldType::Number));
+        match (&mut el.content, numeric) {
+            (reportcraft_model::Content::Kpi { value, .. } | reportcraft_model::Content::Chart { value, .. }, Some(c)) => *value = c.name.clone(),
+            (reportcraft_model::Content::Kpi { function, .. } | reportcraft_model::Content::Chart { function, .. }, None) => {
+                *function = reportcraft_model::AggregateFn::Count
+            }
+            _ => {}
+        }
+        if matches!(el.content, reportcraft_model::Content::Kpi { .. }) {
+            (el.width_mm, el.height_mm) = (55.0, 25.0);
         }
         if let reportcraft_model::Content::Image { data, field, .. } = &mut el.content {
             // A picture file first; with none chosen, the picture comes from the first field.

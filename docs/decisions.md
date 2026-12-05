@@ -550,6 +550,34 @@ and golden snapshots check their geometry. Categories keep the order they first 
 report's sort), at most 60. Colours come from a fixed palette of eight with contrast on white.
 Several series, axes with ticks and native Excel charts are next steps.
 
+## KPI tiles (R5.1)
+
+The card of every dashboard tool: one number, read at a glance. First piece of the dashboards
+Etienne asked to move on to on 2026-12-05, ahead of filters and an interactive dashboard page.
+
+- An element like a chart (`"kind": "kpi"`): a field totalled over the rows its band summarises,
+  so the same tile is a report's grand total in the report header, a branch's in its group
+  footer, and a dashboard's card. Drawn with the primitives every writer has (a frame, three
+  texts), so HTML, PDF, DOCX and the preview show it with no change.
+- The total is as large as the tile allows (its height left by the caption and the target line,
+  and 90 % of its width, as Word and browsers draw a slightly wider face than the layout's
+  metrics), at most 60 pt: a tile resized in the designer keeps its number filling it. It sits
+  right under the caption rather than centred, so the totals of tiles side by side share a top:
+  DOCX writes text as one paragraph per line of items with the same top, and centred totals of
+  different sizes became paragraphs stacked down the page.
+  Without a format it is grouped with 0 or 2 decimals (`6 084` rather than `6084.25`); the
+  element's format wins when it has one, the target written in it too.
+- A target is a number for now. At or above it the total is green, below it red; `lower_is_better`
+  turns that round (costs, delays, returns late). The line below says the share reached, after
+  the word "Target" in the report's language (a new word of each locale, as yes/no). A target read
+  from a field, a formula or a parameter, and a trend over a previous period, are next steps: they
+  need the tile to evaluate a formula over its rows, which named formulas don't do yet.
+- The caption is the label, else the field's name: the layout has no translation catalogue. The
+  designer inserts a tile on the first numeric column (a chart too: a sum of a text field shows
+  nothing), or counts rows when there is none.
+- A colour is decided by the target, not by `color_formula`, which stays for texts; the tile's
+  `background` fills it.
+
 ## Database connections stay pure Rust; PostgreSQL is encrypted with rustls (R1.2, R1.4)
 
 Etienne decided on 2026-11-11: connections in pure Rust for now. So no ODBC yet (it needs the

@@ -1,0 +1,38 @@
+document "KPI tiles" 210.00x297.00mm, 1 page(s)
+page 1 (22 items)
+    15.00   16.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   18.00  38.00x3.81   9.0pt L "Chiffre d'affaires"
+          colour #555b66 on -
+    17.00   21.81  38.00x11.36 26.8ptBL "6\u{202f}084\u{a0}€"
+          colour #2e7d32 on -
+    17.00   34.19  38.00x3.81   9.0pt L "Objectif 5\u{202f}000\u{a0}€ · 122\u{a0}%"
+          colour #2e7d32 on -
+    61.00   16.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+    63.00   18.00  38.00x3.81   9.0pt L "Durée moyenne (jours)"
+          colour #555b66 on -
+    63.00   21.81  38.00x12.38 29.2ptBL "6,75"
+          colour #c62828 on -
+    63.00   34.19  38.00x3.81   9.0pt L "Objectif 5 · 135\u{a0}%"
+          colour #c62828 on -
+   107.00   16.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+   109.00   18.00  38.00x3.81   9.0pt L "Locations"
+          colour #555b66 on -
+   109.00   21.81  38.00x16.19 38.2ptBL "24"
+   153.00   16.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+   155.00   18.00  38.00x3.81   9.0pt L "amount"
+          colour #555b66 on -
+   155.00   21.81  38.00x16.19 38.2ptBL "488\u{a0}€"
+    15.00   43.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   45.00  38.00x3.81   9.0pt L "Région"
+          colour #555b66 on -
+    17.00   48.81  38.00x11.36 26.8ptBL "2\u{202f}928\u{a0}€"
+          colour #2e7d32 on -
+    17.00   61.19  38.00x3.81   9.0pt L "Objectif 2\u{202f}500\u{a0}€ · 117\u{a0}%"
+          colour #2e7d32 on -
+    15.00   70.00  42.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   72.00  38.00x3.81   9.0pt L "Région"
+          colour #555b66 on -
+    17.00   75.81  38.00x11.36 26.8ptBL "3\u{202f}156\u{a0}€"
+          colour #2e7d32 on -
+    17.00   88.19  38.00x3.81   9.0pt L "Objectif 2\u{202f}500\u{a0}€ · 126\u{a0}%"
+          colour #2e7d32 on -

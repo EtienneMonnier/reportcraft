@@ -249,7 +249,9 @@ Anything marked **decision** waits for a maintainer.
   - [ ] Charts in XLSX exports (native Excel charts through rust_xlsxwriter)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
-  - [ ] KPI tiles, filters and an interactive dashboard page
+  - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)
+    - [ ] A target read from a field, a formula or a parameter; a trend (previous period) and a sparkline
+  - [ ] Filters and an interactive dashboard page (cross-filtering from charts, slicers)
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)
 
 ## Order and dependencies

@@ -8,6 +8,7 @@ mod flow;
 mod format;
 mod formula;
 mod html;
+mod kpi;
 pub mod measure;
 pub mod pixels;
 mod results;
@@ -1440,6 +1441,11 @@ impl<'a> Writer<'a> {
                 self.page.items.extend(items);
                 continue;
             }
+            if let Content::Kpi { .. } = &el.content {
+                let items = kpi::draw(el, self.rows, scope.group.unwrap_or(scope.rows), (x, y, width), &self.locale);
+                self.page.items.extend(items);
+                continue;
+            }
             if let Content::Chart { .. } = &el.content {
                 let items = chart::draw(el, self.rows, scope.group.unwrap_or(scope.rows), (x, y, width), &self.locale);
                 self.page.items.extend(items);
@@ -1690,6 +1696,7 @@ impl<'a> Writer<'a> {
             | Content::Image { .. }
             | Content::Subreport { .. }
             | Content::Chart { .. }
+            | Content::Kpi { .. }
             | Content::Crosstab { .. } => none(),
         }
     }
@@ -1771,6 +1778,7 @@ impl<'a> Writer<'a> {
                 Content::Chart { .. } => {
                     !self.element_visible(el, scope) || chart::series(el, self.rows, scope.group.unwrap_or(scope.rows)).is_empty()
                 }
+                Content::Kpi { .. } => !self.element_visible(el, scope) || scope.group.unwrap_or(scope.rows).is_empty(),
                 Content::Crosstab { rows, columns, value, .. } => {
                     let known = [rows, columns, value].into_iter().all(|f| self.rows.column_index(f).is_some());
                     !self.element_visible(el, scope) || !known || scope.group.unwrap_or(scope.rows).is_empty()
@@ -3243,6 +3251,58 @@ mod tests {
         };
         assert!((angle(&wedges[0]) / std::f64::consts::TAU - 12.5 / 17.5).abs() < 1e-6);
         assert!(items(&r).iter().any(|i| i.text.starts_with("Lyon  71.4 %")), "legend with shares");
+    }
+
+    #[test]
+    fn kpi_tiles_total_their_rows_and_say_how_far_the_target_is() {
+        let tile = |function, label: Option<&str>, target: Option<f64>, lower_is_better| Element {
+            width_mm: 60.0,
+            height_mm: 25.0,
+            ..el(Content::Kpi { value: "amount".into(), function, label: label.map(str::to_owned), target, lower_is_better })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 25.0, elements: vec![tile(AggregateFn::Sum, Some("Revenue"), Some(20.0), false)], ..Band::default() };
+        let items = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
+        let drawn = items(&r);
+        assert!(matches!(&drawn[0].shape, Some(Shape::Rect { fill: None, .. })), "a frame first: {:?}", drawn[0]);
+        let texts: Vec<(&str, Option<reportcraft_model::Color>)> = drawn.iter().skip(1).map(|i| (i.text.as_str(), i.style.color)).collect();
+        // 17.5 of 20: missed, in red; 87.5 % shown rounded.
+        assert_eq!(texts, [("Revenue", Some(kpi::CAPTION_COLOR)), ("17.50", Some(kpi::BAD)), ("Target 20 · 88%", Some(kpi::BAD))]);
+        // The total is the largest text, and fits the tile's width.
+        let value = &drawn[2];
+        assert!(value.style.size_pt > 20.0 && value.style.bold, "{value:?}");
+        assert!(measure::width_mm("17.50", value.style.size_pt, true) <= (60.0 - 4.0) * 0.9 + 1e-9, "with room to spare");
+        assert!(
+            value.y_mm >= drawn[1].y_mm + drawn[1].height_mm && value.y_mm + value.height_mm <= drawn[3].y_mm + 1e-9,
+            "between caption and target"
+        );
+        // Lower is better: 17.5 under 20 is good.
+        r.report_footer.elements = vec![tile(AggregateFn::Sum, Some("Costs"), Some(20.0), true)];
+        assert_eq!(items(&r)[2].style.color, Some(kpi::GOOD));
+        // In French, with the field's name as caption when there is no label; no target, no colour.
+        r.locale = "fr".into();
+        r.report_footer.elements = vec![tile(AggregateFn::Sum, None, Some(10.0), false)];
+        let fr: Vec<String> = items(&r).iter().skip(1).map(|i| i.text.clone()).collect();
+        assert_eq!(fr, ["amount", "17,50", "Objectif 10 · 175\u{a0}%"]);
+        r.report_footer.elements = vec![tile(AggregateFn::Count, Some("Rentals"), None, false)];
+        let count = items(&r);
+        assert_eq!(count.iter().skip(1).map(|i| i.text.as_str()).collect::<Vec<_>>(), ["Rentals", "3"]);
+        assert_eq!(count[2].style.color, None);
+        // In a group footer, each group's own total.
+        r.locale = String::new();
+        r.report_footer = Band::default();
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            header: Band::default(),
+            footer: Band { height_mm: 25.0, elements: vec![tile(AggregateFn::Sum, Some("Branch"), None, false)], ..Band::default() },
+            restart_page_numbers: false,
+            min_rows: None,
+        });
+        let totals: Vec<String> = items(&r).iter().filter(|i| i.style.bold).map(|i| i.text.clone()).collect();
+        assert_eq!(totals, ["12.50", "5"]);
     }
 
     #[test]

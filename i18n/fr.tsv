@@ -242,3 +242,7 @@
 	Load report definition	Charger une définition de rapport
 	Import Odoo QWeb template	Importer un modèle QWeb d'Odoo
 	check character	caractère de contrôle
+	KPI tile	Indicateur (KPI)
+	Caption	Légende
+	target	objectif
+	lower is better	plus bas, c'est mieux

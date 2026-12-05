@@ -774,3 +774,29 @@ fn the_edit_menu_names_the_step_it_undoes() {
     assert_eq!(entry("Undo {step}", "Move element"), "Annuler : Déplacer l'élément");
     assert_eq!(entry("Redo {step}", "Element properties"), "Rétablir : Propriétés de l'élément");
 }
+
+#[test]
+fn a_kpi_tile_is_inserted_named_and_drawn() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("KPI tile");
+    let tile = d.session().report.report_footer.elements.iter().find(|e| matches!(e.content, Content::Kpi { .. })).cloned();
+    let Some(tile) = tile else { panic!("no tile in the report footer") };
+    assert_eq!((tile.width_mm, tile.height_mm), (55.0, 25.0));
+    // It totals the first numeric field (`days`), not the first field (`branch`, a text).
+    assert!(matches!(&tile.content, Content::Kpi { function: reportcraft_model::AggregateFn::Sum, target: None, value, .. } if value == "days"));
+    assert_eq!(crate::props::kind_of(&tile.content), "KPI tile");
+    assert!(crate::canvas::label(&tile.content).ends_with("SUM([days])"), "{}", crate::canvas::label(&tile.content));
+    // Its menu entry and property labels are in the French catalogue.
+    static FR: &craft_i18n::Embedded = &[("fr", "", include_str!("../../../i18n/fr.tsv"))];
+    let (i18n, _) = craft_i18n::I18n::new(FR, &["fr"]);
+    let fr = i18n.from_code("fr").unwrap_or(craft_i18n::Lang::EN);
+    for (en, fr_text) in
+        [("KPI tile", "Indicateur (KPI)"), ("Caption", "Légende"), ("target", "objectif"), ("lower is better", "plus bas, c'est mieux")]
+    {
+        assert_eq!(i18n.t(fr, en), fr_text);
+    }
+    d.sync_draft();
+    assert!(frames(&mut d, 2) > 50);
+}
