@@ -120,6 +120,7 @@ fn rentals() -> Report {
             hide_on_first_page: false,
         },
         restart_page_numbers: false,
+        min_rows: None,
     });
     r.detail = Band {
         height_mm: 6.0,

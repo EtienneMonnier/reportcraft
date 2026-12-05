@@ -202,6 +202,7 @@ mod tests {
             page_break_before: false,
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.detail = Band {
             height_mm: 5.0,

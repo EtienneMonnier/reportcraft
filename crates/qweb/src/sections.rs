@@ -54,6 +54,7 @@ pub(crate) fn apply(report: &mut Report, fields: &mut Vec<Field>) -> Vec<String>
             header,
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         hide.push(format!("[{kind_field}] <> \"{kind}\""));
         added.push(key);

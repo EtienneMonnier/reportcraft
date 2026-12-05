@@ -66,6 +66,12 @@ pub(crate) fn show(ctx: &egui::Context, draft: &mut Draft, fields: &[String]) ->
                     ui.checkbox(&mut g.page_break_before, tl!("new page"));
                     ui.checkbox(&mut g.restart_page_numbers, tl!("own page numbers"))
                         .on_hover_text(tl!("Number the pages of each group from 1 (page 1 / 2 of each invoice)"));
+                    // 0 (or 1) keeps no rows together.
+                    let mut rows = g.min_rows.unwrap_or(0);
+                    let hint = tl!("At least this many rows of the group on a page, where it starts and where it ends (0: no rule)");
+                    ui.label(tl!("rows together")).on_hover_text(hint);
+                    ui.add(egui::DragValue::new(&mut rows).range(0..=reportcraft_model::MAX_ROWS_PER_PAGE)).on_hover_text(hint);
+                    g.min_rows = (rows > 0).then_some(rows);
                     if ui.button("×").on_hover_text(tl!("Remove")).clicked() {
                         remove = Some(i);
                     }
@@ -83,6 +89,7 @@ pub(crate) fn show(ctx: &egui::Context, draft: &mut Draft, fields: &[String]) ->
                     header: reportcraft_model::Band { height_mm: 7.0, ..Default::default() },
                     footer: reportcraft_model::Band { height_mm: 7.0, ..Default::default() },
                     restart_page_numbers: false,
+                    min_rows: None,
                 });
             }
             ui.separator();

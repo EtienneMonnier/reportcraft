@@ -1146,3 +1146,29 @@ bring the numbers into formulas.
 - Heights are the bands' designed heights, as for group headers (a band that grows or shrinks is
   estimated at its design height).
 
+## Widow and orphan control (R2.3)
+
+A group that starts with its header and one row at the bottom of a page, or ends with its last
+row and its total alone at the top of the next, is hard to read. `keep_with_next` fixes one band;
+`keep_together` moves the whole group, which wastes pages when groups are long. Word processors
+call the in-between "widow and orphan control"; report tools let a group keep a few rows together.
+
+- One number per group, `min_rows`: at least that many of the group's detail rows together where
+  it starts and where it ends. Separate widow and orphan counts (CSS `widows` and `orphans`) would
+  double the setting for a case nobody asked for; it can be split later without a format change.
+- Where the group starts, the header keeps the inner groups' headers and the first rows along (the
+  most any group starting there asks for, never more than the group holds). Without a header (or a
+  hidden one), the first detail row keeps the others with it.
+- Where it ends, the row that starts the last N moves on when they don't fit after it, but only
+  when at least N rows come before it in the group: otherwise the move would leave the start short.
+  With `keep_with_next` on the detail band, the footers closing after the last row come too.
+- Heights are estimated from the bands' design heights, with the footers and headers of inner
+  groups that fall between the rows, as `keep_together` and `keep_with_next` do. Rows that grow can
+  still split a run; measuring them first is on the roadmap.
+- A request no page could hold (a header and 50 rows on an A6) is left out rather than moving the
+  band to a page where it fails again: the layout falls back to what `keep_with_next` asks.
+- Labels across have no "page bottom" for a row, so `min_rows` is ignored there, and
+  `report.validate` says so; `min_rows: 1` does nothing and is flagged too. 0 and more than
+  `MAX_ROWS_PER_PAGE` are refused.
+- A report without groups and the rows of a subreport aren't covered yet (on the roadmap): there is
+  no group to put the setting on.

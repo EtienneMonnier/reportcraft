@@ -299,6 +299,12 @@ pub struct Group {
     /// that starts on it; with `page_break_before` none is shared.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restart_page_numbers: bool,
+    /// Widow and orphan control: at least this many of the group's detail rows together on a
+    /// page where the group starts (with its header) and where it ends; a group with fewer rows
+    /// keeps them all together. Heights are the bands' own, so rows that grow can still split.
+    /// A request no page could hold is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_rows: Option<u32>,
     #[serde(default)]
     pub header: Band,
     #[serde(default)]
@@ -775,6 +781,9 @@ impl Report {
         if self.groups.len() > limits::MAX_GROUPS {
             return Err(Error::TooLarge(format!("more than {} groups", limits::MAX_GROUPS)));
         }
+        if let Some(g) = self.groups.iter().find(|g| g.min_rows.is_some_and(|n| n == 0 || n > MAX_ROWS_PER_PAGE)) {
+            return Err(Error::Invalid(format!("group `{}`: rows kept together must be between 1 and {MAX_ROWS_PER_PAGE}", g.field)));
+        }
         let fixed = self.page_header.height_mm + self.page_footer.height_mm;
         for (name, band) in self.bands() {
             for (what, c) in [
@@ -1127,6 +1136,7 @@ impl Report {
         if repeated > 0.0 && repeated + self.detail.height_mm > body {
             out.push(Diagnostic::warning("groups", "repeated group headers leave no room for a detail row on a page"));
         }
+        out.extend(self.check_rows_kept());
         if locale_style(&self.locale).is_none() {
             out.push(Diagnostic::warning("locale", format!("unknown locale `{}`: numbers and dates are written as in `en`", self.locale)));
         }
@@ -1134,6 +1144,22 @@ impl Report {
             out.push(Diagnostic::warning("report", "the report has no elements: every page is blank"));
         }
         out.extend(self.check_subreports(columns, datasets));
+        out
+    }
+
+    /// Groups' `min_rows` that do nothing.
+    fn check_rows_kept(&self) -> Vec<Diagnostic> {
+        let across = self.page.columns > 1 && self.page.column_order == ColumnOrder::Across;
+        let mut out = Vec::new();
+        for (i, g) in self.groups.iter().enumerate() {
+            match g.min_rows {
+                Some(1) => out.push(Diagnostic::warning(format!("groups[{i}].min_rows"), "one row is always together: this does nothing")),
+                Some(_) if across => {
+                    out.push(Diagnostic::warning(format!("groups[{i}].min_rows"), "labels across keep no rows together: this is ignored"));
+                }
+                _ => {}
+            }
+        }
         out
     }
 
@@ -1326,6 +1352,7 @@ mod tests {
             header: Band::default(),
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.sort.push(SortKey { field: "amount".into(), descending: false });
         r.page_header = Band {
@@ -1797,6 +1824,7 @@ mod tests {
             header: Band::default(),
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         for (name, _) in Report::bands(&r.clone()) {
             assert!(r.band_mut(&name).is_some(), "{name}");
@@ -1856,6 +1884,33 @@ mod tests {
         let columns = [Column { name: "asset".into(), field_type: FieldType::Text }];
         let unknown = with(read).check(Some(&columns));
         assert!(unknown.iter().any(|d| d.message.contains("unknown field `url`")), "{unknown:?}");
+    }
+
+    #[test]
+    fn rows_kept_together_are_checked() {
+        let mut r = Report::new("t");
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: Some(3),
+            header: Band::default(),
+            footer: Band::default(),
+        });
+        assert!(r.validate().is_ok());
+        assert!(!r.check(None).iter().any(|d| d.location == "groups[0].min_rows"));
+        r.page.columns = 3;
+        r.page.column_order = ColumnOrder::Across;
+        assert!(r.check(None).iter().any(|d| d.location == "groups[0].min_rows" && d.message.contains("labels across")));
+        r.page.column_order = ColumnOrder::Down;
+        r.groups[0].min_rows = Some(1);
+        assert!(r.check(None).iter().any(|d| d.location == "groups[0].min_rows" && d.message.contains("does nothing")));
+        for n in [0, MAX_ROWS_PER_PAGE + 1] {
+            r.groups[0].min_rows = Some(n);
+            assert!(r.validate().unwrap_err().to_string().contains("rows kept together"), "{n}");
+        }
     }
 
     #[test]

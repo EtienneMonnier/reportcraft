@@ -227,6 +227,7 @@ fn nested_groups_across_pages() {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         },
         Group {
             field: "branch".into(),
@@ -256,6 +257,7 @@ fn nested_groups_across_pages() {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         },
     ];
     r.detail = Band {
@@ -448,6 +450,7 @@ fn group_pagination() {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         },
         Group {
             field: "branch".into(),
@@ -477,6 +480,7 @@ fn group_pagination() {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         },
     ];
     r.detail = Band {
@@ -563,6 +567,7 @@ fn landscape_columns() {
             hide_on_first_page: false,
         },
         restart_page_numbers: false,
+        min_rows: None,
     }];
     r.detail = Band {
         height_mm: 5.0,
@@ -667,6 +672,7 @@ fn lines_and_boxes() {
             hide_on_first_page: false,
         },
         restart_page_numbers: false,
+        min_rows: None,
     }];
     r.detail = Band {
         height_mm: 5.0,
@@ -719,6 +725,7 @@ fn labels_across() {
         },
         footer: Band::default(),
         restart_page_numbers: false,
+        min_rows: None,
     }];
     r.detail = Band {
         height_mm: 38.0,
@@ -1104,6 +1111,7 @@ fn formulas() {
             hide_on_first_page: false,
         },
         restart_page_numbers: false,
+        min_rows: None,
     });
     r.detail = Band {
         height_mm: 5.5,
@@ -1175,6 +1183,7 @@ fn page_breaks_after_bands_and_rows_per_page() {
             ..Band::default()
         },
         restart_page_numbers: false,
+        min_rows: None,
     });
     r.detail = Band {
         height_mm: 6.0,
@@ -1184,6 +1193,33 @@ fn page_breaks_after_bands_and_rows_per_page() {
     };
     r.report_footer = Band { height_mm: 7.0, elements: vec![el(0.0, 60.0, text("End of report"), plain)], ..Band::default() };
     check("page_breaks_after", &r, &rentals(14), &Params::new());
+}
+
+/// Widow and orphan control (R2.3): each branch keeps at least three rows together where it
+/// starts (with its header) and where it ends (before its footer), across pages of a small sheet.
+#[test]
+fn rows_kept_together() {
+    let plain = TextStyle::default();
+    let bold = TextStyle { bold: true, ..plain };
+    let right = TextStyle { align: Align::Right, ..plain };
+    let mut r = Report::new("Rows kept together");
+    r.page.width_mm = 148.0;
+    r.page.height_mm = 105.0;
+    r.page.margin_mm = 8.0;
+    r.page_header = Band { height_mm: 6.0, elements: vec![el(0.0, 60.0, Content::Text { text: "Item".into() }, bold)], ..Band::default() };
+    r.groups.push(Group {
+        field: "branch".into(),
+        keep_together: false,
+        repeat_header: false,
+        page_break_before: false,
+        header: Band { height_mm: 7.0, elements: vec![el(0.0, 60.0, field("branch"), bold)], ..Band::default() },
+        footer: Band { height_mm: 7.0, elements: vec![el(100.0, 32.0, agg(AggregateFn::Sum, "amount"), right)], ..Band::default() },
+        restart_page_numbers: false,
+        min_rows: Some(3),
+    });
+    r.detail =
+        Band { height_mm: 6.0, elements: vec![el(0.0, 60.0, field("item"), plain), el(100.0, 32.0, field("amount"), right)], ..Band::default() };
+    check("rows_kept_together", &r, &rentals(30), &Params::new());
 }
 
 /// A different first page (R2.9): a title page without the page header and footer, which the
@@ -1279,6 +1315,7 @@ fn conditions() {
             ..Band::default()
         },
         restart_page_numbers: false,
+        min_rows: None,
     });
     r.sort.push(SortKey { field: "days".into(), descending: true });
     r.detail = Band {
@@ -1359,6 +1396,7 @@ fn charts() {
         },
         footer: Band { height_mm: 50.0, elements: vec![chart(0.0, 120.0, 46.0, ChartKind::Bar, "branch", "Amount by branch")], ..Band::default() },
         restart_page_numbers: false,
+        min_rows: None,
     });
     r.report_footer = Band {
         height_mm: 60.0,

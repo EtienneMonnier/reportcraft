@@ -145,6 +145,7 @@ fn elements_are_labelled_by_what_they_show() {
         header: Default::default(),
         footer: Default::default(),
         restart_page_numbers: false,
+        min_rows: None,
     });
     assert_eq!(canvas::band_title(&r, "groups[0].header"), "Group 1 header (branch)");
     assert_eq!(canvas::band_title(&r, "page_footer"), "Page footer");
@@ -362,11 +363,15 @@ fn structure_is_edited_in_one_window_and_parameters_reach_the_preview() {
         kind: reportcraft_model::ParamType::Number,
         ..reportcraft_model::Parameter::text("min", "Minimum", None)
     });
+    if let Some(g) = draft.groups.first_mut() {
+        g.min_rows = Some(3);
+    }
     d.structure = Some(draft);
     assert!(frames(&mut d, 2) > 50, "the window draws");
     let params = d.structure.as_ref().map(crate::structure::Draft::params).unwrap_or_default();
     assert!(d.run("report.setStructure", params).is_some(), "{}", d.status());
     assert_eq!(d.session().report.sort.len(), sort_keys + 1);
+    assert_eq!(d.session().report.groups.first().and_then(|g| g.min_rows), Some(3), "rows together survive the window");
     // A required parameter with no value: the preview says so; given one, it renders.
     assert!(d.preview().is_err_and(|e| e.contains("min")));
     d.param_values.insert("min".into(), "100".into());

@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Last updated:** 2026-12-04
+> **Last updated:** 2026-12-05
 
 Items have an id (`R<milestone>.<n>`), an owner (**maintainers** or **open**) and pending changes
 (`- [ ]`). Each item points to the requirement it serves in [specification.md](specification.md)
@@ -76,7 +76,9 @@ Anything marked **decision** waits for a maintainer.
   - [x] `keep_with_next` on other bands: a detail row with the footers closing after it (and the report footer), a subreport's report header with its first band (#9)
     - [ ] The main report's header kept with the first group (today it always starts page one, so it can't move; a "keep with next" there would need a blank first page)
     - [ ] Turn it on in imported QWeb templates where Odoo's tables keep their header row with the first line
-  - [ ] Widow/orphan control for detail rows (at least N rows of a group on a page)
+  - [x] Widow/orphan control for detail rows (at least N rows of a group on a page): `min_rows` on groups (#9)
+    - [ ] Widow/orphan control for a report without groups, and for a subreport's rows
+    - [ ] Measure kept rows that grow (`can_grow`) at their laid-out height (today their design height)
 - [x] R2.4 Lines and boxes in bands (#10)
   - [x] Images in bands: PNG or JPEG embedded in the report or read from a field (base64, `data:` URI, or a database blob), kept in proportion or stretched, in HTML, PDF, DOCX and the designer (#10)
     - [x] Pictures from a file a field names by a relative path, inside a picture folder set by hand (`data.setPictureFolder`, `--pictures`) or kept with a saved connection
