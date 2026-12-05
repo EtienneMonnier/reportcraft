@@ -1524,7 +1524,11 @@ notes lost their barcode.
   size asked of Odoo at 96 per inch, as a browser shows it; a QR code stays square. The text
   under a linear code follows `humanreadable` (off by default, as in Odoo), the QR level
   `barLevel` (L by default).
-- Not in table cells yet, like pictures: a cell holds one line of text in the import.
+- In a table cell (a delivery note's product barcode, a lot's QR code), barcodes and pictures go
+  in the cell's column, under the cell's text, one under the other, no wider than the cell (a
+  QR code shrinks to stay square); the row is as tall as its tallest cell. A cell's text is still
+  one line, which grows: what lies below it in the band moves down when it wraps, as for any
+  text that can grow, so a long product name pushes its barcode down rather than over it.
 
 ## Named undo steps (R3.4)
 
