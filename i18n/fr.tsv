@@ -81,6 +81,10 @@
 	saved {file}	{file} enregistré
 	size	taille
 	the locale's date, or %d/%m/%Y	la date de la langue, ou %d/%m/%Y
+	stored as a date	stockée en date
+	Unix seconds	secondes Unix
+	Unix milliseconds	millisecondes Unix
+	Excel serial	numéro de série Excel
 	thickness	épaisseur
 	undone	annulé
 	unsaved report	rapport non enregistré

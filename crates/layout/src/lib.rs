@@ -1488,7 +1488,7 @@ impl<'a> Writer<'a> {
             }
             Content::RefreshedAt | Content::PrintedAt => {
                 let key = if matches!(content, Content::RefreshedAt) { REFRESHED_AT } else { PRINTED_AT };
-                let default = reportcraft_model::Format::Date { pattern: Some(format!("{} %H:%M", self.locale.date_pattern)) };
+                let default = reportcraft_model::Format::Date { pattern: Some(format!("{} %H:%M", self.locale.date_pattern)), from: None };
                 self.params.get(key).map(|t| self.typed(Value::Text(t.clone()), Some(format.unwrap_or(&default)))).unwrap_or_else(none)
             }
             Content::PageNumber
@@ -1609,6 +1609,11 @@ impl<'a> Writer<'a> {
     /// A value's text with `format`, keeping numbers, booleans and dates (text under a date
     /// format) typed, unless the format writes them as words.
     fn typed(&self, value: Value, format: Option<&reportcraft_model::Format>) -> (String, Option<Cell>) {
+        // A date stored as a number becomes the date it stands for, for spreadsheets too.
+        let value = match format {
+            Some(reportcraft_model::Format::Date { from: Some(kind), .. }) => format::stored_date(&value, *kind).map_or(value, Value::Text),
+            _ => value,
+        };
         let text = format::write(&value, format, &self.locale);
         // Yes/no and text formats write words: spreadsheets get the words, as the report shows.
         let words = matches!(format, Some(reportcraft_model::Format::Boolean { .. } | reportcraft_model::Format::Text { .. }));
@@ -2498,7 +2503,7 @@ mod tests {
                 f("PARAM(\"period.to\") - PARAM(\"period.from\")"),
                 f("TODAY() - PARAM(\"period.from\")"),
                 Element {
-                    format: Some(reportcraft_model::Format::Date { pattern: Some("%d/%m/%Y".into()) }),
+                    format: Some(reportcraft_model::Format::Date { pattern: Some("%d/%m/%Y".into()), from: None }),
                     ..f("EOMONTH(PARAM(\"period.from\"), 0)")
                 },
                 f("1/0"),

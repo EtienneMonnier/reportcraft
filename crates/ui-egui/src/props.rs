@@ -3,7 +3,7 @@
 //! made), so the designer sends one command per edit rather than one per frame.
 
 use egui::{Response, Ui};
-use reportcraft_model::{AggregateFn, Align, Band, Color, Content, Element, Format, TextCase};
+use reportcraft_model::{AggregateFn, Align, Band, Color, Content, DateNumber, Element, Format, TextCase};
 
 /// Whether an edit made through `r` is finished and should be applied.
 pub(crate) fn finished(r: &Response) -> bool {
@@ -395,7 +395,7 @@ fn format(ui: &mut Ui, f: &mut Option<Format>, locale: &str) -> bool {
                         "number" => Some(Format::Number { decimals: 2, grouping: true }),
                         "currency" => Some(Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true }),
                         "percent" => Some(Format::Percent { decimals: 1 }),
-                        "date" => Some(Format::Date { pattern: None }),
+                        "date" => Some(Format::Date { pattern: None, from: None }),
                         "yes/no" => Some(Format::Boolean { true_text: None, false_text: None }),
                         "text" => Some(Format::Text { case: None, prefix: String::new(), suffix: String::new() }),
                         _ => None,
@@ -416,10 +416,22 @@ fn format(ui: &mut Ui, f: &mut Option<Format>, locale: &str) -> bool {
                 done |= ui.checkbox(symbol_after, "symbol after").changed();
             }
             Some(Format::Percent { decimals: d }) => done |= decimals(ui, d),
-            Some(Format::Date { pattern }) => {
+            Some(Format::Date { pattern, from }) => {
                 let mut p = pattern.clone().unwrap_or_default();
                 done |= finished(&ui.add(egui::TextEdit::singleline(&mut p).hint_text(tl!("the locale's date, or %d/%m/%Y")).desired_width(140.0)));
                 *pattern = (!p.trim().is_empty()).then_some(p);
+                let kinds = [
+                    (None, "stored as a date"),
+                    (Some(DateNumber::Unix), "Unix seconds"),
+                    (Some(DateNumber::UnixMs), "Unix milliseconds"),
+                    (Some(DateNumber::Excel), "Excel serial"),
+                ];
+                let shown = kinds.iter().find(|(k, _)| k == from).map_or("stored as a date", |(_, n)| n);
+                egui::ComboBox::from_id_salt("date from").selected_text(tl!(shown)).show_ui(ui, |ui| {
+                    for (k, n) in kinds {
+                        done |= ui.selectable_value(from, k, tl!(n)).changed();
+                    }
+                });
             }
             Some(Format::Boolean { true_text, false_text }) => {
                 let style = reportcraft_model::locale_or_default(locale);

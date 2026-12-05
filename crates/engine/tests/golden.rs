@@ -364,8 +364,8 @@ fn formats_in_french() {
     r.detail = Band {
         height_mm: 6.0,
         elements: vec![
-            fmt(el(0.0, 30.0, field("started"), plain), Format::Date { pattern: None }),
-            fmt(el(32.0, 40.0, field("started"), plain), Format::Date { pattern: Some("%d/%m/%y %H:%M".into()) }),
+            fmt(el(0.0, 30.0, field("started"), plain), Format::Date { pattern: None, from: None }),
+            fmt(el(32.0, 40.0, field("started"), plain), Format::Date { pattern: Some("%d/%m/%y %H:%M".into()), from: None }),
             fmt(el(75.0, 35.0, field("amount"), right), eur.clone()),
             fmt(el(112.0, 25.0, field("ratio"), right), Format::Percent { decimals: 1 }),
             fmt(el(140.0, 30.0, field("note"), plain), Format::Number { decimals: 2, grouping: true }),
@@ -384,7 +384,7 @@ fn formats_in_french() {
         elements: vec![
             fmt(el(75.0, 35.0, agg(AggregateFn::Sum, "amount"), right), eur.clone()),
             fmt(el(112.0, 25.0, agg(AggregateFn::Count, "amount"), right), eur),
-            fmt(el(0.0, 70.0, Content::Parameter { name: "period".into() }, plain), Format::Date { pattern: None }),
+            fmt(el(0.0, 70.0, Content::Parameter { name: "period".into() }, plain), Format::Date { pattern: None, from: None }),
         ],
         page_break_before_if: None,
         visible_if: None,
