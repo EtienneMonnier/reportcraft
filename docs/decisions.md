@@ -1232,6 +1232,10 @@ or exported.
   pages, so a range is refused with a message rather than ignored; the data-only XLSX has no pages
   either.
 - A blank range is no range (every page); one that names no page is an error, as for printing.
+- In the designer the range is a field in the File menu, right above the export items, so it is
+  in sight each time it applies; it is not saved with the report (a range is about one export).
+  The PDF, HTML and Word exports keep it; Excel, which has no pages, leaves it aside rather than
+  failing on a range typed for the PDF. A range past the end leaves no file and says why.
 
 ## Data only as CSV (R2.7)
 

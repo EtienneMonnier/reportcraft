@@ -151,6 +151,7 @@
 	Test	Tester
 	Two-sided	Recto verso
 	all, or 1-3,5	toutes, ou 1-3,5
+	the pages the PDF, HTML and Word exports keep	les pages que gardent les exports PDF, HTML et Word
 	Labels already used	Étiquettes déjà utilisées
 	on a partly used sheet of labels: the first label goes into the next position	sur une planche d'étiquettes entamée : la première étiquette va à la position suivante
 	black and white	noir et blanc
