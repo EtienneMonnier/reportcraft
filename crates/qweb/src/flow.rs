@@ -7,7 +7,7 @@
 
 use reportcraft_core::FieldType;
 use reportcraft_core::limits::MAX_ELEMENTS_PER_BAND;
-use reportcraft_model::{Align, Band, Content, Element, Flow, Format, ImageFit, Report, Severity, SubreportLink, TextStyle};
+use reportcraft_model::{Align, Band, Content, Element, Flow, Format, FormulaField, ImageFit, Report, Severity, SubreportLink, TextStyle};
 use roxmltree::Node;
 
 use crate::expr;
@@ -118,6 +118,8 @@ struct Nested {
     band: Band,
     dataset: Dataset,
     vars: (String, Option<String>, String),
+    /// Named formulas its band reads (a barcode of several fields).
+    formulas: Vec<FormulaField>,
 }
 
 /// A column of a Bootstrap grid row being read: its lines go from `x`, `width` wide, the next one
@@ -274,6 +276,10 @@ pub(crate) struct Builder<'a, 'i> {
     cell: Option<Vec<(Piece, Option<String>)>>,
     /// The barcodes and pictures of the cell being read.
     cell_pictures: Vec<CellPicture>,
+    /// Named formulas of the report's own bands (a barcode of several fields), and how many
+    /// were made in all (subreports' included), which numbers their names.
+    pub formulas: Vec<FormulaField>,
+    formulas_made: usize,
     /// The XML line of the node being read.
     line: u32,
     full_bands: bool,
@@ -312,6 +318,8 @@ impl<'a, 'i> Builder<'a, 'i> {
             undefined_said: Vec::new(),
             cell: None,
             cell_pictures: Vec::new(),
+            formulas: Vec::new(),
+            formulas_made: 0,
             line: 0,
             full_bands: false,
             flow: None,
@@ -513,7 +521,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             var: var.to_owned(),
         };
         let vars = (doc, line, var.to_owned());
-        self.nested = Some(Nested { node: node.id(), table, outer: self.target, band: Band::default(), dataset, vars });
+        self.nested = Some(Nested { node: node.id(), table, outer: self.target, band: Band::default(), dataset, vars, formulas: Vec::new() });
         self.target = Target::Nested;
         true
     }
@@ -558,6 +566,7 @@ impl<'a, 'i> Builder<'a, 'i> {
         let height = n.band.height_mm.max(1.0);
         let mut child = Report::new(&n.dataset.name);
         child.detail = n.band;
+        child.formulas = n.formulas;
         let links = n.dataset.links.iter().map(|l| SubreportLink { parent: l.clone(), child: l.clone() }).collect();
         let content = Content::Subreport {
             report: Box::new(child),
@@ -1187,6 +1196,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             let size = (css_mm(style, "width").or_else(|| px("width")), css_mm(style, "height").or_else(|| px("height")));
             let kind = expr::option(options, "symbology").unwrap_or("Code128");
             let human = expr::option(options, "humanreadable").is_some_and(|v| v == "1" || v == "True");
+            self.field(p, scope);
             self.barcode(p, (kind, None), size, human, scope);
             return;
         }
@@ -1342,7 +1352,6 @@ impl<'a, 'i> Builder<'a, 'i> {
                 return;
             }
         };
-        self.field(field, scope);
         let ec_level = match level.map(str::to_ascii_uppercase).as_deref() {
             Some("M") => EcLevel::M,
             Some("Q") => EcLevel::Q,
@@ -1363,6 +1372,39 @@ impl<'a, 'i> Builder<'a, 'i> {
         self.picture(content, (width, height, square), scope);
     }
 
+    /// The field a barcode reads: the value's one field, or a named formula putting its text and
+    /// fields together (`'/report/barcode/QR/' + o.name + '/' + o.vat`). `None`, with a note,
+    /// when a field isn't one of the documents or their lines.
+    fn barcode_value(&mut self, value: &[expr::ValuePart<'_>], scope: &Scope) -> Option<String> {
+        let (mut parts, mut fields) = (Vec::with_capacity(value.len()), Vec::new());
+        for part in value {
+            match part {
+                expr::ValuePart::Text(t) => parts.push(format!("\"{}\"", t.replace('"', "\"\""))),
+                expr::ValuePart::Field(f) => {
+                    let field = self.resolve(f);
+                    if !self.known(&field, scope) {
+                        self.warn(format!("a barcode of `{field}` is left out: it isn't a field of the documents or their lines"));
+                        return None;
+                    }
+                    self.field(&field, scope);
+                    parts.push(format!("[{field}]"));
+                    fields.push(field);
+                }
+            }
+        }
+        if let [expr::ValuePart::Field(_)] = value {
+            return fields.pop();
+        }
+        self.formulas_made += 1;
+        let formula = FormulaField { name: format!("barcode_value_{}", self.formulas_made), expression: parts.join(" & ") };
+        let name = formula.name.clone();
+        match (self.target, self.nested.as_mut()) {
+            (Target::Nested, Some(n)) => n.formulas.push(formula),
+            _ => self.formulas.push(formula),
+        }
+        Some(name)
+    }
+
     /// Places a barcode or picture at the bottom of the current band (or grid column), or keeps it
     /// for the table cell being read.
     fn picture(&mut self, content: Content, (width, height, square): (f64, f64, bool), scope: &Scope) {
@@ -1381,15 +1423,11 @@ impl<'a, 'i> Builder<'a, 'i> {
         let formatted = node.attribute("t-att-src").is_none() && node.attribute("t-attf-src").is_some();
         let src = node.attribute("t-att-src").or_else(|| node.attribute("t-attf-src"));
         if let Some(src) = src.filter(|s| s.contains("/report/barcode")) {
-            let Some(expr::BarcodeSrc { symbology: kind, field, query }) = expr::barcode_src(src, formatted) else {
-                self.warn("a barcode picture is left out: only `/report/barcode/TYPE/` or `?barcode_type=…&value=…` of one field is read");
+            let Some(expr::BarcodeSrc { symbology: kind, value, query }) = expr::barcode_src(src, formatted) else {
+                self.warn("a barcode picture is left out: only `/report/barcode/TYPE/` or `?barcode_type=…&value=…` of fields and text is read");
                 return;
             };
-            let field = self.resolve(field);
-            if !self.known(&field, scope) {
-                self.warn(format!("a barcode of `{field}` is left out: it isn't a field of the documents or their lines"));
-                return;
-            }
+            let Some(field) = self.barcode_value(&value, scope) else { return };
             let param = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
             let px = |key: &str| param(key).and_then(|v| v.parse::<f64>().ok()).map(|n| n * 25.4 / 96.0);
             let size = (style_mm(node, "width").or_else(|| px("width")), style_mm(node, "height").or_else(|| px("height")));

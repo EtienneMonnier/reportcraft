@@ -152,7 +152,7 @@ Anything marked **decision** waits for a maintainer.
     - [ ] GS1-128 (FNC1 and application identifiers), DataMatrix, Code 39 check character, UPC-E
     - [x] Odoo's `/report/barcode/` images and `barcode` widget mapped to barcode elements in QWeb imports (#32)
       - [x] Barcodes and pictures in table cells: in the cell's column, below its text (#32)
-      - [ ] Barcode values built from several fields (`'%s/%s' % (…)`)
+      - [x] Barcode values built from several fields: a named formula of the report (or subreport) the barcode is in (#32)
   - [x] QR numeric and alphanumeric modes (smaller symbols for digits and capitals) (#32)
   - [x] Warn when modules come out narrower than a printer can render (about 0.25 mm): `Document::warnings`, in every render's result (#32)
     - [x] Show the layout's warnings in the designer's preview, above the pages (#32)

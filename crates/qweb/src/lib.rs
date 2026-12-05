@@ -201,6 +201,7 @@ fn assemble(title: &str, b: &mut Builder) -> Report {
     let header = std::mem::take(&mut b.header);
     let footer = std::mem::take(&mut b.footer);
     report.detail = std::mem::take(&mut b.detail);
+    report.formulas = std::mem::take(&mut b.formulas);
     match b.doc_loop.clone() {
         Some(var) => {
             let key = format!("{var}.id");

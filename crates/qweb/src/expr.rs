@@ -434,12 +434,37 @@ pub(crate) fn barcode_src(src: &str, formatted: bool) -> Option<BarcodeSrc<'_>> 
     };
     let placeholder = |t: &str| t.trim().strip_prefix("{{")?.strip_suffix("}}").map(str::trim).map(str::to_owned);
     let symbology = placeholder(&symbology).map_or(symbology.clone(), |s| s.trim_matches(['\'', '"']).to_owned());
-    let inner = placeholder(&value)?;
-    let inner = ["quote_plus(", "str("].iter().fold(inner.as_str(), |v, f| v.strip_prefix(f).and_then(|r| r.strip_suffix(')')).unwrap_or(v)).trim();
-    // The path, borrowed from `src` so the caller can keep it.
-    let at = src.find(inner)?;
-    let field = path(src.get(at..at + inner.len())?)?;
-    Some(BarcodeSrc { symbology, field, query: params })
+    let value = value_parts(src, &value)?;
+    Some(BarcodeSrc { symbology, value, query: params })
+}
+
+/// A barcode's value as text and fields (`{{ o.name }}/{{ str(o.lot_id.name) }}`), fields
+/// borrowed from `src`; `None` when a placeholder isn't a field or there is no field at all.
+fn value_parts<'s>(src: &'s str, template: &str) -> Option<Vec<ValuePart<'s>>> {
+    let mut parts = Vec::new();
+    let mut rest = template;
+    while let Some((text, after)) = rest.split_once("{{") {
+        if !text.is_empty() {
+            parts.push(ValuePart::Text(text.to_owned()));
+        }
+        let (inner, tail) = after.split_once("}}")?;
+        let inner = ["quote_plus(", "str("].iter().fold(inner.trim(), |v, f| v.strip_prefix(f).and_then(|r| r.strip_suffix(')')).unwrap_or(v)).trim();
+        // The path, borrowed from `src` so the caller can keep it.
+        let at = src.find(inner)?;
+        parts.push(ValuePart::Field(path(src.get(at..at + inner.len())?)?));
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        parts.push(ValuePart::Text(rest.to_owned()));
+    }
+    parts.iter().any(|p| matches!(p, ValuePart::Field(_))).then_some(parts)
+}
+
+/// A piece of a barcode's value: text as written, or a field.
+#[derive(Debug, PartialEq)]
+pub(crate) enum ValuePart<'a> {
+    Text(String),
+    Field(&'a str),
 }
 
 /// What `barcode_src` reads from an Odoo barcode picture's source.
@@ -447,7 +472,8 @@ pub(crate) fn barcode_src(src: &str, formatted: bool) -> Option<BarcodeSrc<'_>> 
 pub(crate) struct BarcodeSrc<'a> {
     /// As Odoo names it: `Code128`, `EAN13`, `QR`…
     pub symbology: String,
-    pub field: &'a str,
+    /// One field, or text and fields put together.
+    pub value: Vec<ValuePart<'a>>,
     /// The URL's other parameters (`width`, `height`, `humanreadable`, `barLevel`).
     pub query: Vec<(String, String)>,
 }
@@ -528,7 +554,11 @@ mod tests {
 
     #[test]
     fn odoo_barcode_pictures_and_options() {
-        let read = |src: &str, f: bool| barcode_src(src, f).map(|b| (b.symbology, b.field.to_owned(), b.query));
+        let one = |b: &BarcodeSrc<'_>| match b.value.as_slice() {
+            [ValuePart::Field(f)] => (*f).to_owned(),
+            _ => String::new(),
+        };
+        let read = |src: &str, f: bool| barcode_src(src, f).map(|b| (b.symbology.clone(), one(&b), b.query));
         let none: Vec<(String, String)> = Vec::new();
         assert_eq!(read("'/report/barcode/Code128/' + o.name", false), Some(("Code128".into(), "o.name".into(), none.clone())));
         assert_eq!(read("'/report/barcode/Code128/'+line['barcode']", false).map(|r| r.1), None, "not a field path");
@@ -540,7 +570,13 @@ mod tests {
         assert!(q.contains(&("barLevel".to_owned(), "M".to_owned())) && q.contains(&("width".to_owned(), "125".to_owned())));
         let (s, p, _) = read("/report/barcode/?barcode_type=Code128&amp;value={{attendee.barcode}}&amp;humanreadable=1", true).unwrap();
         assert_eq!((s.as_str(), p.as_str()), ("Code128", "attendee.barcode"));
-        assert_eq!(read("'/report/barcode/QR/' + str(doc.name) + '/' + str(doc.vat)", false), None, "two values");
+        let two = barcode_src("'/report/barcode/QR/' + str(doc.name) + '/' + str(doc.vat)", false).map(|b| b.value);
+        assert_eq!(two, Some(vec![ValuePart::Field("doc.name"), ValuePart::Text("/".into()), ValuePart::Field("doc.vat")]));
+        let formatted = barcode_src("'/report/barcode/?barcode_type=%s&value=%s' % ('Code128', 'LOT-%s' % o.lot)", false);
+        assert_eq!(formatted, None, "a format inside an argument isn't read");
+        let attf = barcode_src("/report/barcode/Code128/{{ o.name }}-{{ o.lot_id.name }}", true).map(|b| b.value);
+        assert_eq!(attf, Some(vec![ValuePart::Field("o.name"), ValuePart::Text("-".into()), ValuePart::Field("o.lot_id.name")]));
+        assert_eq!(barcode_src("/report/barcode/Code128/FIXED", true), None, "no field");
         assert_eq!(read("'/web/image/' + o.id", false), None);
         let options = "{'widget': 'barcode', 'symbology': 'EAN13', 'width': 300, \"img_style\": \"width:100%;height:35px\"}";
         assert_eq!(option(options, "symbology"), Some("EAN13"));
