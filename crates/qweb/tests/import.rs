@@ -835,3 +835,50 @@ fn table_columns_asking_for_a_share_of_the_width_have_it() {
     let product = place(&delivery.report.detail.elements, "[line.product_id.name]");
     assert!(near(product, (0.5, 59.0)), "{product:?}");
 }
+
+#[test]
+fn odoo_barcodes_become_barcode_elements() {
+    use reportcraft_model::{EcLevel, Symbology};
+    let xml = r#"<odoo><template id="report_badge"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
+        <div class="page">
+          <span t-field="o.barcode" t-options="{'widget': 'barcode', 'width': 600, 'height': 100, 'img_style': 'width:300px;height:50px;', 'humanreadable': 1}"/>
+          <span t-field="o.ean" t-options="{'widget': 'barcode', 'symbology': 'EAN13', 'width': 300, 'height': 50}"/>
+          <img t-attf-src="/report/barcode/QR/{{ o.url }}?&amp;width=96&amp;height=96"/>
+          <img t-att-src="'/report/barcode/?barcode_type=%s&amp;value=%s&amp;width=%s&amp;height=%s&amp;barLevel=%s' % ('QR', quote_plus(o.url), 192, 192, 'H')"/>
+          <img t-att-src="'/report/barcode/Code128/' + o.name" style="width: 40mm; height: 10mm"/>
+          <img t-att-src="'/report/barcode/PDF417/' + o.name"/>
+          <img t-att-src="'/report/barcode/QR/' + str(o.name) + '/' + str(o.vat)"/>
+        </div>
+    </t></t></template></odoo>"#;
+    let imported = import(xml, None).unwrap();
+    let codes: Vec<(Symbology, String, bool, EcLevel, f64, f64)> = imported
+        .report
+        .bands()
+        .into_iter()
+        .flat_map(|(_, b)| &b.elements)
+        .filter_map(|e| match &e.content {
+            Content::Barcode { symbology, field, show_text, ec_level, .. } => {
+                Some((*symbology, field.clone().unwrap_or_default(), *show_text, *ec_level, e.width_mm, e.height_mm))
+            }
+            _ => None,
+        })
+        .collect();
+    // Pixels at 96 per inch, to the tenth of a millimetre as the import places elements.
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    let codes: Vec<_> = codes.into_iter().map(|(s, f, t, l, w, h)| (s, f, t, l, round(w), round(h))).collect();
+    assert_eq!(
+        codes,
+        [
+            (Symbology::Code128, "o.barcode".into(), true, EcLevel::L, 79.4, 13.2),
+            (Symbology::Ean13, "o.ean".into(), false, EcLevel::L, 79.4, 13.2),
+            (Symbology::Qr, "o.url".into(), false, EcLevel::L, 25.4, 25.4),
+            (Symbology::Qr, "o.url".into(), false, EcLevel::H, 50.8, 50.8),
+            (Symbology::Code128, "o.name".into(), false, EcLevel::L, 40.0, 10.0),
+        ]
+    );
+    let said: Vec<&str> = imported.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(said.iter().any(|m| m.contains("PDF417")), "{said:?}");
+    assert!(said.iter().any(|m| m.contains("barcode picture is left out")), "{said:?}");
+    // The sample rows give the fields values, so the barcodes show in the preview.
+    assert!(imported.sample.columns.iter().any(|c| c.name == "o.url"));
+}

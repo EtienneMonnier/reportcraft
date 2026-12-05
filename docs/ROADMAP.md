@@ -150,7 +150,8 @@ Anything marked **decision** waits for a maintainer.
 - [x] R2.11 Barcodes and QR codes (§4 FR-PRINT-003) (#32)
   - [x] More symbologies: Code 39, EAN-8, UPC-A (#32)
     - [ ] GS1-128 (FNC1 and application identifiers), DataMatrix, Code 39 check character, UPC-E
-    - [ ] Odoo's `/report/barcode/` images mapped to barcode elements in QWeb imports
+    - [x] Odoo's `/report/barcode/` images and `barcode` widget mapped to barcode elements in QWeb imports (#32)
+      - [ ] Barcodes in table cells, and values built from several fields (`'%s/%s' % (…)`)
   - [x] QR numeric and alphanumeric modes (smaller symbols for digits and capitals) (#32)
   - [x] Warn when modules come out narrower than a printer can render (about 0.25 mm): `Document::warnings`, in every render's result (#32)
     - [x] Show the layout's warnings in the designer's preview, above the pages (#32)

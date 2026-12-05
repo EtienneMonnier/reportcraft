@@ -410,9 +410,144 @@ pub(crate) fn image_field(src: &str) -> Option<&str> {
     path(inner)
 }
 
+/// An Odoo barcode picture (`<img src="/report/barcode/…">`): its symbology as Odoo names it,
+/// the field it shows, and the query's other parameters (`width`, `height`, `humanreadable`,
+/// `barLevel`). `src` is a `t-att-src` Python expression (`'/report/barcode/Code128/' + o.name`,
+/// `'…?barcode_type=%s&value=%s' % ('QR', quote_plus(o.url))`) or, `formatted`, a `t-attf-src`
+/// with `{{ }}` placeholders. Both URL forms are read: `/report/barcode/TYPE/VALUE` and
+/// `/report/barcode/?barcode_type=TYPE&value=VALUE`; the value must be one field.
+pub(crate) fn barcode_src(src: &str, formatted: bool) -> Option<BarcodeSrc<'_>> {
+    let template = if formatted { src.trim().to_owned() } else { python_template(src)? };
+    let (_, rest) = template.split_once("/report/barcode/")?;
+    let (route, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let mut params: Vec<(String, String)> = query
+        .split('&')
+        .map(|p| p.replace("&amp;", "&"))
+        .filter_map(|p| p.trim_start_matches("amp;").split_once('=').map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())))
+        .collect();
+    let take = |params: &mut Vec<(String, String)>, key: &str| params.iter().position(|(k, _)| k == key).map(|i| params.remove(i).1);
+    let (symbology, value) = if route.is_empty() {
+        (take(&mut params, "barcode_type")?, take(&mut params, "value")?)
+    } else {
+        let (kind, value) = route.split_once('/')?;
+        (kind.to_owned(), value.to_owned())
+    };
+    let placeholder = |t: &str| t.trim().strip_prefix("{{")?.strip_suffix("}}").map(str::trim).map(str::to_owned);
+    let symbology = placeholder(&symbology).map_or(symbology.clone(), |s| s.trim_matches(['\'', '"']).to_owned());
+    let inner = placeholder(&value)?;
+    let inner = ["quote_plus(", "str("].iter().fold(inner.as_str(), |v, f| v.strip_prefix(f).and_then(|r| r.strip_suffix(')')).unwrap_or(v)).trim();
+    // The path, borrowed from `src` so the caller can keep it.
+    let at = src.find(inner)?;
+    let field = path(src.get(at..at + inner.len())?)?;
+    Some(BarcodeSrc { symbology, field, query: params })
+}
+
+/// What `barcode_src` reads from an Odoo barcode picture's source.
+#[derive(Debug, PartialEq)]
+pub(crate) struct BarcodeSrc<'a> {
+    /// As Odoo names it: `Code128`, `EAN13`, `QR`…
+    pub symbology: String,
+    pub field: &'a str,
+    /// The URL's other parameters (`width`, `height`, `humanreadable`, `barLevel`).
+    pub query: Vec<(String, String)>,
+}
+
+/// A Python string expression as a template with `{{ expr }}` placeholders: quoted parts joined
+/// by `+`, or a quoted format with `%s` filled from `% (…)` (quoted arguments as their text).
+fn python_template(src: &str) -> Option<String> {
+    let src = src.trim();
+    let unquote = |t: &str| {
+        let t = t.trim();
+        ['\'', '"'].iter().find_map(|q| t.strip_prefix(*q).and_then(|r| r.strip_suffix(*q))).map(str::to_owned)
+    };
+    if let Some((format, args)) = src.split_once(" % ").or_else(|| src.split_once("%(")).or_else(|| src.split_once("% (")) {
+        let format = unquote(format.trim_end_matches('%'))?;
+        let args = args.trim().trim_start_matches('(').trim_end_matches(')');
+        let mut out = String::new();
+        let mut parts = format.split("%s");
+        out.push_str(parts.next().unwrap_or_default());
+        let mut values = split_args(args).into_iter();
+        for part in parts {
+            let arg = values.next()?;
+            match unquote(arg) {
+                Some(text) => out.push_str(&text),
+                None if arg.trim().parse::<f64>().is_ok() => out.push_str(arg.trim()),
+                None => out.push_str(&format!("{{{{ {} }}}}", arg.trim())),
+            }
+            out.push_str(part);
+        }
+        return Some(out);
+    }
+    let mut out = String::new();
+    for part in src.split(" + ").flat_map(|p| p.split('+')) {
+        match unquote(part) {
+            Some(text) => out.push_str(&text),
+            None if part.trim().is_empty() => {}
+            None => out.push_str(&format!("{{{{ {} }}}}", part.trim())),
+        }
+    }
+    Some(out)
+}
+
+/// Comma-separated arguments, commas inside parentheses or quotes kept.
+fn split_args(args: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut quote, mut start) = (Vec::new(), 0i32, None, 0);
+    for (i, c) in args.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '(' | '[') => depth += 1,
+            (None, ')' | ']') => depth -= 1,
+            (None, ',') if depth == 0 => {
+                out.extend(args.get(start..i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.extend(args.get(start..).filter(|a| !a.trim().is_empty()));
+    out
+}
+
+/// A value of a `t-options` dictionary (`{'widget': 'barcode', 'width': 600}`), unquoted.
+pub(crate) fn option<'s>(options: &'s str, key: &str) -> Option<&'s str> {
+    let at = [format!("'{key}'"), format!("\"{key}\"")].iter().find_map(|k| options.find(k.as_str()).map(|i| i + k.len()))?;
+    let rest = options.get(at..)?.trim_start().strip_prefix(':')?.trim_start();
+    if let Some(q) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') {
+        let body = rest.get(1..)?;
+        return body.find(q).and_then(|end| body.get(..end));
+    }
+    let end = rest.find([',', '}']).unwrap_or(rest.len());
+    rest.get(..end).map(str::trim)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn odoo_barcode_pictures_and_options() {
+        let read = |src: &str, f: bool| barcode_src(src, f).map(|b| (b.symbology, b.field.to_owned(), b.query));
+        let none: Vec<(String, String)> = Vec::new();
+        assert_eq!(read("'/report/barcode/Code128/' + o.name", false), Some(("Code128".into(), "o.name".into(), none.clone())));
+        assert_eq!(read("'/report/barcode/Code128/'+line['barcode']", false).map(|r| r.1), None, "not a field path");
+        let (s, p, q) = read("/report/barcode/QR/{{ object.barcode }}?&amp;width=100&amp;height=100", true).unwrap();
+        assert_eq!((s.as_str(), p.as_str()), ("QR", "object.barcode"));
+        assert_eq!(q, [("width".to_owned(), "100".to_owned()), ("height".to_owned(), "100".to_owned())]);
+        let (s, p, q) = read("'/report/barcode/?barcode_type=%s&amp;value=%s&amp;width=%s&amp;height=%s&amp;barLevel=%s' %('QR', quote_plus(o.qr_code), 125, 125, 'M')", false).unwrap();
+        assert_eq!((s.as_str(), p.as_str()), ("QR", "o.qr_code"));
+        assert!(q.contains(&("barLevel".to_owned(), "M".to_owned())) && q.contains(&("width".to_owned(), "125".to_owned())));
+        let (s, p, _) = read("/report/barcode/?barcode_type=Code128&amp;value={{attendee.barcode}}&amp;humanreadable=1", true).unwrap();
+        assert_eq!((s.as_str(), p.as_str()), ("Code128", "attendee.barcode"));
+        assert_eq!(read("'/report/barcode/QR/' + str(doc.name) + '/' + str(doc.vat)", false), None, "two values");
+        assert_eq!(read("'/web/image/' + o.id", false), None);
+        let options = "{'widget': 'barcode', 'symbology': 'EAN13', 'width': 300, \"img_style\": \"width:100%;height:35px\"}";
+        assert_eq!(option(options, "symbology"), Some("EAN13"));
+        assert_eq!(option(options, "width"), Some("300"));
+        assert_eq!(option(options, "img_style"), Some("width:100%;height:35px"));
+        assert_eq!(option(options, "quiet"), None);
+    }
 
     #[test]
     fn paths_and_blank_fallbacks() {
