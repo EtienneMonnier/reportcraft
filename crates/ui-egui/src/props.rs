@@ -69,6 +69,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             text: None,
             show_text: true,
             ec_level: reportcraft_model::EcLevel::M,
+            check: false,
         },
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
         "Chart" => Content::Chart {
@@ -187,7 +188,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
             });
         }
         Content::Parameter { name } => done |= finished(&ui.text_edit_singleline(name)),
-        Content::Barcode { symbology, field, text, show_text, ec_level } => {
+        Content::Barcode { symbology, field, text, show_text, ec_level, check } => {
             use reportcraft_model::{EcLevel, Symbology};
             ui.horizontal_wrapped(|ui| {
                 for (s, label) in [
@@ -233,6 +234,9 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                     }
                 } else {
                     done |= ui.checkbox(show_text, tl!("show the text")).changed();
+                    if *symbology == Symbology::Code39 {
+                        done |= ui.checkbox(check, tl!("check character")).changed();
+                    }
                 }
             });
         }

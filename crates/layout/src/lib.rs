@@ -1480,7 +1480,7 @@ impl<'a> Writer<'a> {
     /// A barcode element: the symbol, the text under a linear one, or the value as text when the
     /// symbology can't hold it.
     fn barcode(&mut self, el: &reportcraft_model::Element, scope: Scope<'_>, (x, y, width): (f64, f64, f64)) {
-        let Content::Barcode { symbology, field, text, show_text, ec_level } = &el.content else { return };
+        let Content::Barcode { symbology, field, text, show_text, ec_level, check } = &el.content else { return };
         let value = match (field, text) {
             (Some(f), _) => match (self.rows.column_index(f), scope.current) {
                 (Some(c), Some(r)) => self.rows.value(row_of(self.rows, r), c).to_string(),
@@ -1502,7 +1502,7 @@ impl<'a> Writer<'a> {
         if value.trim().is_empty() {
             return;
         }
-        let symbol = match reportcraft_barcode::encode(*symbology, &value, *ec_level) {
+        let symbol = match reportcraft_barcode::encode_with(*symbology, &value, *ec_level, *check) {
             Ok(s) => s,
             Err(_) => {
                 self.page.items.push(item(y, el.height_mm, value, None));
@@ -2885,6 +2885,7 @@ mod tests {
                 text: Some("RENTAL-2026-000123456".into()),
                 show_text: false,
                 ec_level: reportcraft_model::EcLevel::M,
+                check: false,
             })
         };
         let mut r = Report::new("t");

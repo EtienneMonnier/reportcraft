@@ -564,6 +564,9 @@ pub enum Content {
         /// QR codes only.
         #[serde(default)]
         ec_level: EcLevel,
+        /// Code 39 only: a modulo 43 check character after the value (Odoo's Code 39 has one).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        check: bool,
     },
     /// A PNG or JPEG picture over the element's box: embedded in the report (`data`, base64 in
     /// the file) or read from a field of the current row (base64 text, a `data:` URI, or a
@@ -898,11 +901,12 @@ impl Report {
                 if !shape_ok {
                     return Err(Error::Invalid(format!("{name}: line width must be 0 to {MAX_LINE_MM} mm and colours #rgb or #rrggbb")));
                 }
-                if let Content::Barcode { symbology, field, text, ec_level, .. } = &el.content {
+                if let Content::Barcode { symbology, field, text, ec_level, check, .. } = &el.content {
                     match (field, text) {
                         (Some(_), None) => {}
                         (None, Some(t)) => {
-                            reportcraft_barcode::encode(*symbology, t, *ec_level).map_err(|e| Error::Invalid(format!("{name}: barcode: {e}")))?;
+                            reportcraft_barcode::encode_with(*symbology, t, *ec_level, *check)
+                                .map_err(|e| Error::Invalid(format!("{name}: barcode: {e}")))?;
                         }
                         _ => return Err(Error::Invalid(format!("{name}: a barcode encodes either a `field` or a fixed `text`"))),
                     }
@@ -1120,8 +1124,8 @@ pub enum Severity {
 /// A fixed-text barcode whose modules come out narrower than a printer renders, known without
 /// rendering (a barcode of a field is checked by the layout, row by row).
 fn narrow_barcode(at: &str, el: &Element) -> Option<Diagnostic> {
-    let Content::Barcode { symbology, text: Some(text), show_text, ec_level, .. } = &el.content else { return None };
-    let symbol = reportcraft_barcode::encode(*symbology, text, *ec_level).ok()?;
+    let Content::Barcode { symbology, text: Some(text), show_text, ec_level, check, .. } = &el.content else { return None };
+    let symbol = reportcraft_barcode::encode_with(*symbology, text, *ec_level, *check).ok()?;
     let module = symbol.module_mm(el.width_mm, reportcraft_barcode::bars_height(symbology.is_linear(), *show_text, el.height_mm));
     (module.is_finite() && module + 1e-6 < reportcraft_barcode::MIN_MODULE_MM).then(|| {
         Diagnostic::warning(
@@ -2179,7 +2183,10 @@ mod tests {
     #[test]
     fn barcodes_need_one_encodable_value() {
         let read: Content = serde_json::from_str(r#"{"kind":"barcode","symbology":"qr","field":"url"}"#).unwrap();
-        assert_eq!(read, Content::Barcode { symbology: Symbology::Qr, field: Some("url".into()), text: None, show_text: true, ec_level: EcLevel::M });
+        assert_eq!(
+            read,
+            Content::Barcode { symbology: Symbology::Qr, field: Some("url".into()), text: None, show_text: true, ec_level: EcLevel::M, check: false }
+        );
         let with = |content: Content| {
             let mut r = Report::new("x");
             r.detail = Band {
@@ -2217,6 +2224,7 @@ mod tests {
             text: Some(text.into()),
             show_text: true,
             ec_level: EcLevel::M,
+            check: false,
         };
         assert!(with(fixed("400638133393")).validate().is_ok());
         // A fixed text is known before rendering: an EAN-13 in 60 mm is wide enough, a long
@@ -2229,13 +2237,14 @@ mod tests {
             text: Some("ORDER-2026-000123456-LYON-WAREHOUSE-B".into()),
             show_text: true,
             ec_level: EcLevel::M,
+            check: false,
         };
         let found = narrow(&with(long));
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].location, "detail.elements[0]");
         assert_eq!(found[0].severity, Severity::Warning);
         assert!(with(fixed("4006381333932")).validate().unwrap_err().to_string().contains("check digit"));
-        let neither = Content::Barcode { symbology: Symbology::Qr, field: None, text: None, show_text: true, ec_level: EcLevel::M };
+        let neither = Content::Barcode { symbology: Symbology::Qr, field: None, text: None, show_text: true, ec_level: EcLevel::M, check: false };
         assert!(with(neither).validate().is_err());
         let columns = [Column { name: "asset".into(), field_type: FieldType::Text }];
         let unknown = with(read).check(Some(&columns));

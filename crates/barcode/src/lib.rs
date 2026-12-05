@@ -101,13 +101,19 @@ impl Symbol {
 
 /// Encodes `value`, or says why it can't be.
 pub fn encode(symbology: Symbology, value: &str, ec: EcLevel) -> Result<Symbol, String> {
+    encode_with(symbology, value, ec, false)
+}
+
+/// `encode`, with Code 39's optional modulo 43 check character when `check` (the other
+/// symbologies have a check digit of their own or none, and ignore it).
+pub fn encode_with(symbology: Symbology, value: &str, ec: EcLevel, check: bool) -> Result<Symbol, String> {
     match symbology {
         Symbology::Code128 => code128::encode(value),
         Symbology::Ean13 => ean::encode(value),
         Symbology::Qr => qr::encode(value.as_bytes(), ec),
         Symbology::Ean8 => ean::encode_ean8(value),
         Symbology::UpcA => ean::encode_upc_a(value),
-        Symbology::Code39 => code39::encode(value),
+        Symbology::Code39 => code39::encode(value, check),
         Symbology::UpcE => ean::encode_upc_e(value),
     }
 }

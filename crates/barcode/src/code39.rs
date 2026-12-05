@@ -61,7 +61,16 @@ fn pattern(c: u8) -> Option<u16> {
     TABLE.iter().find(|(k, _)| *k == c).map(|(_, p)| *p)
 }
 
-pub fn encode(value: &str) -> Result<Symbol, String> {
+/// The modulo 43 check character of a valid value: the sum of its characters' places in the
+/// table, modulo 43.
+fn check_character(value: &str) -> u8 {
+    let sum: usize = value.bytes().filter_map(|c| TABLE.iter().position(|(k, _)| *k == c)).sum();
+    TABLE.get(sum % 43).map_or(b'0', |(k, _)| *k)
+}
+
+/// `value` between start and stop, with its modulo 43 check character after it when `check`
+/// (printed under the bars too, as Odoo's reportlab prints it).
+pub fn encode(value: &str, check: bool) -> Result<Symbol, String> {
     let t = value.trim();
     if t.is_empty() {
         return Err("a Code 39 needs a value".into());
@@ -72,8 +81,12 @@ pub fn encode(value: &str) -> Result<Symbol, String> {
     if t.bytes().any(|c| c == b'*' || pattern(c).is_none()) {
         return Err("Code 39 holds capitals, digits, space and - . $ / + % only".into());
     }
-    let mut widths = Vec::with_capacity((t.len() + 2) * 10);
-    for c in std::iter::once(b'*').chain(t.bytes()).chain(std::iter::once(b'*')) {
+    let mut text = t.to_owned();
+    if check {
+        text.push(char::from(check_character(t)));
+    }
+    let mut widths = Vec::with_capacity((text.len() + 2) * 10);
+    for c in std::iter::once(b'*').chain(text.bytes()).chain(std::iter::once(b'*')) {
         let p = pattern(c).unwrap_or(0);
         if !widths.is_empty() {
             // The narrow space between two characters.
@@ -83,7 +96,7 @@ pub fn encode(value: &str) -> Result<Symbol, String> {
     }
     let mut modules = Vec::new();
     crate::widths_to_modules(widths, &mut modules);
-    Ok(Symbol { columns: modules.len(), rows: 1, quiet: 10, modules, text: t.to_owned() })
+    Ok(Symbol { columns: modules.len(), rows: 1, quiet: 10, modules, text })
 }
 
 #[cfg(test)]
@@ -99,12 +112,29 @@ mod tests {
 
     #[test]
     fn encodes_between_start_and_stop() {
-        let s = encode("A-1").unwrap();
+        let s = encode("A-1", false).unwrap();
         // Five characters with the start and stop, each 6 narrow and 3 wide elements, and 4 gaps.
         assert_eq!(s.columns, 5 * (6 + 3 * usize::from(WIDE)) + 4);
         assert_eq!(s.text, "A-1");
-        assert!(encode("a-1").is_err(), "no lower case");
-        assert!(encode("A*1").is_err(), "the star is only start and stop");
-        assert!(encode("").is_err());
+        assert!(encode("a-1", false).is_err(), "no lower case");
+        assert!(encode("A*1", false).is_err(), "the star is only start and stop");
+        assert!(encode("", false).is_err());
+    }
+
+    #[test]
+    fn the_check_character_is_the_sum_modulo_43() {
+        // CODE 39 sums to 12+24+13+14+38+3+9 = 113, and 113 mod 43 = 27: R.
+        assert_eq!(check_character("CODE 39"), b'R');
+        let s = encode("CODE 39", true).unwrap();
+        assert_eq!(s.text, "CODE 39R");
+        assert_eq!(s.columns, encode("CODE 39R", false).unwrap().columns);
+        assert_eq!(s.modules, encode("CODE 39R", false).unwrap().modules);
+        // As Odoo's reportlab computes it (`Standard39(value).encoded`).
+        for (value, check) in [("A-1", b'4'), ("RENT-0042", b'6'), ("HELLO WORLD", b'.'), ("12345", b'F'), ("LOT 2026/07+$", b'Y')] {
+            assert_eq!(char::from(check_character(value)), char::from(check), "{value}");
+        }
+        // A sum that is a multiple of 43 gives 0; `%` (42) alone gives `%`.
+        assert_eq!(check_character("%"), b'%');
+        assert_eq!(check_character("%1"), b'0');
     }
 }
