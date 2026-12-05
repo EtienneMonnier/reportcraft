@@ -105,7 +105,7 @@
   gap (group and detail bands flow down a column then the next; report and page headers and
   footers span the page); page headers and footers can be left out of the first page
   (`hide_on_first_page`, "not on the first page" in the designer), for a title page.
-- Barcodes: Code 128, Code 39 (capitals, digits, space and `-.$/+%`), EAN-13, EAN-8 and UPC-A
+- Barcodes: Code 128, Code 39 (capitals, digits, space and `-.$/+%`), EAN-13, EAN-8, UPC-A and UPC-E
   (check digit added or verified) and QR code (UTF-8, levels L/M/Q/H,
   versions 1–40; digits alone in numeric mode, capitals and `$%*+-./:` in alphanumeric mode, for
   smaller symbols), from a field or a fixed text, drawn as SVG with their quiet zone; a value the
@@ -350,7 +350,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 338 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 339 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

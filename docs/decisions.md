@@ -1414,6 +1414,22 @@ tags and older warehouse systems, EAN-8 on small items, UPC-A on goods from Nort
 - Checked with zxing-cpp on a rendered page: every symbol decodes to its value, and the UPC-A
   symbols are recognised as UPC-A when the reader is told to look for UPC-A only.
 
+## UPC-E (R2.11)
+
+The short UPC on small North American packs (cans, cosmetics): an UPC-A whose zeros are left out.
+
+- Written 6 digits (number system 0, the usual one), 7 (number system 0 or 1 first) or 8 (with the
+  check digit, verified, as for the other EAN codes). Its printed text is those 8 digits.
+- The check digit is the UPC-A's the six digits stand for: the last of the six says where the
+  manufacturer's number ends and the zeros go (0–2, 3, 4, 5–9), as the standard expands it.
+- No digit is written for the number system and check digit: they are carried by which of the
+  six use set A or set B, EAN-13's pattern for that digit turned round for number system 0.
+  51 modules, a 6-module end guard, 9 light modules of quiet zone like UPC-A.
+- An UPC-A value isn't compressed into UPC-E automatically: the user picks the symbology, and a
+  code that has no short form would then fail on some rows only.
+- Checked with zxing-cpp on a rendered page: the five test values decode as UPC-E to the UPC-A
+  they stand for, number system 1 included (`1234565` → `123456000056`).
+
 ## Pictures that cover their box, and their position (R2.4)
 
 A photo in a square box (a product, a badge) was either shrunk with blank bars or stretched.

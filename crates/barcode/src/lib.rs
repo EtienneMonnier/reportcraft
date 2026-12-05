@@ -1,4 +1,4 @@
-//! ReportCraft barcodes (L0): Code 128, Code 39, EAN-13, EAN-8, UPC-A and QR code encoders, written
+//! ReportCraft barcodes (L0): Code 128, Code 39, EAN-13, EAN-8, UPC-A, UPC-E and QR code encoders, written
 //! from the public standards (ISO/IEC 15417, ISO/IEC 16388, ISO/IEC 15420, ISO/IEC 18004). No dependencies on other ReportCraft
 //! crates, no I/O, wasm-safe. An encoder turns a value into a grid of dark and light modules;
 //! drawing it at a size is the writers' job.
@@ -28,6 +28,9 @@ pub enum Symbology {
     UpcA,
     /// Capitals, digits, space and `- . $ / + %` (industrial and asset labels).
     Code39,
+    /// 6 digits (number system 0), 7 (number system 0 or 1 first) or 8 (with the check digit,
+    /// verified): an UPC-A with its zeros left out, for small packages.
+    UpcE,
 }
 
 impl Symbology {
@@ -105,6 +108,7 @@ pub fn encode(symbology: Symbology, value: &str, ec: EcLevel) -> Result<Symbol, 
         Symbology::Ean8 => ean::encode_ean8(value),
         Symbology::UpcA => ean::encode_upc_a(value),
         Symbology::Code39 => code39::encode(value),
+        Symbology::UpcE => ean::encode_upc_e(value),
     }
 }
 
@@ -128,7 +132,7 @@ mod tests {
         let e: EcLevel = serde_json::from_str("\"H\"").unwrap();
         assert_eq!(e, EcLevel::H);
         assert!(Symbology::Code128.is_linear() && !Symbology::Qr.is_linear());
-        for (name, s) in [("ean8", Symbology::Ean8), ("upc_a", Symbology::UpcA), ("code39", Symbology::Code39)] {
+        for (name, s) in [("ean8", Symbology::Ean8), ("upc_a", Symbology::UpcA), ("code39", Symbology::Code39), ("upc_e", Symbology::UpcE)] {
             assert_eq!(serde_json::from_str::<Symbology>(&format!("\"{name}\"")).unwrap(), s);
             assert!(s.is_linear());
         }

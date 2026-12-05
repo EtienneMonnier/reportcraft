@@ -149,7 +149,8 @@ Anything marked **decision** waits for a maintainer.
       - [ ] Rows per page counted per group without a page break (a group's rows only), and blank rows in labels and columns
 - [x] R2.11 Barcodes and QR codes (§4 FR-PRINT-003) (#32)
   - [x] More symbologies: Code 39, EAN-8, UPC-A (#32)
-    - [ ] GS1-128 (FNC1 and application identifiers), DataMatrix, Code 39 check character, UPC-E
+    - [x] UPC-E (six digits, number system 0 or 1) (#32)
+    - [ ] GS1-128 (FNC1 and application identifiers), DataMatrix, Code 39 check character
     - [x] Odoo's `/report/barcode/` images and `barcode` widget mapped to barcode elements in QWeb imports (#32)
       - [x] Barcodes and pictures in table cells: in the cell's column, below its text (#32)
       - [x] Barcode values built from several fields: a named formula of the report (or subreport) the barcode is in (#32)
