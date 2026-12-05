@@ -848,6 +848,7 @@ fn odoo_barcodes_become_barcode_elements() {
           <img t-att-src="'/report/barcode/Code128/' + o.name" style="width: 40mm; height: 10mm"/>
           <img t-att-src="'/report/barcode/PDF417/' + o.name"/>
           <img t-att-src="'/report/barcode/QR/' + str(o.name) + '/' + str(o.vat)"/>
+          <img t-att-src="'/report/barcode/Standard39/' + o.ref"/>
         </div>
     </t></t></template></odoo>"#;
     let imported = import(xml, None).unwrap();
@@ -875,8 +876,22 @@ fn odoo_barcodes_become_barcode_elements() {
             (Symbology::Qr, "o.url".into(), false, EcLevel::H, 50.8, 50.8),
             (Symbology::Code128, "o.name".into(), false, EcLevel::L, 40.0, 10.0),
             (Symbology::Qr, "barcode_value_1".into(), false, EcLevel::L, 25.0, 25.0),
+            (Symbology::Code39, "o.ref".into(), false, EcLevel::L, 60.0, 12.0),
         ]
     );
+    // Odoo's Code 39 (reportlab's) ends with its modulo 43 check character; other codes don't
+    // take one.
+    let checks: Vec<bool> = imported
+        .report
+        .bands()
+        .into_iter()
+        .flat_map(|(_, b)| &b.elements)
+        .filter_map(|e| match &e.content {
+            Content::Barcode { check, .. } => Some(*check),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(checks, [false, false, false, false, false, false, true]);
     // A value of several fields is a named formula putting them together.
     let formulas: Vec<(&str, &str)> = imported.report.formulas.iter().map(|f| (f.name.as_str(), f.expression.as_str())).collect();
     assert_eq!(formulas, [("barcode_value_1", r#"[o.name] & "/" & [o.vat]"#)]);

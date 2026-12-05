@@ -252,7 +252,14 @@ fn docx_draws_backgrounds_lines_boxes_and_barcodes_behind_the_text() {
                 50.0,
                 30.0,
                 30.0,
-                Content::Barcode { symbology: Symbology::Qr, field: None, text: Some("x".into()), show_text: false, ec_level: EcLevel::M },
+                Content::Barcode {
+                    symbology: Symbology::Qr,
+                    field: None,
+                    text: Some("x".into()),
+                    show_text: false,
+                    ec_level: EcLevel::M,
+                    check: false,
+                },
             ),
             shape(90.0, 20.0, 10.0, Content::Line { thickness_mm: 0.3, color: "#000".into() }),
             Element {
@@ -411,7 +418,14 @@ fn xlsx_places_pictures_and_barcodes_on_their_rows() {
                 1.0,
                 24.0,
                 24.0,
-                Content::Barcode { symbology: Symbology::Qr, field: Some("item".into()), text: None, show_text: false, ec_level: EcLevel::M },
+                Content::Barcode {
+                    symbology: Symbology::Qr,
+                    field: Some("item".into()),
+                    text: None,
+                    show_text: false,
+                    ec_level: EcLevel::M,
+                    check: false,
+                },
             ),
         ],
         ..Band::default()

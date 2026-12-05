@@ -1407,12 +1407,26 @@ tags and older warehouse systems, EAN-8 on small items, UPC-A on goods from Nort
 - Code 39 takes the 43 characters of its table and refuses lower case rather than changing the
   value: a reader would give back capitals, not what the data said. `*` is only start and stop.
   Wide elements are 3 modules (the standard allows 2 to 3; 3 reads best on poor printers), with a
-  narrow gap between characters. No check character: it is optional and readers don't expect it
-  unless told.
-- Full ASCII Code 39 (lower case as two-character pairs) and the check character are left for when
-  someone needs them, with GS1-128 and DataMatrix.
+  narrow gap between characters. No check character by default: it is optional and readers don't
+  expect it unless told (see below for `check`).
+- Full ASCII Code 39 (lower case as two-character pairs) is left for when someone needs it, with
+  GS1-128 and DataMatrix.
 - Checked with zxing-cpp on a rendered page: every symbol decodes to its value, and the UPC-A
   symbols are recognised as UPC-A when the reader is told to look for UPC-A only.
+
+## Code 39's check character (R2.11)
+
+- `check` on a barcode element adds Code 39's modulo 43 check character after the value: the sum
+  of the characters' places in the table (0–9, A–Z, `-`, `.`, space, `$`, `/`, `+`, `%`), modulo 43.
+  It is printed under the bars too, as Odoo prints it. Off by default, as before; the designer
+  shows the box for Code 39 only, and other symbologies ignore it (EAN and UPC have a check digit
+  of their own, Code 128 and QR one the reader never shows).
+- An option of the element rather than a symbology of its own: the same Code 39, which a user
+  turns on when the reader expects it; it sits beside `ec_level`, the QR's own option.
+- Odoo draws barcodes with reportlab, whose Code 39 (`Standard39`, `Extended39`) adds the check
+  character unless told not to, and Odoo doesn't tell it: a QWeb import turns `check` on, so the
+  printed code is the one Odoo prints. Checked against reportlab itself (Odoo's own copy) on seven
+  values, and with zxing-cpp on a rendered page.
 
 ## UPC-E (R2.11)
 

@@ -1359,7 +1359,9 @@ impl<'a, 'i> Builder<'a, 'i> {
             // Odoo's default.
             _ => EcLevel::L,
         };
-        let content = Content::Barcode { symbology, field: Some(field.to_owned()), text: None, show_text: human, ec_level };
+        // Odoo draws Code 39 with reportlab, which adds the modulo 43 check character.
+        let check = symbology == Symbology::Code39;
+        let content = Content::Barcode { symbology, field: Some(field.to_owned()), text: None, show_text: human, ec_level, check };
         let square = symbology == Symbology::Qr;
         // In a cell the room is the cell's, known once the row is read.
         let room = if self.cell.is_some() { 1000.0 } else { self.area().1.max(2.0) };
