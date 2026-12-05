@@ -329,7 +329,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 319 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 320 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

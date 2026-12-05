@@ -593,6 +593,13 @@ fn detail_following(report: &Report, w: &Writer<'_>, (kept, (height, own)): (usi
     following
 }
 
+/// The first position of the group at `level` that holds position `p`.
+fn group_start(rows: &RowSet, order: &[usize], p: usize, level: usize, group_cols: &[usize]) -> usize {
+    let at = order.get(p).map_or(&[][..], |&r| row_of(rows, r));
+    let same = |r: usize| group_cols.iter().take(level + 1).all(|&c| rows.value(row_of(rows, r), c) == rows.value(at, c));
+    order.get(..p).map_or(p, |before| before.iter().rposition(|&r| !same(r)).map_or(0, |n| n + 1))
+}
+
 /// One past the last position of the group at `level` that starts at `start`.
 fn group_end(rows: &RowSet, order: &[usize], start: usize, level: usize, group_cols: &[usize]) -> usize {
     let first = order.get(start).map_or(&[][..], |&r| row_of(rows, r));
@@ -929,10 +936,32 @@ impl<'a> Writer<'a> {
             let Some(&next) = order.get(p + 1) else { continue };
             if p + 1 < last {
                 let changed = group_cols.iter().position(|&c| rows.value(row_of(rows, row), c) != rows.value(row_of(rows, next), c));
-                h += report.groups.iter().skip(changed.unwrap_or(group_cols.len())).map(|g| g.footer.height_mm + g.header.height_mm).sum::<f64>();
+                h += self.bands_between(order, group_cols, p, changed.unwrap_or(group_cols.len()));
             }
         }
         (h, first)
+    }
+
+    /// The footers closing after position `p` and the headers opening after it, from the group at
+    /// `from` inwards, as they will show (each reads its own group's rows).
+    fn bands_between(&mut self, order: &[usize], group_cols: &[usize], p: usize, from: usize) -> f64 {
+        let report = self.report;
+        let mut h = 0.0;
+        for level in (from..group_cols.len()).rev() {
+            let Some(g) = report.groups.get(level) else { continue };
+            let start = group_start(self.rows, order, p, level, group_cols);
+            if let Some(scope) = order.get(start..=p) {
+                h += self.shown_height(&g.footer, Scope::new(scope, order.get(p).copied()));
+            }
+        }
+        for level in from..group_cols.len() {
+            let Some(g) = report.groups.get(level) else { continue };
+            let end = group_end(self.rows, order, p + 1, level, group_cols);
+            if let Some(scope) = order.get(p + 1..end) {
+                h += self.shown_height(&g.header, Scope::new(scope, order.get(p + 1).copied()));
+            }
+        }
+        h
     }
 
     /// The height a group's bands take from `start` to `end` (header, nested groups or detail
@@ -2047,6 +2076,41 @@ mod tests {
         let note = "a note that wraps on two lines";
         assert!(measure::wrap(note, 30.0, 10.0, false, 10).len() == 2);
         assert_eq!(header_page(&data(note)), Some(1), "grown, the header takes its three rows to the next page");
+    }
+
+    #[test]
+    fn inner_group_bands_between_kept_rows_are_measured_as_they_will_show() {
+        let col = |n: &str| Column { name: n.into(), field_type: FieldType::Text };
+        let data = RowSet {
+            columns: vec![col("region"), col("branch"), col("v"), col("note")],
+            rows: [("A", "a1"), ("A", "a2"), ("B", "b1"), ("B", "b2")]
+                .into_iter()
+                .map(|(b, v)| vec![Value::Text("North".into()), Value::Text(b.into()), Value::Text(v.into()), Value::Text(String::new())])
+                .collect(),
+        };
+        let field = |f: &str| Content::Field { field: f.into() };
+        let group = |f: &str, min_rows, footer: Band| Group {
+            field: f.into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows,
+            header: Band { height_mm: 5.0, elements: vec![el(field(f))], ..Band::default() },
+            footer,
+        };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 40 mm of body, a 5 mm title. The region's header keeps its four rows along: 35 mm as
+        // they show, 40 mm as designed (the branch footer between them is blank, so hidden).
+        r.report_header = Band { height_mm: 5.0, elements: vec![el(Content::Text { text: "R".into() })], ..Band::default() };
+        r.detail = Band { height_mm: 5.0, elements: vec![el(field("v"))], ..Band::default() };
+        let blank_footer = Band { height_mm: 5.0, elements: vec![el(field("note"))], hide_when_blank: true, ..Band::default() };
+        r.groups = vec![group("region", Some(4), Band::default()), group("branch", None, blank_footer)];
+        let doc = layout(&r, &data, &Params::new()).unwrap();
+        let texts: Vec<Vec<&str>> = doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.as_str()).collect()).collect();
+        assert_eq!(texts, [vec!["R", "North", "A", "a1", "a2", "B", "b1", "b2"]]);
     }
 
     #[test]

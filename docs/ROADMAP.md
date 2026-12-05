@@ -82,7 +82,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Widow/orphan control for detail rows (at least N rows of a group on a page): `min_rows` on groups (#9)
     - [ ] Widow/orphan control for a report without groups, and for a subreport's rows
     - [x] Measure kept rows that grow (`can_grow`) at their laid-out height, hidden rows at none (#9)
-      - [ ] The footers and headers of inner groups between kept rows at their shown height too
+      - [x] The footers and headers of inner groups between kept rows at their shown height too (#9)
 - [x] R2.4 Lines and boxes in bands (#10)
   - [x] Images in bands: PNG or JPEG embedded in the report or read from a field (base64, `data:` URI, or a database blob), kept in proportion or stretched, in HTML, PDF, DOCX and the designer (#10)
     - [x] Pictures from a file a field names by a relative path, inside a picture folder set by hand (`data.setPictureFolder`, `--pictures`) or kept with a saved connection
