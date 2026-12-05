@@ -773,7 +773,8 @@ impl Designer {
                 }
             });
             ui.menu_button(tl!("Insert"), |ui| {
-                for kind in ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "KPI tile", "Cross-tab", "Barcode"] {
+                for kind in ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "KPI tile", "Slicer", "Cross-tab", "Barcode"]
+                {
                     if ui.button(tl!(kind)).clicked() {
                         self.insert(kind);
                     }
@@ -1013,6 +1014,9 @@ impl Designer {
         }
         if matches!(el.content, reportcraft_model::Content::Kpi { .. }) {
             (el.width_mm, el.height_mm) = (55.0, 25.0);
+        }
+        if matches!(el.content, reportcraft_model::Content::Slicer { .. }) {
+            (el.width_mm, el.height_mm) = (45.0, 50.0);
         }
         if let reportcraft_model::Content::Image { data, field, .. } = &mut el.content {
             // A picture file first; with none chosen, the picture comes from the first field.

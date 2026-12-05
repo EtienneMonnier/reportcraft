@@ -103,11 +103,7 @@ pub struct Session {
 
 /// A viewer's filter: the rows whose `field` reads one of `values` (as the field's text, the way
 /// a chart names its categories).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ViewFilter {
-    pub field: String,
-    pub values: Vec<String>,
-}
+pub use reportcraft_layout::Filter as ViewFilter;
 
 /// Most filters a view holds, and values one filter keeps.
 pub const MAX_FILTERS: usize = 32;
@@ -179,20 +175,11 @@ impl Session {
         result
     }
 
-    /// The rows renders read: the data, narrowed by the viewer's filters. A filter on a field the
-    /// data doesn't have keeps every row (`view.filters` says it is ignored).
+    /// The data, narrowed by the viewer's filters on its own fields (renders apply them after
+    /// named formulas and subreport results, so they may name those too). A filter on a field the
+    /// data doesn't have keeps every row here.
     pub fn shown_rows(&self) -> Arc<RowSet> {
-        let active: Vec<(usize, &ViewFilter)> = self.filters.iter().filter_map(|f| self.rows.column_index(&f.field).map(|c| (c, f))).collect();
-        if active.is_empty() {
-            return Arc::clone(&self.rows);
-        }
-        let keep = |row: &Vec<reportcraft_core::Value>| {
-            active.iter().all(|(c, f)| {
-                let text = row.get(*c).map(ToString::to_string).unwrap_or_default();
-                f.values.contains(&text)
-            })
-        };
-        Arc::new(RowSet { columns: self.rows.columns.clone(), rows: self.rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
+        reportcraft_layout::filtered(&self.rows, &self.filters).map_or_else(|| Arc::clone(&self.rows), Arc::new)
     }
 
     /// How many edits can be undone and redone.

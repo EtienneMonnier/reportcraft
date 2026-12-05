@@ -110,6 +110,7 @@ pub(crate) fn label(content: &Content) -> String {
         Content::Crosstab { rows, columns, value, function, .. } => {
             format!("{}: {}([{value}]) / [{rows}] × [{columns}]", tl!("Cross-tab"), aggregate_name(*function))
         }
+        Content::Slicer { field, .. } => format!("{}: [{field}]", tl!("Slicer")),
         Content::Kpi { value, function, label, .. } => match label {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),

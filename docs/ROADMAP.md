@@ -252,7 +252,9 @@ Anything marked **decision** waits for a maintainer.
   - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)
     - [ ] A target read from a field, a formula or a parameter; a trend (previous period) and a sparkline
   - [x] Filters in the preview: a click on a bar, a point, a pie wedge or a cross-tab heading filters the whole report on that category, Ctrl+click adds values; `view.setFilter` for the CLI and agents (#23)
-    - [ ] Slicers: an element listing a field's values to click
+    - [x] Slicers: an element listing a field's values over all the data, the kept ones ticked; filters applied after named formulas, `--filter` in the CLI (#23)
+    - [ ] DOCX: texts the line flow would push down (dashboards: tiles, slicers, legends side by side) placed as frames (`w:framePr`)
+    - [ ] Slicers as a drop-down or a date range; a "(blank)" line for empty values
     - [ ] A dashboard page: one page fitted to its content, no paper size
     - [ ] Highlighting the picked category in its own chart rather than filtering it away; filters saved with a view, and in HTML exports
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)

@@ -106,6 +106,11 @@
   preview (a click removes one, Clear filters all). They narrow what is shown and printed, never
   the report file. `view.setFilter` / `view.clearFilters` / `view.filters` from the CLI, the MCP
   server and the control channel.
+- Slicers (`"kind": "slicer"`, Insert ▸ Slicer): the values of a field over all the data, in
+  ascending order under a caption, each with a box ticked when the viewer's filters keep it; a click
+  on one filters the report as a click on a chart does. Filters apply after named formulas and
+  subreport results, so they may name those too; `reportcraft-cli render|print --filter FIELD=VALUE`
+  sets them from the command line.
 - Cross-tabs (`"kind": "crosstab"`): one line per value of a field, one column per value of
   another (ascending, at most 40 columns), each cell a field totalled over its rows, totals on the
   right and at the bottom, in the element's format; cells stay numbers in XLSX. They fit their
@@ -362,7 +367,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 348 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 24 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 352 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 25 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

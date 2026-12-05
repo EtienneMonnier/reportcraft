@@ -1610,9 +1610,9 @@ The second piece of the dashboards: click a bar and see the whole report for tha
 Power BI's cross-filtering does.
 
 - A filter belongs to the session, not to the report: a field and the values kept. Every render
-  of the preview, print and export from the designer reads `Session::shown_rows()`, the data
-  narrowed by the filters, so totals, groups, charts and KPI tiles all follow with no change in
-  the layout. Saving never writes them; opening or creating a report clears them. A filter on a
+  of the preview, print and export lays the report out over the rows the filters keep, so totals,
+  groups, charts and KPI tiles all follow (first done in the engine; the layout applies them since
+  slicers, see below). Saving never writes them; opening or creating a report clears them. A filter on a
   field the data doesn't have is kept but ignored (`view.filters` lists it), as the data may come
   back with it.
 - Values compare as written by `Value::to_string()`: a chart's category is its text, the same
@@ -1624,3 +1624,25 @@ Power BI's cross-filtering does.
 - A plain click sets the filter to that value (or removes it when it was the only one), Ctrl/⌘+click
   adds or removes the value: Power BI's rule. The picked chart is filtered with the rest for now
   (it then shows one bar); highlighting it instead is a follow-up.
+
+## Slicers (R5.1)
+
+Power BI's slicer: the list of a field's values next to the charts, the kept ones ticked.
+
+- A slicer lists the values over **all** the rows, not the filtered ones: once Lyon is kept, the
+  other branches must stay there to be clicked. So the layout now applies the filters itself
+  (`render_view`, `render_continuous_view`, `filtered`): it computes named formulas and subreport
+  results first, keeps the unfiltered rows for slicers, and lays the report out over the kept ones.
+  Filters may therefore name a formula field (a chart's category often is one). The engine passes
+  `Session::filters` to those functions; `shown_rows` (base fields only) is left for the detail-
+  table export and the row count of `view.filters`.
+- Each line is a tick box and the value, both picking `{field, value}`, so the preview's click
+  rules (click, Ctrl+click) are the ones of charts, with no new code in the designer. Ticked values
+  are bold with a filled box; with no filter on the field, nothing is ticked (all rows show), as in
+  Power BI.
+- Blank values are left out for now (Power BI shows "(Blank)"): the layout has no word for it in
+  each language yet, and a filter on a blank value would need its own spelling in `Filter`.
+- Values that don't fit the element's height end with "… +N", the count of those left out, a
+  form that needs no translation.
+- `--filter FIELD=VALUE` (repeatable) in `render` and `print` sets the filters after the report is
+  loaded, since loading a report clears them.

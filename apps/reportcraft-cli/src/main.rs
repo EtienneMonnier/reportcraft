@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--filter FIELD=VALUE]... (only the rows whose field reads one of the values; repeat for several) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -21,7 +21,7 @@ reportcraft-cli <subcommand>
    --max-memory MB limits the rows read, default 1024;
    --pictures DIR: where image fields' relative paths are read, such as an Odoo filestore
    …/filestore/DATABASE; a saved connection may keep one, see `connections save --pictures`)
-  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--skip-labels N] [--dry-run]
+  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--filter FIELD=VALUE]... [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--skip-labels N] [--dry-run]
                                             print through the system spooler; --dry-run only shows the job
   printers                                  the system's printers
   send PORT METHOD [JSON]                   one request to the designer started with `reportcraft --control PORT`
@@ -150,9 +150,19 @@ fn load_inputs<'a>(
     let named =
         |v: &str, flag: &str| v.split_once('=').map(|(n, x)| (n.to_owned(), x.to_owned())).ok_or_else(|| format!("`{flag}` expects NAME=VALUE"));
     let mut params = serde_json::Map::new();
+    // The viewer's filters, set once the report is loaded (loading one clears them).
+    let mut filters: Vec<(String, Vec<String>)> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--filter" => {
+                // Repeating a field keeps several of its values.
+                let (k, v) = flag_value(&mut it, a)?.split_once('=').ok_or("`--filter` expects FIELD=VALUE")?;
+                match filters.iter_mut().find(|(f, _)| f == k) {
+                    Some((_, values)) => values.push(v.to_owned()),
+                    None => filters.push((k.to_owned(), vec![v.to_owned()])),
+                }
+            }
             "--param" => {
                 // Repeating a name gives a parameter several values.
                 let (k, v) = flag_value(&mut it, a)?.split_once('=').ok_or("`--param` expects NAME=VALUE")?;
@@ -240,7 +250,11 @@ fn load_inputs<'a>(
     if max_memory.is_some() && s.rows.columns.is_empty() && loaded.is_ok() {
         eprintln!("reportcraft-cli: `--max-memory` applies to database data only");
     }
-    loaded.map(|()| (s, params, timeout))
+    loaded?;
+    for (field, values) in filters {
+        exec(&mut s, "view.setFilter", json!({"field": field, "values": values}))?;
+    }
+    Ok((s, params, timeout))
 }
 
 /// Runs `data.loadReportData` with the shared parameters and limits, on `connection` instead of

@@ -5,8 +5,9 @@ in the spirit of Crystal Reports and Power BI.** Built to sit beside the ArtCraf
 (GridCraft, DeckCraft, WordCraft…), with the same conventions, a CLI and an MCP server.
 
 > Status: **pre-alpha**. Paginated reports from CSV, SQLite, PostgreSQL or SQL Server data, with Excel-style
-> formulas, to HTML, PDF, XLSX and DOCX work today; the designer shows and previews reports (editing
-> is next on the [roadmap](docs/ROADMAP.md)).
+> formulas, to HTML, PDF, XLSX and DOCX work today. The designer edits and previews them, and
+> dashboards are taking shape: charts, cross-tabs, KPI tiles and slicers, filtered by a click in the
+> preview (next steps on the [roadmap](docs/ROADMAP.md)).
 
 ## Try it
 
@@ -20,6 +21,7 @@ cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --out rent
 cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --data-only --out rows.xlsx  # the detail rows as an Excel table
 cargo run -p reportcraft-cli -- sample rentals > rentals.rcr.json      # the report definition
 cargo run -p reportcraft-cli -- render rentals.rcr.json --data mydata.csv --out out.html
+cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --filter branch=Lyon --filter branch=Annecy --format pdf --out lyon-annecy.pdf  # as a viewer's filters
 cargo run -p reportcraft-cli -- render rentals.rcr.json --sqlite shop.db --query "SELECT * FROM rental" --out out.html
 PGPASSWORD=… cargo run -p reportcraft-cli -- render rentals.rcr.json --postgres "host=db user=report dbname=erp" --query "SELECT …"
 SQLCMDPASSWORD=… cargo run -p reportcraft-cli -- render rentals.rcr.json --sqlserver "Server=tcp:db,1433;User Id=report;Database=erp" --query "SELECT …"

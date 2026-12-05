@@ -1,0 +1,24 @@
+document "Filtered dashboard" 210.00x297.00mm, 1 page(s)
+page 1 (20 items)
+    15.00   16.00  40.00x40.00 rect 0.30mm #d0d4da fill none
+    17.00   18.00  36.00x3.81   9.0pt L "Branches"
+          colour #555b66 on -
+    17.00   23.32   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   22.31  31.48x5.03  10.0pt L "Annecy"
+    17.00   28.35   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   27.34  31.48x5.03  10.0pt L "Grenoble"
+    17.00   33.38   3.02x3.02  rect 0.30mm #7a808a fill #3a6ea5
+    21.52   32.38  31.48x5.03  10.0ptBL "Lyon"
+    17.00   38.42   3.02x3.02  rect 0.30mm #7a808a fill #3a6ea5
+    21.52   37.41  31.48x5.03  10.0ptBL "Valence"
+    59.00   16.00  50.00x24.00 rect 0.30mm #d0d4da fill none
+    61.00   18.00  46.00x3.81   9.0pt L "amount"
+          colour #555b66 on -
+    61.00   21.81  46.00x16.19 38.2ptBL "3,042"
+   113.00   72.00  82.00x0.00  line 0.20mm #666666
+   119.15   23.76  28.70x48.24 rect 0.00mm #3b6ea8 fill #3b6ea8
+   113.00   20.26  41.00x3.50   6.5pt C "1464"
+   113.00   72.50  41.00x3.50   7.0pt C "Valence"
+   160.15   20.00  28.70x52.00 rect 0.00mm #3b6ea8 fill #3b6ea8
+   154.00   16.50  41.00x3.50   6.5pt C "1578"
+   154.00   72.50  41.00x3.50   7.0pt C "Lyon"

@@ -1623,3 +1623,56 @@ fn crosstab() {
     };
     check("crosstab", &r, &rentals(24), &Params::new());
 }
+
+/// A dashboard filtered by its viewer (R5.1): a slicer on the branches with Lyon and Valence
+/// ticked, a KPI tile and a bar chart over those two branches only.
+#[test]
+fn filtered_dashboard() {
+    let block = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        ..el(0.0, 0.0, content, TextStyle::default())
+    };
+    let mut r = Report::new("Filtered dashboard");
+    r.report_header = Band {
+        height_mm: 62.0,
+        elements: vec![
+            block(0.0, 1.0, 40.0, 40.0, Content::Slicer { field: "branch".into(), label: Some("Branches".into()) }),
+            block(
+                44.0,
+                1.0,
+                50.0,
+                24.0,
+                Content::Kpi { value: "amount".into(), function: AggregateFn::Sum, label: None, target: None, lower_is_better: false },
+            ),
+            block(
+                98.0,
+                1.0,
+                82.0,
+                60.0,
+                Content::Chart {
+                    chart: reportcraft_model::ChartKind::Bar,
+                    category: "branch".into(),
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    title: None,
+                },
+            ),
+        ],
+        ..Band::default()
+    };
+    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into(), "Valence".into()] }];
+    let doc = reportcraft_layout::render_view(
+        &r,
+        &rentals(24),
+        &reportcraft_layout::Datasets::new(),
+        &Params::new(),
+        &reportcraft_core::Cancel::default(),
+        &reportcraft_layout::NoPictureFiles,
+        &filters,
+    )
+    .unwrap();
+    check_doc("filtered_dashboard", &doc);
+}
