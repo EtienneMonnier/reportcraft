@@ -1271,6 +1271,9 @@ right on screen, so the problem shows only at the warehouse.
   designer shows them in its status line after an export.
 - Not in `report.validate`: the module width depends on the value, which for a field is known only
   when the rows are laid out. A fixed-text barcode could be checked there; on the roadmap.
+- The designer's preview lists them above the pages, in orange with a ⚠, as soon as the preview
+  is laid out: the warning is seen while the box is being sized, not after the export. It is the
+  same document the export would lay out, so the two never disagree.
 
 ## Starting at a given label (R2.12)
 
