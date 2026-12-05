@@ -145,7 +145,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] Conditional bold: `bold_if`, a formula per row; grown text is measured with the weight it gives (#31)
     - [ ] Conditional format (a number or date format chosen per row), and italic once the fonts have it
   - [x] Page break after a band, and "new page after N rows": `page_break_after_if`, `rows_per_page` on the detail band (#31)
-    - [ ] Rows per page counted per group (a new count at each group), and the last page's rows filled with blank lines (forms printed on pre-printed paper)
+    - [x] The last page's rows filled with blank lines (forms): `fill_rows`, after each outermost group; a group starting on a page full of rows starts the next page (#31)
+      - [ ] Rows per page counted per group without a page break (a group's rows only), and blank rows in labels and columns
 - [x] R2.11 Barcodes and QR codes (§4 FR-PRINT-003) (#32)
   - [x] More symbologies: Code 39, EAN-8, UPC-A (#32)
     - [ ] GS1-128 (FNC1 and application identifiers), DataMatrix, Code 39 check character, UPC-E

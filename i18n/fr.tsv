@@ -181,6 +181,8 @@
 	Add a link	Ajouter un lien
 	remove this result	retirer ce résultat
 	Add a result	Ajouter un résultat
+	fill with blank rows	compléter avec des lignes vides
+	after each outermost group, its lines and boxes fill the page up to that many rows	après chaque groupe extérieur, ses traits et cadres complètent la page jusqu'à ce nombre de lignes
 	a total of its rows, as a field of the main report (its formulas and totals can use it)	un total de ses lignes, comme champ du rapport principal (ses formules et ses totaux peuvent s'en servir)
 	keep only the rows matching the current row	ne garder que les lignes qui correspondent à la ligne en cours
 	hide when it has no rows	masquer s'il n'a aucune ligne
