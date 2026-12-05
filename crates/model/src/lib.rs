@@ -387,6 +387,10 @@ pub struct Element {
     /// The same for the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_formula: Option<String>,
+    /// A formula deciding whether the text is bold for this row (`[amount] > 1000`): TRUE (or a
+    /// non-zero number) makes it bold, FALSE, 0 or a blank not; anything else keeps the style's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bold_if: Option<String>,
     /// Text that doesn't fit the box's width goes on to more lines (at its line breaks, then
     /// between words), and the box grows down to hold them: what lies below it in the band moves
     /// down as much, and the band grows.
@@ -868,9 +872,12 @@ impl Report {
                 if let Content::Formula { expression } = &el.content {
                     reportcraft_expr::parse(expression).map_err(|e| Error::Invalid(format!("{name}: formula `{expression}`: {e}")))?;
                 }
-                for (what, c) in
-                    [("visible_if", &el.visible_if), ("color_formula", &el.color_formula), ("background_formula", &el.background_formula)]
-                {
+                for (what, c) in [
+                    ("visible_if", &el.visible_if),
+                    ("color_formula", &el.color_formula),
+                    ("background_formula", &el.background_formula),
+                    ("bold_if", &el.bold_if),
+                ] {
                     if let Some(c) = c {
                         reportcraft_expr::parse(c).map_err(|e| Error::Invalid(format!("{name}: element {what} `{c}`: {e}")))?;
                     }
@@ -1223,7 +1230,12 @@ impl Report {
             out.push(Diagnostic::warning(format!("{band_name}.rows_per_page"), "only the detail band counts its rows per page: this is ignored"));
         }
         for (i, el) in band.elements.iter().enumerate() {
-            for (what, c) in [("visible_if", &el.visible_if), ("color_formula", &el.color_formula), ("background_formula", &el.background_formula)] {
+            for (what, c) in [
+                ("visible_if", &el.visible_if),
+                ("color_formula", &el.color_formula),
+                ("background_formula", &el.background_formula),
+                ("bold_if", &el.bold_if),
+            ] {
                 if let Some(c) = c {
                     out.extend(self.check_formula(&format!("{band_name}.elements[{i}].{what}"), c, columns, no_rows));
                 }
@@ -1320,6 +1332,7 @@ mod tests {
                 color_formula: None,
                 can_grow: false,
                 flow: None,
+                bold_if: None,
             }],
             page_break_before_if: None,
             visible_if: None,
@@ -1372,6 +1385,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         let mut r = Report::new("t");
         r.groups.push(Group {
@@ -1442,6 +1456,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         let mut r = Report::new("t");
         r.locale = "xx-YY".into();
@@ -1526,6 +1541,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         let mut r = Report::new("t");
         r.detail = Band {
@@ -1593,6 +1609,7 @@ mod tests {
                     color_formula: None,
                     can_grow: false,
                     flow: None,
+                    bold_if: None,
                 }],
                 page_break_before_if: None,
                 visible_if: None,
@@ -1620,6 +1637,7 @@ mod tests {
                 color_formula: None,
                 can_grow: false,
                 flow: None,
+                bold_if: None,
             };
             let b = Band {
                 height_mm: 10.0,
@@ -1718,6 +1736,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         r.detail = Band {
             height_mm: 5.0,
@@ -1779,6 +1798,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         let mut r = Report::new("t");
         r.detail = Band {
@@ -1869,12 +1889,21 @@ mod tests {
             background_formula: Some("IF(".into()),
             can_grow: false,
             flow: None,
+            bold_if: None,
         };
         r.detail = Band { height_mm: 5.0, elements: vec![el.clone()], ..Band::default() };
         assert!(r.validate().unwrap_err().to_string().contains("background_formula"));
-        r.detail.elements = vec![Element { background_formula: None, ..el }];
+        r.detail.elements = vec![Element { background_formula: None, ..el.clone() }];
         let columns = [Column { name: "amount".into(), field_type: FieldType::Number }];
         assert!(r.check(Some(&columns)).iter().any(|d| d.location == "detail.elements[0].color_formula" && d.message.contains("amout")));
+        // Bold is decided the same way.
+        let bold = Element { color_formula: None, background_formula: None, bold_if: Some("[amount] >".into()), ..el };
+        r.detail.elements = vec![bold.clone()];
+        assert!(r.validate().unwrap_err().to_string().contains("bold_if"));
+        r.detail.elements = vec![Element { bold_if: Some("[amout] > 0".into()), ..bold }];
+        assert!(r.check(Some(&columns)).iter().any(|d| d.location == "detail.elements[0].bold_if" && d.message.contains("amout")));
+        let json = serde_json::to_string(&r.detail.elements[0]).unwrap();
+        assert!(json.contains("\"bold_if\":\"[amout] > 0\""), "{json}");
     }
 
     #[test]
@@ -1931,6 +1960,7 @@ mod tests {
                     color_formula: None,
                     can_grow: false,
                     flow: None,
+                    bold_if: None,
                 }],
                 page_break_before_if: None,
                 visible_if: None,
@@ -2014,6 +2044,7 @@ mod tests {
                 color_formula: None,
                 can_grow: false,
                 flow: None,
+                bold_if: None,
             }];
             r
         };

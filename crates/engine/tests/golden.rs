@@ -109,6 +109,7 @@ fn el(x: f64, w: f64, content: Content, style: TextStyle) -> Element {
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     }
 }
 
@@ -651,6 +652,7 @@ fn lines_and_boxes() {
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     };
     let line = |color: &str| Content::Line { thickness_mm: 0.3, color: color.into() };
     let mut r = Report::new("Shapes");
@@ -801,6 +803,7 @@ fn barcodes() {
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     };
     r.report_header = Band {
         height_mm: 22.0,
@@ -825,6 +828,7 @@ fn barcodes() {
                 color_formula: None,
                 can_grow: false,
                 flow: None,
+                bold_if: None,
             },
         ],
         page_break_before_if: None,
@@ -893,6 +897,7 @@ fn pictures() {
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     };
     let mut r = Report::new("Delivery note");
     r.page.height_mm = 120.0;
@@ -1037,6 +1042,7 @@ fn subreports() {
                 color_formula: None,
                 can_grow: false,
                 flow: None,
+                bold_if: None,
             },
         ],
         page_break_before_if: None,
@@ -1460,6 +1466,7 @@ fn charts() {
         background_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     };
     let mut r = Report::new("Charts");
     r.groups.push(Group {
@@ -1512,6 +1519,7 @@ fn crosstab() {
             background_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         }],
         ..Band::default()
     };

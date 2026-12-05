@@ -137,7 +137,8 @@ Anything marked **decision** waits for a maintainer.
     - [ ] Measure with the fonts the PDF embeds (today Liberation Sans' widths, with 4 % spare)
     - [ ] Elements beside a grown text that grow with it (a table row's borders and backgrounds)
     - [ ] A grown band taller than the page split across pages (today it moves whole to a new page and runs past its end)
-  - [ ] Conditional bold and format
+  - [x] Conditional bold: `bold_if`, a formula per row; grown text is measured with the weight it gives (#31)
+    - [ ] Conditional format (a number or date format chosen per row), and italic once the fonts have it
   - [x] Page break after a band, and "new page after N rows": `page_break_after_if`, `rows_per_page` on the detail band (#31)
     - [ ] Rows per page counted per group (a new count at each group), and the last page's rows filled with blank lines (forms printed on pre-printed paper)
 - [x] R2.11 Barcodes and QR codes (§4 FR-PRINT-003) (#32)

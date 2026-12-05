@@ -88,7 +88,9 @@
   [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--dry-run]`.
 - Text colour and background on elements (`style.color`, `style.background`, `#rgb` or `#rrggbb`),
   fixed or for each row from a formula (`color_formula`: `IF([amount] < 0, "#c00", "")`; a result
-  that isn't a colour keeps the style's), in HTML, PDF, DOCX and XLSX.
+  that isn't a colour keeps the style's), in HTML, PDF, DOCX and XLSX. Bold for each row from a
+  formula too (`bold_if`: `[amount] > 1000`; TRUE bold, FALSE plain, anything else the style's),
+  in the designer's properties ("Bold if").
 - Charts (`"kind": "chart"`): bars, a line or a pie of a field totalled (sum, count, average,
   min, max) by category over the rows the band summarises, with a title, values in the element's
   format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview
@@ -324,7 +326,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 312 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 314 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
