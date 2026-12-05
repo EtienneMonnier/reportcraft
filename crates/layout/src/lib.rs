@@ -1481,7 +1481,41 @@ impl<'a> Writer<'a> {
 
     /// A band is printed unless its `visible_if` says otherwise (an error shows it).
     fn band_visible(&mut self, band: &Band, scope: Scope<'_>) -> bool {
-        band.visible_if.as_ref().is_none_or(|c| self.holds(c, scope).unwrap_or(true))
+        band.visible_if.as_ref().is_none_or(|c| self.holds(c, scope).unwrap_or(true)) && !(band.hide_when_blank && self.band_blank(band, scope))
+    }
+
+    /// Whether every element of `band` showing data (a field, formula, total or parameter, a
+    /// barcode or picture read from a field) comes out blank or hidden, and there is one. Fixed
+    /// text, lines and boxes don't count; a chart, cross-tab or subreport always shows.
+    fn band_blank(&mut self, band: &Band, scope: Scope<'_>) -> bool {
+        let mut any = false;
+        for el in &band.elements {
+            let blank = match &el.content {
+                Content::Field { .. } | Content::Formula { .. } | Content::Aggregate { .. } | Content::Parameter { .. } => {
+                    !self.element_visible(el, scope) || self.text_of(el, scope).0.trim().is_empty()
+                }
+                Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } => {
+                    !self.element_visible(el, scope) || self.field_blank(field, scope)
+                }
+                Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. } => return false,
+                _ => continue,
+            };
+            if !blank {
+                return false;
+            }
+            any = true;
+        }
+        any
+    }
+
+    /// Whether the current row has no value in `field` (or the field is unknown).
+    fn field_blank(&self, field: &str, scope: Scope<'_>) -> bool {
+        let (Some(c), Some(r)) = (self.rows.column_index(field), scope.current) else { return true };
+        match self.rows.value(row_of(self.rows, r), c) {
+            Value::Null => true,
+            Value::Text(t) => t.trim().is_empty(),
+            _ => false,
+        }
     }
 
     /// A band starts a new page when its `page_break_before_if` holds (an error doesn't break).
@@ -1629,6 +1663,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -1640,6 +1675,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -1654,6 +1690,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.report_footer = Band {
             height_mm: 6.0,
@@ -1665,6 +1702,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(texts(&doc), ["Lyon", "10", "2.5", "12.5", "Paris", "5", "5", "17.5"]);
@@ -1685,6 +1723,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.detail = Band {
             height_mm: 15.0,
@@ -1696,6 +1735,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(doc.pages.len(), 2);
@@ -1714,6 +1754,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let mut r = Report::new("t");
         r.page.height_mm = 60.0;
@@ -1977,6 +2018,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band::default(),
             restart_page_numbers: false,
@@ -1992,6 +2034,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = layout(&r, &many, &Params::new()).unwrap();
         // Body 50 mm: Lyon (6 + 30 x 5 = 156 mm) can't be kept together, so it flows from page one,
@@ -2015,6 +2058,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let mut params = Params::new();
         params.insert(REFRESHED_AT.into(), "2026-10-01T14:05:09+02:00".into());
@@ -2155,6 +2199,45 @@ mod tests {
     }
 
     #[test]
+    fn bands_hide_when_their_data_is_blank() {
+        let col = |n: &str| Column { name: n.into(), field_type: FieldType::Text };
+        let data = RowSet {
+            columns: vec![col("item"), col("note")],
+            rows: vec![
+                vec![Value::Text("a".into()), Value::Text("fragile".into())],
+                vec![Value::Text("b".into()), Value::Null],
+                vec![Value::Text("c".into()), Value::Text("  ".into())],
+            ],
+        };
+        let mut r = Report::new("t");
+        r.detail = Band {
+            height_mm: 10.0,
+            elements: vec![
+                el(Content::Text { text: "Note:".into() }),
+                Element { x_mm: 20.0, ..el(Content::Field { field: "note".into() }) },
+                Element { y_mm: 5.0, ..el(Content::Line { thickness_mm: 0.2, color: "#000000".into() }) },
+            ],
+            hide_when_blank: true,
+            ..Band::default()
+        };
+        let lines = |r: &Report| -> Vec<(String, f64)> {
+            let doc = layout(r, &data, &Params::new()).unwrap();
+            doc.pages.iter().flat_map(|p| p.items.iter().filter(|i| !i.text.is_empty()).map(|i| (i.text.clone(), i.y_mm))).collect()
+        };
+        let top = r.page.margin_mm;
+        // Only the row with a note shows, with its label; the others take no room.
+        assert_eq!(lines(&r), [("Note:".into(), top), ("fragile".into(), top)]);
+        r.detail.hide_when_blank = false;
+        assert_eq!(lines(&r).len(), 5, "every row shows its label (and the blank-looking note)");
+        // A hidden field is blank too; a band with only fixed text always shows.
+        r.detail.hide_when_blank = true;
+        r.detail.elements[1].visible_if = Some("FALSE".into());
+        assert!(lines(&r).is_empty());
+        r.detail.elements.remove(1);
+        assert_eq!(lines(&r).len(), 3);
+    }
+
+    #[test]
     fn named_formulas_total_the_rows_of_their_group() {
         let formula = |name: &str, expression: &str| reportcraft_model::FormulaField { name: name.into(), expression: expression.into() };
         let group = |field: &str| Group {
@@ -2217,6 +2300,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -2228,6 +2312,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -2244,6 +2329,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.report_footer = Band {
             height_mm: 6.0,
@@ -2255,6 +2341,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(texts(&doc), ["BIG (2)", "80", "67%", "40", "33%", "120", "SMALL (1)", "20", "100%", "20", "Total: 140 over 2 big"]);
@@ -2290,6 +2377,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let mut params = Params::new();
         params.insert("period".into(), "2026-10-01..2026-10-31".into());
@@ -2471,6 +2559,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.page_footer = Band {
             height_mm: 5.0,
@@ -2482,6 +2571,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let number = reportcraft_model::Format::Number { decimals: 1, grouping: true };
         r.detail = Band {
@@ -2494,6 +2584,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = render_continuous(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
         assert_eq!(doc.pages.len(), 1);
@@ -2554,6 +2645,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         let pages: Vec<Vec<String>> = doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect();

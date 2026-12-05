@@ -805,6 +805,8 @@ mod tests {
         assert_eq!((s.report.detail.page_break_after_if.as_deref(), s.report.detail.rows_per_page), (Some("[days] > 9"), Some(12)));
         s.execute("report.setBand", &json!({"band": "detail", "page_break_after_if": null, "rows_per_page": null})).unwrap();
         assert_eq!((s.report.detail.page_break_after_if.as_deref(), s.report.detail.rows_per_page), (None, None));
+        s.execute("report.setBand", &json!({"band": "detail", "hide_when_blank": true})).unwrap();
+        assert!(s.report.detail.hide_when_blank);
         assert!(s.execute("report.setBand", &json!({"band": "detail", "rows_per_page": -1})).is_err());
         assert!(s.execute("report.setBand", &json!({"band": "detail", "rows_per_page": 0})).is_err(), "validation refuses 0");
         s.execute("report.setBand", &json!({"band": "page_header", "hide_on_first_page": true})).unwrap();
