@@ -4,7 +4,7 @@
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{Align, ChartKind, Content, Element, LocaleStyle, MAX_CHART_CATEGORIES, TextStyle};
 
-use crate::{Item, Shape, aggregate, format, row_of};
+use crate::{Item, Pick, Shape, aggregate, format, row_of};
 
 /// The colours series and wedges take, in turn (chosen for contrast on white and with each other).
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
@@ -51,11 +51,12 @@ fn text((x, y, w, h): (f64, f64, f64, f64), (size_pt, align, bold): (f64, Align,
         text: t,
         shape: None,
         cell: None,
+        pick: None,
     }
 }
 
 fn shape(x: f64, y: f64, w: f64, h: f64, shape: Shape) -> Item {
-    Item { x_mm: x, y_mm: y, width_mm: w, height_mm: h, style: TextStyle::default(), text: String::new(), shape: Some(shape), cell: None }
+    Item { x_mm: x, y_mm: y, width_mm: w, height_mm: h, style: TextStyle::default(), text: String::new(), shape: Some(shape), cell: None, pick: None }
 }
 
 fn filled(x: f64, y: f64, w: f64, h: f64, colour: &str) -> Item {
@@ -64,7 +65,7 @@ fn filled(x: f64, y: f64, w: f64, h: f64, colour: &str) -> Item {
 
 /// The chart of `el` in `area` (its box's top-left corner on the page, and its width).
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, .. } = &el.content else { return Vec::new() };
+    let Content::Chart { chart: kind, title, category, .. } = &el.content else { return Vec::new() };
     let (x0, mut top, w) = area;
     let bottom = area.1 + el.height_mm;
     let mut items = Vec::new();
@@ -76,14 +77,21 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
     let values: Vec<(String, f64, String)> =
         data.iter().filter_map(|(k, v)| v.as_f64().map(|n| (k.clone(), n, format::write(v, el.format.as_ref(), locale)))).collect();
     match kind {
-        ChartKind::Pie => pie(&mut items, &values, (x0, top, w, bottom - top)),
-        ChartKind::Bar | ChartKind::Line => axes(&mut items, &values, *kind, (x0, top, w, bottom - top)),
+        ChartKind::Pie => pie(&mut items, &values, category, (x0, top, w, bottom - top)),
+        ChartKind::Bar | ChartKind::Line => axes(&mut items, &values, (*kind, category), (x0, top, w, bottom - top)),
     }
     items
 }
 
+/// Marks the items from `first` on as picking `field` = `value` (a click filters on that category).
+fn pick_from(items: &mut [Item], first: usize, field: &str, value: &str) {
+    for it in items.iter_mut().skip(first) {
+        it.pick = Some(Pick { field: field.to_owned(), value: value.to_owned() });
+    }
+}
+
 /// Bars or a line over a zero baseline, a value above each point and a category below.
-fn axes(items: &mut Vec<Item>, values: &[(String, f64, String)], kind: ChartKind, (x0, top, w, h): (f64, f64, f64, f64)) {
+fn axes(items: &mut Vec<Item>, values: &[(String, f64, String)], (kind, field): (ChartKind, &str), (x0, top, w, h): (f64, f64, f64, f64)) {
     let plot_top = top + LABEL_MM;
     let plot_bottom = top + h - LABEL_MM;
     let plot_h = plot_bottom - plot_top;
@@ -100,6 +108,7 @@ fn axes(items: &mut Vec<Item>, values: &[(String, f64, String)], kind: ChartKind
     let slot = w / n;
     let mut previous: Option<(f64, f64)> = None;
     for (i, (label, v, shown)) in values.iter().enumerate() {
+        let first = items.len();
         let cx = x0 + slot * (i as f64 + 0.5);
         let y = ypos(*v);
         match kind {
@@ -118,11 +127,14 @@ fn axes(items: &mut Vec<Item>, values: &[(String, f64, String)], kind: ChartKind
         let value_y = if *v >= 0.0 { y - LABEL_MM + 0.5 } else { y + 0.5 };
         items.push(text((x0 + slot * i as f64, value_y, slot, LABEL_MM - 0.5), (6.5, Align::Center, false), shown.clone()));
         items.push(text((x0 + slot * i as f64, plot_bottom + 0.5, slot, LABEL_MM - 0.5), (7.0, Align::Center, false), label.clone()));
+        // Not the segment from the previous point: it belongs to two categories.
+        let segment = usize::from(kind == ChartKind::Line && i > 0);
+        pick_from(items, first + segment, field, label);
     }
 }
 
 /// Wedges from the top, clockwise, and a legend with each category's share.
-fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (x0, top, w, h): (f64, f64, f64, f64)) {
+fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], field: &str, (x0, top, w, h): (f64, f64, f64, f64)) {
     let positive: Vec<&(String, f64, String)> = values.iter().filter(|v| v.1 > 0.0).collect();
     let total: f64 = positive.iter().map(|v| v.1).sum();
     let r = (h.min(w * 0.55) / 2.0 - 0.5).max(0.0);
@@ -133,6 +145,7 @@ fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (x0, top, w, h):
     let mut angle = -std::f64::consts::FRAC_PI_2;
     let legend_x = cx + r + 4.0;
     for (i, (label, v, _)) in positive.iter().enumerate() {
+        let first = items.len();
         let colour = PALETTE[i % PALETTE.len()];
         let sweep = v / total * std::f64::consts::TAU;
         // The arc in steps of at most 5 degrees.
@@ -150,5 +163,6 @@ fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (x0, top, w, h):
             let share = format!("{label}  {:.1} %", v / total * 100.0);
             items.push(text((legend_x + 3.6, row_y, (x0 + w - legend_x - 3.6).max(0.0), 4.0), (7.0, Align::Left, false), share));
         }
+        pick_from(items, first, field, label);
     }
 }

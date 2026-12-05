@@ -1603,3 +1603,24 @@ notes lost their barcode.
   no step, and renaming "the last step" then would rename an older one.
 - The menu reads "Undo Move element" (French "Annuler : Déplacer l'élément"); the step names are
   translated like any interface text. "Undo" and "Redo" had no French yet: added.
+
+## Filters in the preview (R5.1)
+
+The second piece of the dashboards: click a bar and see the whole report for that category, as
+Power BI's cross-filtering does.
+
+- A filter belongs to the session, not to the report: a field and the values kept. Every render
+  of the preview, print and export from the designer reads `Session::shown_rows()`, the data
+  narrowed by the filters, so totals, groups, charts and KPI tiles all follow with no change in
+  the layout. Saving never writes them; opening or creating a report clears them. A filter on a
+  field the data doesn't have is kept but ignored (`view.filters` lists it), as the data may come
+  back with it.
+- Values compare as written by `Value::to_string()`: a chart's category is its text, the same
+  for every kind of field, and a filter stays plain JSON for the CLI.
+- The layout says what each item stands for (`Item::pick`: field and value) for the parts a user
+  clicks: bars, points, pie wedges, legend swatches and texts, cross-tab headings. The preview hit-
+  tests them topmost first, wedges by their polygon (even-odd) and the rest by their box widened by
+  a pixel. Writers ignore picks; the JSON render shows them, which tools can use.
+- A plain click sets the filter to that value (or removes it when it was the only one), Ctrl/⌘+click
+  adds or removes the value: Power BI's rule. The picked chart is filtered with the rest for now
+  (it then shows one bar); highlighting it instead is a follow-up.

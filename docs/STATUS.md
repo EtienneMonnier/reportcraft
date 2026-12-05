@@ -100,6 +100,12 @@
   under its caption, grouped with 0 or 2 decimals when it has no format; with a `target`, the
   share reached below it, the total green when it is reached and red when not (the other way round
   with `lower_is_better`), the word "Target" in the report's language.
+- Filters in the designer's preview (cross-filtering): a click on a chart's bar, point, pie wedge
+  or legend, or on a cross-tab's row or column heading, filters every band, total and chart of the
+  report on that value; Ctrl+click adds or removes a value; the filters show as chips above the
+  preview (a click removes one, Clear filters all). They narrow what is shown and printed, never
+  the report file. `view.setFilter` / `view.clearFilters` / `view.filters` from the CLI, the MCP
+  server and the control channel.
 - Cross-tabs (`"kind": "crosstab"`): one line per value of a field, one column per value of
   another (ascending, at most 40 columns), each cell a field totalled over its rows, totals on the
   right and at the bottom, in the element's format; cells stay numbers in XLSX. They fit their
@@ -356,7 +362,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 344 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 24 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 348 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 24 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

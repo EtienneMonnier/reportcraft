@@ -800,3 +800,61 @@ fn a_kpi_tile_is_inserted_named_and_drawn() {
     d.sync_draft();
     assert!(frames(&mut d, 2) > 50);
 }
+
+#[test]
+fn clicking_a_chart_category_filters_the_preview() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    d.refresh_preview();
+    let doc = d.preview.document.clone().unwrap_or_else(|| panic!("no preview: {:?}", d.preview.error));
+    let items: Vec<reportcraft_layout::Item> = doc.pages.iter().flat_map(|p| p.items.clone()).collect();
+    // The bar of Grenoble, found where it is drawn (1 px per mm, from the page's corner).
+    let bar = items
+        .iter()
+        .find(|i| matches!(i.shape, Some(reportcraft_layout::Shape::Rect { .. })) && i.pick.as_ref().is_some_and(|p| p.value == "Grenoble"));
+    let Some(bar) = bar else { panic!("no bar for Grenoble") };
+    let centre = egui::pos2((bar.x_mm + bar.width_mm / 2.0) as f32, (bar.y_mm + bar.height_mm / 2.0) as f32);
+    let pick = crate::preview::pick_at(&items, egui::Pos2::ZERO, centre, 1.0).cloned();
+    let Some(pick) = pick else { panic!("nothing picked at the bar") };
+    assert_eq!((pick.field.as_str(), pick.value.as_str()), ("branch", "Grenoble"));
+    // A click filters on it, the preview shows its rows only, and the report doesn't change.
+    let history = d.session().history();
+    d.toggle_filter(&pick, false);
+    assert_eq!(d.session().filters, [reportcraft_engine::ViewFilter { field: "branch".into(), values: vec!["Grenoble".into()] }]);
+    assert_eq!(d.session().history(), history);
+    d.refresh_preview();
+    let texts: Vec<String> =
+        d.preview.document.iter().flat_map(|doc| doc.pages.iter().flat_map(|p| p.items.iter().map(|i| i.text.clone()))).collect();
+    assert!(texts.iter().any(|t| t == "Grenoble") && !texts.iter().any(|t| t == "Lyon" || t == "Annecy"), "{texts:?}");
+    // Ctrl adds another value; a click on the only value kept removes the filter.
+    let lyon = reportcraft_layout::Pick { field: "branch".into(), value: "Lyon".into() };
+    d.toggle_filter(&lyon, true);
+    assert_eq!(d.session().filters[0].values, ["Grenoble", "Lyon"]);
+    d.toggle_filter(&pick, true);
+    d.toggle_filter(&lyon, false);
+    assert!(d.session().filters.is_empty());
+    // The filter bar draws while a filter holds.
+    d.toggle_filter(&lyon, false);
+    assert!(frames(&mut d, 2) > 50);
+}
+
+#[test]
+fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
+    // A wedge from the centre (10, 10) to the right and down: its box covers the whole circle.
+    let wedge = reportcraft_layout::Item {
+        x_mm: 0.0,
+        y_mm: 0.0,
+        width_mm: 20.0,
+        height_mm: 20.0,
+        style: reportcraft_model::TextStyle::default(),
+        text: String::new(),
+        shape: Some(reportcraft_layout::Shape::Polygon { points: vec![[10.0, 10.0], [20.0, 10.0], [10.0, 20.0]], fill: "#000".into() }),
+        cell: None,
+        pick: Some(reportcraft_layout::Pick { field: "f".into(), value: "v".into() }),
+    };
+    let items = [wedge];
+    assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(13.0, 13.0), 1.0).is_some());
+    assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(5.0, 5.0), 1.0).is_none(), "inside the box, outside the wedge");
+}

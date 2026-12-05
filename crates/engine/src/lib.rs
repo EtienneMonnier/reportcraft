@@ -86,6 +86,9 @@ pub struct Session {
     pub policy: Policy,
     /// Where image fields' relative paths are read, as set with `data.setPictureFolder`.
     pub picture_folder: Option<std::path::PathBuf>,
+    /// The viewer's filters (`view.setFilter`): renders read only the rows they keep. Not part of
+    /// the report: a dashboard's reader narrows it without changing it.
+    pub filters: Vec<ViewFilter>,
     /// The picture folder of the saved connection the rows came from, when it has one.
     pub(crate) connection_pictures: Option<std::path::PathBuf>,
     /// Earlier report definitions, most recent last (`edit.undo`), and the ones undone
@@ -97,6 +100,18 @@ pub struct Session {
     #[cfg(not(target_arch = "wasm32"))]
     connections: Arc<std::sync::Mutex<Option<reportcraft_connections::Connections>>>,
 }
+
+/// A viewer's filter: the rows whose `field` reads one of `values` (as the field's text, the way
+/// a chart names its categories).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ViewFilter {
+    pub field: String,
+    pub values: Vec<String>,
+}
+
+/// Most filters a view holds, and values one filter keeps.
+pub const MAX_FILTERS: usize = 32;
+pub const MAX_FILTER_VALUES: usize = 1000;
 
 /// Report definitions kept for undo.
 pub const MAX_UNDO: usize = 100;
@@ -121,6 +136,7 @@ impl Default for Session {
             cancel: Cancel::default(),
             policy: Policy::PERSON,
             picture_folder: None,
+            filters: Vec::new(),
             connection_pictures: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -161,6 +177,22 @@ impl Session {
             self.redo.clear();
         }
         result
+    }
+
+    /// The rows renders read: the data, narrowed by the viewer's filters. A filter on a field the
+    /// data doesn't have keeps every row (`view.filters` says it is ignored).
+    pub fn shown_rows(&self) -> Arc<RowSet> {
+        let active: Vec<(usize, &ViewFilter)> = self.filters.iter().filter_map(|f| self.rows.column_index(&f.field).map(|c| (c, f))).collect();
+        if active.is_empty() {
+            return Arc::clone(&self.rows);
+        }
+        let keep = |row: &Vec<reportcraft_core::Value>| {
+            active.iter().all(|(c, f)| {
+                let text = row.get(*c).map(ToString::to_string).unwrap_or_default();
+                f.values.contains(&text)
+            })
+        };
+        Arc::new(RowSet { columns: self.rows.columns.clone(), rows: self.rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
     }
 
     /// How many edits can be undone and redone.
@@ -600,6 +632,38 @@ mod tests {
         assert!(s.execute("report.render", &json!({"format": "xlsx", "skipLabels": 3})).unwrap_err().to_string().contains("label sheet"));
         assert!(s.execute("report.render", &json!({"skipLabels": -1})).is_err());
         assert!(s.execute("report.render", &json!({"skipLabels": 100_000})).unwrap_err().to_string().contains("first page holds"));
+    }
+
+    #[test]
+    fn viewer_filters_narrow_every_render_without_changing_the_report() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let csv =
+            |s: &mut Session| s.execute("report.render", &json!({"format": "csv", "dataOnly": true})).unwrap()["csv"].as_str().unwrap().to_owned();
+        let all = csv(&mut s);
+        assert!(all.contains("Grenoble") && all.contains("Annecy"));
+        let (undo, report) = (s.history(), s.report.clone());
+        let state = s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon", "Annecy"]})).unwrap();
+        assert_eq!((state["rows"].clone(), state["of"].clone()), (json!(5), json!(7)), "{state}");
+        let some = csv(&mut s);
+        assert!(!some.contains("Grenoble") && some.contains("Annecy") && some.contains("Lyon"), "{some}");
+        // The page render too, and the report and its undo history stay as they were.
+        let html = s.execute("report.render", &json!({"format": "html"})).unwrap()["html"].as_str().unwrap().to_owned();
+        assert!(!html.contains("Grenoble"));
+        assert_eq!((s.history(), &s.report), (undo, &report));
+        // Two filters keep the rows both keep; numbers are matched as they are written.
+        let state = s.execute("view.setFilter", &json!({"field": "days", "values": ["3", "4"]})).unwrap();
+        assert_eq!(state["rows"], json!(2), "Lyon 3 days and Annecy 4 days: {state}");
+        // [] removes a field's filter; a field the data doesn't have is ignored, and said.
+        s.execute("view.setFilter", &json!({"field": "days", "values": []})).unwrap();
+        let state = s.execute("view.setFilter", &json!({"field": "colour", "values": ["red"]})).unwrap();
+        assert_eq!((state["rows"].clone(), state["ignored"].clone()), (json!(5), json!(["colour"])));
+        assert!(s.execute("view.setFilter", &json!({"field": "branch", "values": [3]})).is_err(), "strings only");
+        assert_eq!(s.execute("view.clearFilters", &json!({})).unwrap()["rows"], json!(7));
+        // Another report starts unfiltered.
+        s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon"]})).unwrap();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        assert_eq!(s.execute("view.filters", &json!({})).unwrap()["filters"], json!([]));
     }
 
     #[test]

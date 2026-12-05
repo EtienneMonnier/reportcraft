@@ -209,6 +209,16 @@ static COMMANDS: &[CommandSpec] = &[
         run: data_set_picture_folder,
     },
     CommandSpec { id: "report.parameters", label: "Report parameters", menu: "Report", params: "{}", access: Access::Read, run: report_parameters },
+    CommandSpec {
+        id: "view.setFilter",
+        label: "Filter",
+        menu: "View",
+        params: r#"{"field": string (a column of the data), "values": [string] (rows whose field reads one of these, as the field's text; [] removes the field's filter)}"#,
+        access: Access::Edit,
+        run: view_set_filter,
+    },
+    CommandSpec { id: "view.clearFilters", label: "Clear filters", menu: "View", params: "{}", access: Access::Edit, run: view_clear_filters },
+    CommandSpec { id: "view.filters", label: "Filters", menu: "View", params: "{}", access: Access::Read, run: view_filters },
     CommandSpec { id: "edit.undo", label: "Undo", menu: "Edit", params: "{}", access: Access::Edit, run: edit_undo },
     CommandSpec { id: "edit.redo", label: "Redo", menu: "Edit", params: "{}", access: Access::Edit, run: edit_redo },
     CommandSpec {
@@ -312,6 +322,7 @@ fn str_param<'a>(command: &str, params: &'a Json, name: &str) -> EngineResult<&'
 fn file_new(s: &mut Session, params: &Json) -> EngineResult<Json> {
     let title = params.get("title").and_then(Json::as_str).unwrap_or("Untitled report");
     s.report = Report::new(title);
+    s.filters.clear();
     s.rows = Default::default();
     s.refreshed_at = None;
     s.datasets.clear();
@@ -323,6 +334,7 @@ fn file_open_sample(s: &mut Session, params: &Json) -> EngineResult<Json> {
     let (report, csv) = sample::by_name(name).ok_or_else(|| bad("file.openSample", format!("no sample named `{name}`")))?;
     set_rows(s, CsvSource::new(csv).read(None)?);
     s.report = report;
+    s.filters.clear();
     Ok(json!({"title": s.report.title, "rows": s.rows.rows.len()}))
 }
 
@@ -330,6 +342,7 @@ fn report_load(s: &mut Session, params: &Json) -> EngineResult<Json> {
     let report = Report::from_json(str_param("report.load", params, "json")?)?;
     let title = report.title.clone();
     s.report = report;
+    s.filters.clear();
     Ok(json!({"title": title}))
 }
 
@@ -352,6 +365,7 @@ fn file_import_qweb(s: &mut Session, params: &Json) -> EngineResult<Json> {
         s.datasets.insert(name, std::sync::Arc::new(rows));
     }
     s.report = import.report;
+    s.filters.clear();
     Ok(json!({
         "title": s.report.title,
         "templates": import.templates,
@@ -1131,6 +1145,54 @@ fn report_evaluate_formula(s: &mut Session, params: &Json) -> EngineResult<Json>
 }
 
 /// Puts back the report as it was before the last change to it.
+/// The viewer's filters, the rows they keep and the fields they name that the data doesn't have.
+fn view_state(s: &Session) -> Json {
+    let ignored: Vec<&str> = s.filters.iter().filter(|f| s.rows.column_index(&f.field).is_none()).map(|f| f.field.as_str()).collect();
+    json!({"filters": s.filters, "rows": s.shown_rows().rows.len(), "of": s.rows.rows.len(), "ignored": ignored})
+}
+
+fn view_set_filter(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "view.setFilter";
+    let field = str_param(CMD, params, "field")?.trim().to_owned();
+    if field.is_empty() {
+        return Err(bad(CMD, "`field` is empty"));
+    }
+    let values: Vec<String> = params
+        .get("values")
+        .and_then(Json::as_array)
+        .ok_or_else(|| bad(CMD, "`values` (array of strings) is required"))?
+        .iter()
+        .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| bad(CMD, "`values` holds strings only")))
+        .collect::<EngineResult<_>>()?;
+    if values.len() > crate::MAX_FILTER_VALUES {
+        return Err(bad(CMD, format!("a filter keeps at most {} values", crate::MAX_FILTER_VALUES)));
+    }
+    let at = s.filters.iter().position(|f| f.field.eq_ignore_ascii_case(&field));
+    match (at, values.is_empty()) {
+        (Some(i), true) => {
+            s.filters.remove(i);
+        }
+        (Some(i), false) => {
+            if let Some(f) = s.filters.get_mut(i) {
+                f.values = values;
+            }
+        }
+        (None, true) => {}
+        (None, false) if s.filters.len() >= crate::MAX_FILTERS => return Err(bad(CMD, format!("at most {} filters", crate::MAX_FILTERS))),
+        (None, false) => s.filters.push(crate::ViewFilter { field, values }),
+    }
+    Ok(view_state(s))
+}
+
+fn view_clear_filters(s: &mut Session, _: &Json) -> EngineResult<Json> {
+    s.filters.clear();
+    Ok(view_state(s))
+}
+
+fn view_filters(s: &mut Session, _: &Json) -> EngineResult<Json> {
+    Ok(view_state(s))
+}
+
 fn edit_undo(s: &mut Session, _: &Json) -> EngineResult<Json> {
     let previous = s.undo.pop().ok_or_else(|| bad("edit.undo", "nothing to undo"))?;
     let name = previous.name.clone();
@@ -1545,7 +1607,8 @@ fn file_print(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     skip_labels(CMD, params, &mut values)?;
     let files = picture_files(s);
-    let mut doc = reportcraft_layout::render_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?;
+    let rows = s.shown_rows();
+    let mut doc = reportcraft_layout::render_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?;
     let total = doc.pages.len();
     if let Some(spec) = params.get("pages").and_then(Json::as_str) {
         doc = reportcraft_layout::select_pages(&doc, spec)?;
@@ -1604,7 +1667,7 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
         if format != "xlsx" && format != "csv" {
             return Err(bad("report.render", "`dataOnly` is for the xlsx and csv formats"));
         }
-        let table = reportcraft_layout::detail_table(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params))?;
+        let table = reportcraft_layout::detail_table(&s.report, &s.shown_rows(), &s.datasets, &values, &render_limit(s, params))?;
         if format == "csv" {
             return render_csv(s, &table, params);
         }
@@ -1612,10 +1675,11 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     // A spreadsheet isn't paginated: one continuous sheet, the page header once at the top.
     let files = picture_files(s);
+    let rows = s.shown_rows();
     let mut doc = if format == "xlsx" {
-        reportcraft_layout::render_continuous_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
+        reportcraft_layout::render_continuous_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
     } else {
-        reportcraft_layout::render_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
+        reportcraft_layout::render_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
     };
     // Some pages only, numbered as in the whole report ("page 3 / 5" stays so).
     if let Some(spec) = pages {

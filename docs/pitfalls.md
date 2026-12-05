@@ -24,3 +24,6 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
   then `REPORTCRAFT_TEST_SQLSERVER="Server=tcp:127.0.0.1,14339;User Id=sa;Password=…;TrustServerCertificate=true" cargo test -p reportcraft-sqlserver`.
 - **`std::time::Instant::now` is refused by clippy** (it traps on wasm). Native-only crates on
   tokio use `tokio::time::Instant`; others read the clock off wasm with the lint allowed at the call.
+- **egui's built-in fonts lack many symbols**: `✕` (U+2715) and other dingbats are drawn as an
+  empty box. Use characters from Latin-1 or common punctuation (`×`, `·`, `…`), and check a new
+  symbol on a screenshot (`reportcraft --control PORT`, then `reportcraft-cli send PORT ui.screenshot '{"path": "x.ppm"}'`).

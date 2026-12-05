@@ -2,7 +2,7 @@
 //! `Document` the HTML, PDF and Office writers read.
 
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
-use reportcraft_layout::{Document, Item, Shape};
+use reportcraft_layout::{Document, Item, Pick, Shape};
 use reportcraft_model::Align;
 
 const MM_PER_PT: f32 = 25.4 / 72.0;
@@ -17,23 +17,61 @@ pub(crate) fn scale_for(doc: &Document, width: f32) -> f32 {
     if doc.width_mm > 0.0 { (width / doc.width_mm as f32).max(0.1) } else { 1.0 }
 }
 
-pub(crate) fn show(ui: &mut egui::Ui, doc: &Document) {
+/// Draws the pages; returns what a click picked (a chart's bar, a cross-tab's heading), with
+/// whether Ctrl (or Cmd) was held to add it to the others.
+pub(crate) fn show(ui: &mut egui::Ui, doc: &Document) -> Option<(Pick, bool)> {
     ui.label(tf!("{n} page(s)", n = doc.pages.len()));
+    let mut picked = None;
     // The scroll area keeps the panel's width: shrinking to the pages (drawn a little narrower than
     // the panel) would narrow the panel a little more every frame.
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let scale = scale_for(doc, ui.available_width() - 8.0);
         let (w, h) = (doc.width_mm as f32 * scale, doc.height_mm as f32 * scale);
         for page in &doc.pages {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
             let painter = ui.painter_at(rect);
             painter.rect(rect, CornerRadius::ZERO, Color32::WHITE, Stroke::new(1.0, Color32::from_gray(160)), StrokeKind::Outside);
             for it in &page.items {
                 draw(&painter, rect.min, it, scale);
             }
+            if let Some(at) = response.hover_pos()
+                && let Some(pick) = pick_at(&page.items, rect.min, at, scale)
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                if response.clicked() {
+                    picked = Some((pick.clone(), ui.input(|i| i.modifiers.command)));
+                }
+            }
             ui.add_space(PAGE_GAP_PX);
         }
     });
+    picked
+}
+
+/// What the topmost item under `at` picks: a wedge by its shape, anything else by its box.
+pub(crate) fn pick_at(items: &[Item], origin: Pos2, at: Pos2, scale: f32) -> Option<&Pick> {
+    let mm = |p: Pos2| ((p.x - origin.x) / scale, (p.y - origin.y) / scale);
+    let (x, y) = mm(at);
+    items.iter().rev().filter(|it| it.pick.is_some()).find_map(|it| {
+        let inside = match &it.shape {
+            Some(Shape::Polygon { points, .. }) => in_polygon(points, (f64::from(x), f64::from(y))),
+            _ => item_rect(origin, it, scale).expand(1.0).contains(at),
+        };
+        inside.then_some(it.pick.as_ref()).flatten()
+    })
+}
+
+/// Whether `(x, y)` is inside the polygon (even-odd rule).
+fn in_polygon(points: &[[f64; 2]], (x, y): (f64, f64)) -> bool {
+    // Each edge, from the previous corner (the last one for the first) to this one.
+    let previous = points.last().into_iter().chain(points.iter());
+    let mut inside = false;
+    for (&[xj, yj], &[xi, yi]) in previous.zip(points.iter()) {
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 fn item_rect(origin: Pos2, it: &Item, scale: f32) -> Rect {

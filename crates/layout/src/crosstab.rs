@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{AggregateFn, Align, Content, Element, LocaleStyle, MAX_CROSSTAB_COLUMNS, TextStyle};
 
-use crate::{Cell, Item, Shape, aggregate, format, row_of};
+use crate::{Cell, Item, Pick, Shape, aggregate, format, row_of};
 
 const MM_PER_PT: f64 = 25.4 / 72.0;
 /// Most lines a cross-tab draws, whatever its height.
@@ -48,7 +48,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
     let shown = if row_keys.len() > body { body.saturating_sub(1) } else { row_keys.len() };
     let style = |bold: bool, align: Align| TextStyle { bold, align, ..el.style };
     let mut items = Vec::new();
-    let mut text = |x: f64, line: usize, w: f64, t: String, st: TextStyle, cell: Option<Cell>| {
+    let mut text = |x: f64, line: usize, w: f64, t: String, st: TextStyle, (cell, pick): (Option<Cell>, Option<Pick>)| {
         items.push(Item {
             x_mm: x + 0.8,
             y_mm: y0 + line as f64 * line_mm + 0.5,
@@ -58,6 +58,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
             text: t,
             shape: None,
             cell,
+            pick,
         });
     };
     let number = |v: Value, bold: bool| {
@@ -65,45 +66,52 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
         let keep = matches!(v, Value::Int(_) | Value::Number(_));
         (shown, style(bold, Align::Right), keep.then(|| Cell { value: v, format: el.format.clone() }))
     };
-    // Header.
+    // Header: a column's heading picks its value of `columns` (a click filters on it).
     for (i, k) in col_keys.iter().enumerate() {
-        text(x0 + first + i as f64 * col_w, 0, col_w, k.to_string(), style(true, Align::Right), None);
+        text(
+            x0 + first + i as f64 * col_w,
+            0,
+            col_w,
+            k.to_string(),
+            style(true, Align::Right),
+            (None, Some(Pick { field: columns.clone(), value: index(k) })),
+        );
     }
     if *totals {
-        text(x0 + first + col_keys.len() as f64 * col_w, 0, col_w, "Total".into(), style(true, Align::Right), None);
+        text(x0 + first + col_keys.len() as f64 * col_w, 0, col_w, "Total".into(), style(true, Align::Right), (None, None));
     }
     // Body.
     for (line, rk) in row_keys.iter().take(shown).enumerate() {
         let line = line + 1;
-        text(x0, line, first, rk.to_string(), style(false, Align::Left), None);
+        text(x0, line, first, rk.to_string(), style(false, Align::Left), (None, Some(Pick { field: rows.clone(), value: index(rk) })));
         for (i, ck) in col_keys.iter().enumerate() {
             if let Some(members) = cells.get(&(index(rk), index(ck))) {
                 let (t, st, cell) = number(total_of(&mut members.iter().copied()), false);
-                text(x0 + first + i as f64 * col_w, line, col_w, t, st, cell);
+                text(x0 + first + i as f64 * col_w, line, col_w, t, st, (cell, None));
             }
         }
         if *totals {
             let mut all = col_keys.iter().filter_map(|ck| cells.get(&(index(rk), index(ck)))).flatten().copied();
             let (t, st, cell) = number(total_of(&mut all), true);
-            text(x0 + first + col_keys.len() as f64 * col_w, line, col_w, t, st, cell);
+            text(x0 + first + col_keys.len() as f64 * col_w, line, col_w, t, st, (cell, None));
         }
     }
     let mut last = shown + 1;
     if shown < row_keys.len() {
-        text(x0, last, width, format!("… {} more", row_keys.len() - shown), style(false, Align::Left), None);
+        text(x0, last, width, format!("… {} more", row_keys.len() - shown), style(false, Align::Left), (None, None));
         last += 1;
     }
     // Totals at the bottom.
     let totals_line = last;
     if *totals {
-        text(x0, last, first, "Total".into(), style(true, Align::Left), None);
+        text(x0, last, first, "Total".into(), style(true, Align::Left), (None, None));
         for (i, ck) in col_keys.iter().enumerate() {
             let mut column = row_keys.iter().filter_map(|rk| cells.get(&(index(rk), index(ck)))).flatten().copied();
             let (t, st, cell) = number(total_of(&mut column), true);
-            text(x0 + first + i as f64 * col_w, last, col_w, t, st, cell);
+            text(x0 + first + i as f64 * col_w, last, col_w, t, st, (cell, None));
         }
         let (t, st, cell) = number(total_of(&mut summary.iter().copied()), true);
-        text(x0 + first + col_keys.len() as f64 * col_w, last, col_w, t, st, cell);
+        text(x0 + first + col_keys.len() as f64 * col_w, last, col_w, t, st, (cell, None));
         last += 1;
     }
     // Frame and rules.
@@ -116,6 +124,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
         text: String::new(),
         shape: Some(Shape::Line { thickness_mm: 0.2, color: "#888888".into() }),
         cell: None,
+        pick: None,
     };
     let height = last as f64 * line_mm;
     items.push(Item {
@@ -127,6 +136,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
         text: String::new(),
         shape: Some(Shape::Rect { border_mm: 0.2, border_color: "#888888".into(), fill: None }),
         cell: None,
+        pick: None,
     });
     items.push(rule(x0, y0 + line_mm, width, 0.0));
     items.push(rule(x0 + first, y0, 0.0, height));
