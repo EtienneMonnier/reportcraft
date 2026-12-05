@@ -1646,3 +1646,23 @@ Power BI's slicer: the list of a field's values next to the charts, the kept one
   form that needs no translation.
 - `--filter FIELD=VALUE` (repeatable) in `render` and `print` sets the filters after the report is
   loaded, since loading a report clears them.
+
+## DOCX dashboards as frames (R5.1)
+
+The DOCX writer keeps reports editable by writing each line of text as a paragraph, one below
+the other, at its height. A dashboard breaks that: a KPI total in 40 pt beside a slicer's 10 pt
+lines ends lower than the slicer's next line starts, so the flow pushed every later line down
+(slicer values, the tile's target line, the pie's legend all fell below their boxes).
+
+- A page whose flow would push a line more than 2 mm below its place is written with frames
+  (`w:framePr`, anchored to the page, at the item's position, as wide as its box and at least one
+  line high). Its first paragraph is an empty anchor that holds the page break and the pictures.
+- The rest keep the flow: 2 mm lets a title set a little tight above its subtitle stay editable
+  paragraphs (the sample report gives the same `document.xml` as before), and pages are decided
+  one by one, so a report with a dashboard page keeps its other pages flowing.
+- Frames rather than text boxes (`wps:txbx`): docx-rs writes frames and not text boxes, Word and
+  WordCraft both place them, and a framed paragraph is still plain editable text. The whole page
+  is framed, not only the lines that overlap, so no flowing text wraps around a frame (Word's
+  wrapping around frames is hard to predict without Word to check).
+- docx-rs writes `hSpace`/`vSpace` as `w:h_space`/`w:v_space` (not the schema's names): they are
+  left unset.

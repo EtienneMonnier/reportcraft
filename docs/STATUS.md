@@ -60,7 +60,8 @@
   booleans and dates kept typed with Excel number formats from the element formats (`#,##0.00 "€"`,
   `0.0%`, `dd/mm/yyyy`; a yes/no as 1 or 0 under `"Oui";"Oui";"Non"`), bold, size and alignment kept. DOCX: the report's pages and margins, a
   paragraph per line at its height and a tab stop per item (left, right or centred as the item is
-  aligned), so the text stays editable; backgrounds, lines, boxes, barcodes and images are pictures
+  aligned), so the text stays editable; a page whose lines overlap (a dashboard: KPI tiles, slicers
+  and legends side by side) has its texts as frames placed where the layout put them; backgrounds, lines, boxes, barcodes and images are pictures
   anchored behind the text at their place (JPEG converted to PNG; diagonal lines are left out with a
   warning). Both open in GridCraft and WordCraft; the same report gives the same file. XLSX places
   images and barcodes as pictures anchored on the row of the line they stand beside (in a column
@@ -367,7 +368,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 352 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 25 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 353 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 25 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
