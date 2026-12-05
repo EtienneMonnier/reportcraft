@@ -125,7 +125,10 @@
   header is left out of the PDF and DOCX with a warning. Insert ▸ Image asks for a file to embed;
   the properties panel switches between an embedded picture and a field.
 - Labels: `column_order: across` fills a row of columns with detail bands, then the next row;
-  group headers and footers start a new row.
+  group headers and footers start a new row. A partly used sheet: `"skipLabels": N` in
+  `report.render` and `file.print` (`--skip-labels N` in the CLI, "Labels already used" in the
+  designer's print window) leaves the first N positions of page one empty, row by row across or
+  column by column down; more than the page holds is an error.
 - Group pagination: a group header kept with its first row (`keep_with_next`: never alone at the
   bottom of a page or column), a detail band kept with what closes after a group's last row (its
   footers, and the report footer after the last row: a total never alone at the top of a page), a
@@ -319,7 +322,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 306 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 308 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

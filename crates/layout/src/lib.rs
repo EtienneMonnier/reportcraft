@@ -115,6 +115,9 @@ pub enum Shape {
 pub const REFRESHED_AT: &str = "@refreshed_at";
 /// The render value holding when the report was rendered (RFC 3339), for `Content::PrintedAt`.
 pub const PRINTED_AT: &str = "@printed_at";
+/// The render value holding how many label positions of the first page are already used (a
+/// partly used sheet): the first label goes into the next one.
+pub const SKIP_LABELS: &str = "@skip_labels";
 
 /// Height of the text under a linear barcode.
 const BARCODE_TEXT_MM: f64 = 3.5;
@@ -241,6 +244,10 @@ pub fn render_continuous_with_files(
         .map(|g| reportcraft_model::Group { keep_together: false, page_break_before: false, repeat_header: false, min_rows: None, ..g.clone() })
         .collect();
     let endless = Report { page, groups, page_footer: Band::default(), ..report.clone() };
+    // A sheet has no label positions to skip.
+    let mut params = params.clone();
+    params.remove(SKIP_LABELS);
+    let params = &params;
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
     let computed = formula::with_formulas(&endless, rows, params, cancel)?;
     // One page: page 1 of 1.
@@ -343,6 +350,9 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
     w.start_page(false, &order)?;
     w.full_band(&report.report_header, Scope::new(&order, order.first().copied()), &order)?;
     w.page_header();
+    if ctx.depth == 0 {
+        w.skip_labels(ctx.params.get(SKIP_LABELS).and_then(|n| n.parse::<usize>().ok()).unwrap_or(0))?;
+    }
     let mut open_from = 0;
     for (pos, &row) in order.iter().enumerate() {
         if pos % CANCEL_EVERY == 0 {
@@ -1117,6 +1127,34 @@ impl<'a> Writer<'a> {
 
     fn across(&self) -> bool {
         self.report.page.columns > 1 && self.report.page.column_order == reportcraft_model::ColumnOrder::Across
+    }
+
+    /// Leaves the first `n` label positions of the page empty (a partly used sheet): across, row
+    /// by row; down, column by column. An error when the page doesn't hold that many.
+    fn skip_labels(&mut self, n: usize) -> Result<()> {
+        let h = self.report.detail.height_mm;
+        if n == 0 || h <= 0.0 {
+            return Ok(());
+        }
+        let columns = usize::from(self.report.page.columns.max(1));
+        let per_column = ((self.body_bottom() - self.column_top + EPSILON) / h).floor().max(0.0) as usize;
+        let per_page = per_column.saturating_mul(columns);
+        if n >= per_page {
+            return Err(Error::Invalid(format!("{n} labels to skip, but the first page holds {per_page}")));
+        }
+        if self.across() {
+            self.y += (n / columns) as f64 * h;
+            self.column = n % columns;
+            self.row_height = if self.column > 0 { h } else { 0.0 };
+            self.column_bottom = self.column_bottom.max(self.y + self.row_height);
+        } else {
+            self.column = n / per_column;
+            self.y = self.column_top + (n % per_column) as f64 * h;
+            let filled = if self.column > 0 { self.column_top + per_column as f64 * h } else { self.y };
+            self.column_bottom = self.column_bottom.max(filled);
+        }
+        self.rows_on_page = u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(())
     }
 
     /// Moves below a partly filled row of labels.
@@ -2239,6 +2277,36 @@ mod tests {
         r.detail.elements.push(f("PAGENUMBER() & \"/\" & TOTALPAGES()"));
         let doc = render_continuous(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
         assert!(texts(&doc).iter().filter(|t| t.contains('/')).all(|t| t == "1/1"), "{:?}", texts(&doc));
+    }
+
+    #[test]
+    fn labels_start_after_the_positions_already_used() {
+        let mut r = Report::new("t");
+        // 3 columns of 60 mm, 10 mm margins: 190 mm wide; labels 20 mm high, 13 rows a column.
+        r.page.width_mm = 210.0;
+        r.page.height_mm = 280.0;
+        r.page.margin_mm = 10.0;
+        r.page.columns = 3;
+        r.page.column_gap_mm = 5.0;
+        r.page.column_order = reportcraft_model::ColumnOrder::Across;
+        r.detail = Band { height_mm: 20.0, elements: vec![el(Content::Field { field: "amount".into() })], ..Band::default() };
+        let places = |r: &Report, skip: usize| -> Result<Vec<(f64, f64)>> {
+            let params: Params = [(SKIP_LABELS.to_owned(), skip.to_string())].into();
+            let doc = layout(r, &rows(), &params)?;
+            Ok(doc.pages.iter().flat_map(|p| p.items.iter().map(|i| (i.x_mm, i.y_mm))).collect())
+        };
+        let (left, step) = (10.0, 65.0);
+        assert_eq!(places(&r, 0).unwrap(), [(left, 10.0), (left + step, 10.0), (left + 2.0 * step, 10.0)]);
+        // Four used: the first label is the second of row two, the next ones follow it.
+        assert_eq!(places(&r, 4).unwrap(), [(left + step, 30.0), (left + 2.0 * step, 30.0), (left, 50.0)]);
+        // Down the columns: four used fill column one's first four rows.
+        r.page.column_order = reportcraft_model::ColumnOrder::Down;
+        assert_eq!(places(&r, 4).unwrap(), [(left, 90.0), (left, 110.0), (left, 130.0)]);
+        assert_eq!(places(&r, 13).unwrap()[0], (left + step, 10.0), "column one is full");
+        // A sheet of 39 positions can't skip 39.
+        assert!(places(&r, 39).unwrap_err().to_string().contains("holds 39"));
+        // The last free position: column three, row thirteen.
+        assert_eq!(places(&r, 38).unwrap()[0], (left + 2.0 * step, 250.0));
     }
 
     #[test]

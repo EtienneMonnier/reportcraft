@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -21,7 +21,7 @@ reportcraft-cli <subcommand>
    --max-memory MB limits the rows read, default 1024;
    --pictures DIR: where image fields' relative paths are read, such as an Odoo filestore
    …/filestore/DATABASE; a saved connection may keep one, see `connections save --pictures`)
-  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--dry-run]
+  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--skip-labels N] [--dry-run]
                                             print through the system spooler; --dry-run only shows the job
   printers                                  the system's printers
   send PORT METHOD [JSON]                   one request to the designer started with `reportcraft --control PORT`
@@ -281,13 +281,14 @@ fn query_log_text(log: &Json) -> String {
 }
 
 fn render(args: &[String]) -> Result<(), String> {
-    let (mut format, mut out, mut data_only, mut pages, mut separator) = ("html".to_owned(), None, false, None, None);
+    let (mut format, mut out, mut data_only, mut pages, mut separator, mut skip) = ("html".to_owned(), None, false, None, None, None);
     let (mut s, params, timeout) = load_inputs(args, false, |a, it| {
         match a {
             "--format" => format = flag_value(it, a)?.to_owned(),
             "--data-only" => data_only = true,
             "--pages" => pages = Some(flag_value(it, a)?.to_owned()),
             "--separator" => separator = Some(flag_value(it, a)?.to_owned()),
+            "--skip-labels" => skip = Some(flag_value(it, a)?.parse::<u64>().map_err(|_| "`--skip-labels` expects a whole number")?),
             "--out" => out = Some(flag_value(it, a)?.to_owned()),
             other => return Err(format!("unknown option `{other}`")),
         }
@@ -302,6 +303,9 @@ fn render(args: &[String]) -> Result<(), String> {
     }
     if let (Some(sep), Some(map)) = (separator, render.as_object_mut()) {
         map.insert("separator".to_owned(), json!(sep));
+    }
+    if let (Some(n), Some(map)) = (skip, render.as_object_mut()) {
+        map.insert("skipLabels".to_owned(), json!(n));
     }
     if let (Some(t), Some(map)) = (timeout, render.as_object_mut()) {
         map.insert("timeoutSeconds".to_owned(), json!(t));
@@ -516,6 +520,10 @@ fn print(args: &[String]) -> Result<(), String> {
             "--copies" => {
                 let n = flag_value(it, a)?.parse::<u64>().map_err(|_| "`--copies` expects a whole number")?;
                 job.insert("copies".to_owned(), json!(n));
+            }
+            "--skip-labels" => {
+                let n = flag_value(it, a)?.parse::<u64>().map_err(|_| "`--skip-labels` expects a whole number")?;
+                job.insert("skipLabels".to_owned(), json!(n));
             }
             "--grayscale" | "--fit" => {
                 job.insert(a.trim_start_matches("--").to_owned(), json!(true));

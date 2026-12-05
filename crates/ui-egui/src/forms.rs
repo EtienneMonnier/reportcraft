@@ -17,6 +17,8 @@ pub(crate) struct Print {
     pub duplex: String,
     pub grayscale: bool,
     pub fit: bool,
+    /// Label positions already used on the first sheet.
+    pub skip_labels: u32,
     /// What the last check said it would send.
     pub job: String,
 }
@@ -37,6 +39,9 @@ impl Print {
         }
         if !self.duplex.is_empty() {
             p["duplex"] = json!(self.duplex);
+        }
+        if self.skip_labels > 0 {
+            p["skipLabels"] = json!(self.skip_labels);
         }
         p
     }
@@ -70,6 +75,9 @@ pub(crate) fn print(ctx: &egui::Context, p: &mut Print) -> Ask {
             ui.end_row();
             ui.label(tl!("Pages"));
             ui.add(egui::TextEdit::singleline(&mut p.pages).hint_text(tl!("all, or 1-3,5")));
+            ui.end_row();
+            ui.label(tl!("Labels already used")).on_hover_text(tl!("on a partly used sheet of labels: the first label goes into the next position"));
+            ui.add(egui::DragValue::new(&mut p.skip_labels).range(0..=999));
             ui.end_row();
             ui.label(tl!("Two-sided"));
             egui::ComboBox::from_id_salt("duplex").selected_text(duplex_name(&p.duplex)).show_ui(ui, |ui| {
