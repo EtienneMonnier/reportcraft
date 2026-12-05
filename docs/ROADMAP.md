@@ -185,7 +185,7 @@ Anything marked **decision** waits for a maintainer.
   - [ ] An MCP server connected to the running window (`reportcraft-cli mcp --connect PORT`), as GridCraft's
   - [ ] Snapshots without a window (an offscreen renderer for CI)
 - [x] R3.4 Undo/redo for definition edits (#18)
-  - [ ] Name each step in the menu ("Undo move element")
+  - [x] Name each step in the menu ("Undo Move element"): `Session::execute_as`, `step_names`, `step` in `edit.undo`/`edit.redo` (#18)
   - [ ] Keep the history with the file (today it lasts for the session)
 - [x] R3.5 Interface translations through craft-i18n (#19)
   - [ ] Move `i18n/fr.tsv` to craft-i18n (`locales/fr/reportcraft.tsv`, with its `tools/sync_app.py`) and add other languages there

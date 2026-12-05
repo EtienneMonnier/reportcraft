@@ -90,8 +90,8 @@ pub struct Session {
     pub(crate) connection_pictures: Option<std::path::PathBuf>,
     /// Earlier report definitions, most recent last (`edit.undo`), and the ones undone
     /// (`edit.redo`).
-    pub(crate) undo: Vec<Report>,
-    pub(crate) redo: Vec<Report>,
+    pub(crate) undo: Vec<Step>,
+    pub(crate) redo: Vec<Step>,
     /// Saved connections, opened on first use (the user's settings and keychain unless a test
     /// gave others). Shared by clones, so a restored session keeps them.
     #[cfg(not(target_arch = "wasm32"))]
@@ -100,6 +100,14 @@ pub struct Session {
 
 /// Report definitions kept for undo.
 pub const MAX_UNDO: usize = 100;
+
+/// A report definition kept for undo or redo, and the name of the edit between it and the next
+/// (a command's label, or what the caller named it: "Move element").
+#[derive(Debug, Clone)]
+pub(crate) struct Step {
+    pub(crate) report: Report,
+    pub(crate) name: String,
+}
 
 impl Default for Session {
     fn default() -> Self {
@@ -126,6 +134,12 @@ impl Session {
     /// Runs one command. A panic that escapes a command is caught and the session restored as it
     /// was before the command: a last-resort guard, not a licence to panic.
     pub fn execute(&mut self, id: &str, params: &Json) -> EngineResult<Json> {
+        self.execute_as(id, params, None)
+    }
+
+    /// `execute`, naming the edit it makes as its caller sees it ("Move element" rather than the
+    /// command's "Element properties"), for the undo and redo menus; `None` keeps the label.
+    pub fn execute_as(&mut self, id: &str, params: &Json, step: Option<&str>) -> EngineResult<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_owned()))?;
         let before = self.clone();
         let result = match catch_unwind(AssertUnwindSafe(|| (spec.run)(self, params))) {
@@ -143,7 +157,7 @@ impl Session {
             if self.undo.len() == MAX_UNDO {
                 self.undo.remove(0);
             }
-            self.undo.push(before.report);
+            self.undo.push(Step { report: before.report, name: step.unwrap_or(spec.label).to_owned() });
             self.redo.clear();
         }
         result
@@ -152,6 +166,11 @@ impl Session {
     /// How many edits can be undone and redone.
     pub fn history(&self) -> (usize, usize) {
         (self.undo.len(), self.redo.len())
+    }
+
+    /// The names of the edit the next undo takes back and of the one the next redo does again.
+    pub fn step_names(&self) -> (Option<&str>, Option<&str>) {
+        (self.undo.last().map(|s| s.name.as_str()), self.redo.last().map(|s| s.name.as_str()))
     }
 
     /// A handle another thread uses to stop the command running now (`Cancel::cancel`). The
@@ -924,7 +943,13 @@ mod tests {
         s.execute("data.loadCsv", &json!({"csv": "branch,amount\nLyon,1\n"})).unwrap();
         let _ = s.execute("report.setBand", &json!({"band": "detail", "height_mm": 9000}));
         assert_eq!(s.history(), (3, 0), "the sample, One, Two");
-        s.execute("edit.undo", &json!({})).unwrap();
+        // Each step is named after its command, or as its caller names it.
+        assert_eq!(s.step_names(), (Some("Report properties"), None));
+        s.execute_as("report.setProperties", &json!({"title": "Two"}), Some("Rename")).unwrap();
+        assert_eq!(s.step_names(), (Some("Report properties"), None), "no change, no step");
+        let undone = s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(undone["step"], "Report properties");
+        assert_eq!(s.step_names(), (Some("Report properties"), Some("Report properties")));
         assert_eq!(s.report.title, "One");
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(s.report.title, "Rentals by branch");
@@ -933,6 +958,11 @@ mod tests {
         // A new edit forgets what was undone.
         s.execute("report.setProperties", &json!({"title": "Three"})).unwrap();
         assert!(s.execute("edit.redo", &json!({})).unwrap_err().to_string().contains("nothing to redo"));
+        s.execute_as("report.setProperties", &json!({"title": "Four"}), Some("Rename")).unwrap();
+        assert_eq!(s.step_names().0, Some("Rename"));
+        assert_eq!(s.execute("edit.undo", &json!({})).unwrap()["step"], "Rename");
+        assert_eq!(s.execute("edit.redo", &json!({})).unwrap()["step"], "Rename");
+        s.execute("edit.undo", &json!({})).unwrap();
         for _ in 0..3 {
             s.execute("edit.undo", &json!({})).unwrap();
         }

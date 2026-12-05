@@ -265,6 +265,8 @@
   edited like the rest; previews the rendered pages live after every change; saves the report and
   exports PDF, HTML, XLSX and DOCX. Undo and redo (Edit menu, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y)
   every change to the report, also as `edit.undo` / `edit.redo` for the CLI and MCP (100 steps).
+  The Edit menu names the step ("Undo Move element"; a command's label, or the designer's name
+  for a canvas move or resize), and `edit.undo` / `edit.redo` answer it as `step`.
   The interface follows the system's language or `--lang CODE` (View ▸ Language), through
   craft-i18n's catalogs embedded at build time (`CRAFT_I18N_DIR=…/craft-i18n`; English without
   them); French is complete (ReportCraft's own strings in `i18n/fr.tsv`, the shared ones in
@@ -346,7 +348,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 335 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 336 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

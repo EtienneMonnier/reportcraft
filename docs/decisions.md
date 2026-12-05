@@ -1525,3 +1525,14 @@ notes lost their barcode.
   under a linear code follows `humanreadable` (off by default, as in Odoo), the QR level
   `barLevel` (L by default).
 - Not in table cells yet, like pictures: a cell holds one line of text in the import.
+
+## Named undo steps (R3.4)
+
+- Each undo step keeps a name: the label of the command that made it, so the CLI and MCP get
+  names with nothing to do. A command's label describes the command ("Element properties"), not
+  always the gesture: the designer names its canvas gestures itself ("Move element", "Resize
+  element", "Change picture") through `Session::execute_as`.
+- The name is given with the command, not set afterwards: a command that changes nothing makes
+  no step, and renaming "the last step" then would rename an older one.
+- The menu reads "Undo Move element" (French "Annuler : Déplacer l'élément"); the step names are
+  translated like any interface text. "Undo" and "Redo" had no French yet: added.

@@ -166,7 +166,12 @@ impl Designer {
     /// Runs an engine command; a failure goes to the status line. Commands that change the
     /// session make the preview render again.
     pub fn run(&mut self, id: &str, params: Json) -> Option<Json> {
-        match self.session.execute(id, &params) {
+        self.run_as(id, params, None)
+    }
+
+    /// `run`, naming the edit for the undo and redo menus ("Move element").
+    fn run_as(&mut self, id: &str, params: Json, step: Option<&str>) -> Option<Json> {
+        match self.session.execute_as(id, &params, step) {
             Ok(v) => {
                 if find_command(id).is_some_and(|c| c.access == Access::Edit) {
                     self.revision += 1;
@@ -696,11 +701,23 @@ impl Designer {
                 });
             });
             ui.menu_button(tl!("Edit"), |ui| {
-                let (undo, redo) = self.session.history();
-                if ui.add_enabled(undo > 0, egui::Button::new(tl!("Undo")).shortcut_text(ui.ctx().format_shortcut(&UNDO))).clicked() {
+                let (undo, redo) = self.menu_steps();
+                if ui
+                    .add_enabled(
+                        undo.is_some(),
+                        egui::Button::new(undo.unwrap_or_else(|| tl!("Undo").to_owned())).shortcut_text(ui.ctx().format_shortcut(&UNDO)),
+                    )
+                    .clicked()
+                {
                     self.undo();
                 }
-                if ui.add_enabled(redo > 0, egui::Button::new(tl!("Redo")).shortcut_text(ui.ctx().format_shortcut(&REDO))).clicked() {
+                if ui
+                    .add_enabled(
+                        redo.is_some(),
+                        egui::Button::new(redo.unwrap_or_else(|| tl!("Redo").to_owned())).shortcut_text(ui.ctx().format_shortcut(&REDO)),
+                    )
+                    .clicked()
+                {
                     self.redo();
                 }
                 ui.separator();
@@ -858,7 +875,7 @@ impl Designer {
                 if to != band {
                     params["move_to"] = json!(to);
                 }
-                if let Some(r) = self.run("report.setElement", params) {
+                if let Some(r) = self.run_as("report.setElement", params, Some("Move element")) {
                     let index = r["index"].as_u64().and_then(|i| usize::try_from(i).ok()).unwrap_or(index);
                     self.selected = Some((r["band"].as_str().unwrap_or(&band).to_owned(), index));
                 }
@@ -867,7 +884,7 @@ impl Designer {
                 let Some(mut el) = self.element(&band, index) else { return };
                 el.width_mm = width_mm;
                 el.height_mm = height_mm;
-                self.run("report.setElement", json!({"band": band, "index": index, "element": el}));
+                self.run_as("report.setElement", json!({"band": band, "index": index, "element": el}), Some("Resize element"));
             }
             canvas::Event::Drop { band, x_mm, y_mm, what } => {
                 let el = what.element(x_mm, y_mm);
@@ -915,7 +932,7 @@ impl Designer {
             *slot = Some(data);
             *field = None;
         }
-        self.run("report.setElement", json!({"band": band, "index": index, "element": el}));
+        self.run_as("report.setElement", json!({"band": band, "index": index, "element": el}), Some("Change picture"));
     }
 
     /// Adds an element of `kind` to the selected band (the detail band when none is).
@@ -948,17 +965,24 @@ impl Designer {
         }
     }
 
+    /// The Edit menu's entries, "Undo Move element" and "Redo Add element", when there is an
+    /// edit to undo or redo.
+    pub fn menu_steps(&self) -> (Option<String>, Option<String>) {
+        let (undo, redo) = self.session.step_names();
+        (undo.map(|s| tf!("Undo {step}", step = tl!(s))), redo.map(|s| tf!("Redo {step}", step = tl!(s))))
+    }
+
     /// Puts back the report as it was before the last change.
     pub fn undo(&mut self) {
-        if self.run("edit.undo", json!({})).is_some() {
-            self.status = tl!("undone").to_owned();
+        if let Some(r) = self.run("edit.undo", json!({})) {
+            self.status = tf!("undone: {step}", step = tl!(r["step"].as_str().unwrap_or_default()));
         }
     }
 
     /// Does again what was undone.
     pub fn redo(&mut self) {
-        if self.run("edit.redo", json!({})).is_some() {
-            self.status = tl!("redone").to_owned();
+        if let Some(r) = self.run("edit.redo", json!({})) {
+            self.status = tf!("redone: {step}", step = tl!(r["step"].as_str().unwrap_or_default()));
         }
     }
 
