@@ -1271,3 +1271,22 @@ right on screen, so the problem shows only at the warehouse.
   designer shows them in its status line after an export.
 - Not in `report.validate`: the module width depends on the value, which for a field is known only
   when the rows are laid out. A fixed-text barcode could be checked there; on the roadmap.
+
+## Starting at a given label (R2.12)
+
+A sheet of labels used for three parcels yesterday has its first three positions gone. Printing
+today's must start at the fourth, or the sheet is wasted.
+
+- It belongs to the print run, not to the report: the same label report starts at a different
+  position every time. So it is a render option (`"skipLabels": N`, the positions already used),
+  passed to the layout as a reserved render value (`@skip_labels`, like `@printed_at`), not a
+  field of the report file.
+- Counted as the sheet is filled: row by row with `column_order: across`, column by column
+  down. The first label goes into position N + 1 on page one; the next pages are whole sheets.
+  `rows_per_page` counts the skipped positions as used.
+- Only the main report skips (a subreport has no sheet), and an XLSX or CSV has no sheet:
+  `report.render` refuses the option there; the continuous layout drops it.
+- More positions than page one holds is an error rather than a blank first page: it is almost
+  always a typo (a sheet of 24 asked to skip 42).
+- In a single-column report it leaves N rows' room at the top: harmless, and right for a roll of
+  label sheets one label wide.

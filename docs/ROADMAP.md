@@ -146,7 +146,8 @@ Anything marked **decision** waits for a maintainer.
     - [ ] Show the layout's warnings in the designer's preview (today on export and in the CLI)
     - [ ] Warn in `report.validate` for a fixed-text barcode, without rendering
 - [x] R2.12 Labels: detail repeated across a grid of labels per page (§18.5) (#33)
-  - [ ] Start printing at a given label (to reuse a partly used sheet)
+  - [x] Start printing at a given label (to reuse a partly used sheet): `skipLabels`, `--skip-labels`, the print window (#33)
+    - [ ] The same in the designer's PDF export (today in printing, the CLI and `report.render`)
 - [x] R2.13 Golden rendering tests: reference reports whose page count and geometry are checked on every change (§13, §15) (#34)
   - [ ] Add a golden PDF check once PDF export lands (R2.6): page count and text positions read back from the file
 - [x] R2.14 `report.validate` command: structured diagnostics for a definition without rendering it (§11, §15) (#35)

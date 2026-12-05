@@ -564,6 +564,25 @@ mod tests {
     }
 
     #[test]
+    fn renders_and_prints_start_at_a_given_label() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        // Where the first detail row ("Scissor lift", Annecy's first) is drawn.
+        let first_y = |r: &Json| {
+            r["pages"][0]["items"].as_array().and_then(|i| i.iter().find(|i| i["text"] == json!("Scissor lift")).and_then(|i| i["y_mm"].as_f64()))
+        };
+        let plain = s.execute("report.render", &json!({"format": "json"})).unwrap();
+        let skipped = s.execute("report.render", &json!({"format": "json", "skipLabels": 3})).unwrap();
+        // One column: three rows' room is left before the first row, so everything moves down.
+        let (before, after) = (first_y(&plain).unwrap_or(0.0), first_y(&skipped).unwrap_or(0.0));
+        let row = s.report.detail.height_mm;
+        assert!((after - before - 3.0 * row).abs() < 1e-6, "{before} then {after}");
+        assert!(s.execute("report.render", &json!({"format": "xlsx", "skipLabels": 3})).unwrap_err().to_string().contains("label sheet"));
+        assert!(s.execute("report.render", &json!({"skipLabels": -1})).is_err());
+        assert!(s.execute("report.render", &json!({"skipLabels": 100_000})).unwrap_err().to_string().contains("first page holds"));
+    }
+
+    #[test]
     fn renders_the_detail_rows_as_csv() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

@@ -47,7 +47,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "file.print",
         label: "Print",
         menu: "File",
-        params: r#"{"confirm"?: boolean (send the job; without it nothing is printed and the result says what would be), "printer"?: string (default: the system default printer), "copies"?: integer (1 to 99), "collate"?: boolean (default true), "duplex"?: "off" | "long" | "short" (default: the printer's), "grayscale"?: boolean, "fit"?: boolean (shrink to the printer's paper; default: exact size), "pages"?: string ("1-3,5", "8-"), "params"?: {name: value or [values]}, "timeoutSeconds"?: integer}"#,
+        params: r#"{"confirm"?: boolean (send the job; without it nothing is printed and the result says what would be), "printer"?: string (default: the system default printer), "copies"?: integer (1 to 99), "collate"?: boolean (default true), "duplex"?: "off" | "long" | "short" (default: the printer's), "grayscale"?: boolean, "fit"?: boolean (shrink to the printer's paper; default: exact size), "pages"?: string ("1-3,5", "8-"), "skipLabels"?: integer (label positions already used on the first sheet), "params"?: {name: value or [values]}, "timeoutSeconds"?: integer}"#,
         access: Access::External,
         run: file_print,
     },
@@ -287,7 +287,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.render",
         label: "Render",
         menu: "Report",
-        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "csv" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; "csv" (with "dataOnly": true) writes the same rows as CSV text in `csv`, numbers, booleans and dates raw, "separator"?: "," | ";" | "tab" | "|" (default ","); fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
+        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "csv" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; "csv" (with "dataOnly": true) writes the same rows as CSV text in `csv`, numbers, booleans and dates raw, "separator"?: "," | ";" | "tab" | "|" (default ","); fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "skipLabels"?: integer (label positions already used on the first sheet: a partly used sheet of labels), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
         access: Access::Read,
         run: report_render,
     },
@@ -1538,6 +1538,7 @@ fn file_print(s: &mut Session, params: &Json) -> EngineResult<Json> {
     if let Some(now) = now_local() {
         values.insert(reportcraft_layout::PRINTED_AT.to_owned(), now);
     }
+    skip_labels(CMD, params, &mut values)?;
     let files = picture_files(s);
     let mut doc = reportcraft_layout::render_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?;
     let total = doc.pages.len();
@@ -1586,6 +1587,10 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     if pages.is_some() && (format == "xlsx" || format == "csv") {
         return Err(bad("report.render", format!("{format} has no pages: `pages` is for html, pdf, docx and json")));
     }
+    if params.get("skipLabels").is_some_and(|v| !v.is_null()) && (format == "xlsx" || format == "csv") {
+        return Err(bad("report.render", format!("{format} has no label sheet: `skipLabels` is for html, pdf, docx and json")));
+    }
+    skip_labels("report.render", params, &mut values)?;
     let data_only = params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false);
     if format == "csv" && !data_only {
         return Err(bad("report.render", "csv writes the detail rows only: add \"dataOnly\": true"));
@@ -1616,6 +1621,18 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
         "pdf" => render_pdf(s, &doc, &render_limit(s, params)).map(|r| with_layout_warnings(r, &doc)),
         "xlsx" | "docx" => render_office(s, &doc, format, &render_limit(s, params)).map(|r| with_layout_warnings(r, &doc)),
         _ => serde_json::to_value(&doc).map_err(|e| EngineError::Internal(e.to_string())),
+    }
+}
+
+/// Puts `"skipLabels"` (label positions already used on the first sheet) into the render values.
+fn skip_labels(command: &str, params: &Json, values: &mut Params) -> EngineResult<()> {
+    match params.get("skipLabels") {
+        None | Some(Json::Null) => Ok(()),
+        Some(v) => {
+            let n = v.as_u64().filter(|&n| n <= 100_000).ok_or_else(|| bad(command, "`skipLabels` must be a whole number from 0"))?;
+            values.insert(reportcraft_layout::SKIP_LABELS.to_owned(), n.to_string());
+            Ok(())
+        }
     }
 }
 
