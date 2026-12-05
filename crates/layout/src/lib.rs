@@ -391,7 +391,9 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
             w.open.push(OpenGroup { level, start: pos, end });
             if let Some(scope) = order.get(pos..end) {
                 let kept = starting_rows(report, open_from, &ends, pos, level);
-                let following = header_following(report, level, &w, rows_height(report, rows, &order, &group_cols, pos, kept));
+                let innermost = (pos, ends.last().copied().unwrap_or(end));
+                let (height, _) = w.rows_height(&order, &group_cols, (pos, kept), innermost);
+                let following = header_following(report, level, &w, height);
                 w.band_in_keeping(&group.header, Scope::new(scope, Some(row)), &order, following)?;
             }
         }
@@ -400,9 +402,11 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         // A group's first rows stay together when no header took them along.
         let first = if w.marks.len() == placed { starting_rows(report, open_from, &ends, pos, open_from) } else { 0 };
         let kept = first.max(ending_rows(report, &w.open, pos)).max(1);
-        let following = detail_following(report, &w, (kept, rows_height(report, rows, &order, &group_cols, pos, kept)), |p| {
-            closing_after(report, rows, &order, pos + p, &group_cols)
-        });
+        let innermost = w.open.last().map_or((0, order.len()), |g| (g.start, g.end));
+        // A row kept alone needs no measuring: what follows it is all that is asked for.
+        let heights =
+            if kept > 1 { w.rows_height(&order, &group_cols, (pos, kept), innermost) } else { (report.detail.height_mm, report.detail.height_mm) };
+        let following = detail_following(report, &w, (kept, heights), |p| closing_after(report, rows, &order, pos + p, &group_cols));
         w.detail(&report.detail, scope, &order, following)?;
     }
     if !order.is_empty() {
@@ -562,21 +566,6 @@ fn ending_rows(report: &Report, open: &[OpenGroup], pos: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// The height of `count` detail rows from `pos`, with the group footers and headers between them.
-fn rows_height(report: &Report, rows: &RowSet, order: &[usize], group_cols: &[usize], pos: usize, count: usize) -> f64 {
-    let last = pos.saturating_add(count).min(order.len());
-    let mut h = 0.0;
-    for p in pos..last {
-        h += report.detail.height_mm;
-        let (Some(&row), Some(&next)) = (order.get(p), order.get(p + 1)) else { continue };
-        if p + 1 < last {
-            let changed = group_cols.iter().position(|&c| rows.value(row_of(rows, row), c) != rows.value(row_of(rows, next), c));
-            h += report.groups.iter().skip(changed.unwrap_or(group_cols.len())).map(|g| g.footer.height_mm + g.header.height_mm).sum::<f64>();
-        }
-    }
-    h
-}
-
 /// What must fit below the header of the group at `level` for it to stay where it is: the inner
 /// groups' headers and the detail rows kept with it (`rows`, their height; one row when the
 /// header is kept with the next band). A request no page could hold falls back to the latter.
@@ -592,14 +581,13 @@ fn header_following(report: &Report, level: usize, w: &Writer<'_>, rows: f64) ->
 }
 
 /// What must fit below a detail row for it to stay where it is: the rest of the `kept` rows
-/// kept together with it (`height`, its own included) and, with `keep_with_next`, what closes
-/// after the last of them (`closing(n)`: after the row `n` places on). A run no page could hold
-/// falls back to what `keep_with_next` asks for the row alone.
-fn detail_following(report: &Report, w: &Writer<'_>, (kept, height): (usize, f64), closing: impl Fn(usize) -> f64) -> f64 {
-    let detail = report.detail.height_mm;
+/// kept together with it (`height` for all of them, `own` for the row itself) and, with
+/// `keep_with_next`, what closes after the last of them (`closing(n)`: after the row `n` places
+/// on). A run no page could hold falls back to what `keep_with_next` asks for the row alone.
+fn detail_following(report: &Report, w: &Writer<'_>, (kept, (height, own)): (usize, (f64, f64)), closing: impl Fn(usize) -> f64) -> f64 {
     let kwn = report.detail.keep_with_next;
-    let following = (height - detail).max(0.0) + if kwn { closing(kept.saturating_sub(1)) } else { 0.0 };
-    if kept > 1 && detail + following > w.body_bottom() - w.top_after_headers() + EPSILON {
+    let following = (height - own).max(0.0) + if kwn { closing(kept.saturating_sub(1)) } else { 0.0 };
+    if kept > 1 && own + following > w.body_bottom() - w.top_after_headers() + EPSILON {
         return if kwn { closing(0) } else { 0.0 };
     }
     following
@@ -919,6 +907,32 @@ impl<'a> Writer<'a> {
             return 0.0;
         }
         self.fit(band, scope).height
+    }
+
+    /// The height of `count` detail rows from `pos` as they will show (hidden rows take no room,
+    /// text that grows its grown height), with the group footers and headers between them (at
+    /// their design height). `innermost` is the positions of the innermost group `pos` is in,
+    /// which the rows' totals read; a row past it reads its own. Also gives the first row's.
+    fn rows_height(&mut self, order: &[usize], group_cols: &[usize], (pos, count): (usize, usize), innermost: (usize, usize)) -> (f64, f64) {
+        let (report, rows) = (self.report, self.rows);
+        let last = pos.saturating_add(count).min(order.len());
+        let group = order.get(innermost.0..innermost.1);
+        let (mut h, mut first) = (0.0, 0.0);
+        for p in pos..last {
+            let Some(&row) = order.get(p) else { continue };
+            let summary = if (innermost.0..innermost.1).contains(&p) { group } else { None };
+            let own = self.shown_height(&report.detail, Scope { group: summary, ..Scope::new(std::slice::from_ref(&row), Some(row)) });
+            if p == pos {
+                first = own;
+            }
+            h += own;
+            let Some(&next) = order.get(p + 1) else { continue };
+            if p + 1 < last {
+                let changed = group_cols.iter().position(|&c| rows.value(row_of(rows, row), c) != rows.value(row_of(rows, next), c));
+                h += report.groups.iter().skip(changed.unwrap_or(group_cols.len())).map(|g| g.footer.height_mm + g.header.height_mm).sum::<f64>();
+            }
+        }
+        (h, first)
     }
 
     /// The height a group's bands take from `start` to `end` (header, nested groups or detail
@@ -1995,6 +2009,44 @@ mod tests {
         r.groups.clear();
         r.report_footer = Band { height_mm: 12.0, elements: vec![el(Content::Text { text: "all".into() })], ..Band::default() };
         assert_eq!(pages(&r), [vec!["10", "5"], vec!["2.5", "all"]]);
+    }
+
+    #[test]
+    fn rows_kept_together_are_measured_as_they_will_show() {
+        let col = |n: &str| Column { name: n.into(), field_type: FieldType::Text };
+        let data = |note: &str| RowSet {
+            columns: vec![col("g"), col("v"), col("note")],
+            rows: (1..=3).map(|i| vec![Value::Text("A".into()), Value::Text(format!("a{i}")), Value::Text(note.into())]).collect(),
+        };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 40 mm of body: a 15 mm title leaves 25 mm, room for the header and three 5 mm rows as
+        // designed, but not when each row's note wraps.
+        r.report_header = Band { height_mm: 15.0, elements: vec![el(Content::Text { text: "R".into() })], ..Band::default() };
+        r.detail = Band {
+            height_mm: 5.0,
+            elements: vec![
+                el(Content::Field { field: "v".into() }),
+                Element { x_mm: 30.0, width_mm: 30.0, can_grow: true, ..el(Content::Field { field: "note".into() }) },
+            ],
+            ..Band::default()
+        };
+        r.groups.push(Group {
+            field: "g".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: Some(3),
+            header: Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "g".into() })], ..Band::default() },
+            footer: Band::default(),
+        });
+        let header_page = |d: &RowSet| layout(&r, d, &Params::new()).unwrap().pages.iter().position(|p| p.items.iter().any(|i| i.text == "A"));
+        assert_eq!(header_page(&data("short")), Some(0), "as designed, it fits");
+        let note = "a note that wraps on two lines";
+        assert!(measure::wrap(note, 30.0, 10.0, false, 10).len() == 2);
+        assert_eq!(header_page(&data(note)), Some(1), "grown, the header takes its three rows to the next page");
     }
 
     #[test]

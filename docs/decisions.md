@@ -1203,9 +1203,12 @@ call the in-between "widow and orphan control"; report tools let a group keep a 
 - Where it ends, the row that starts the last N moves on when they don't fit after it, but only
   when at least N rows come before it in the group: otherwise the move would leave the start short.
   With `keep_with_next` on the detail band, the footers closing after the last row come too.
-- Heights are estimated from the bands' design heights, with the footers and headers of inner
-  groups that fall between the rows, as `keep_together` and `keep_with_next` do. Rows that grow can
-  still split a run; measuring them first is on the roadmap.
+- Heights are estimated with the footers and headers of inner groups that fall between the rows.
+  Since the follow-up the rows themselves are measured as they will show, by the writer that lays
+  them out: a hidden row takes no room, a row whose text grows its grown height; the room asked
+  below a row is the rest of the run after its own laid-out height, so a grown row doesn't ask for
+  its growth twice. A row kept alone (no `min_rows` run) isn't measured, so reports without the
+  option cost nothing more. The footers and headers between rows are still at design height.
 - A request no page could hold (a header and 50 rows on an A6) is left out rather than moving the
   band to a page where it fails again: the layout falls back to what `keep_with_next` asks.
 - Labels across have no "page bottom" for a row, so `min_rows` is ignored there, and

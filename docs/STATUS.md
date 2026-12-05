@@ -139,7 +139,7 @@
   text its grown height), repeat its header on the pages it continues on, start each group
   on a new page, keep at least N of a group's rows together where it starts (with its header) and
   where it ends (`min_rows`: widow and orphan control, "rows together" in the designer's structure
-  window); never a blank page or an endless break. `report.validate` warns about
+  window; rows measured as they will show, grown or hidden); never a blank page or an endless break. `report.validate` warns about
   `keep_with_next` where it is ignored (page bands, footers), and `min_rows` in labels across.
 - `report.validate` / `reportcraft-cli validate`: every error and warning with its location (unknown
   fields, text totals, undeclared parameters, elements past the margin or their band, totals in page
@@ -329,7 +329,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 318 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 319 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
