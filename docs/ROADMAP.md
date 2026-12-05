@@ -95,7 +95,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] Text colour and background on text elements, fixed or from a formula
   - [x] DOCX: fill an element's whole box with its background
 - [x] R2.5 Sub-reports (#11)
-  - [ ] Repeat a subreport's header on the pages it continues on
+  - [x] Repeat a subreport's header on the pages it continues on: `repeat_header` (#11)
+    - [ ] The subreport's options in the designer (dataset, links, hide when empty, repeat header)
   - [ ] Expose a subreport's totals to the parent (§8 "results to the parent")
   - [ ] Pass parent fields to the subreport's query as parameters (one query per parent row), besides links
   - [ ] Subreports in labels (columns across) and in page headers/footers

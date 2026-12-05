@@ -228,6 +228,20 @@ under the element. Page numbers stay in the main report (a subreport has no page
 and nesting is capped at three reports. With no matching rows a subreport is hidden by default,
 or shows its headers and footers with zero totals (`hide_when_empty: false`).
 
+## A subreport repeats its report header, not a page header (R2.5)
+
+A list of payments that runs over three pages should show its column titles on each. A group
+has `repeat_header`; a subreport gets the same option, with the same name.
+
+- What is repeated is the subreport's **report header**: that is where its column titles are,
+  since a subreport has no page header (it is laid out on an endless page, and the main report
+  keeps the page header and footer). Using its page header band instead would have changed
+  reports that have one today and see it ignored.
+- The child's layout says how many of its blocks the report header made; the parent keeps a copy
+  of them and places them first on each page or column it moves to while placing the rest. A
+  header that itself moves to the next page (kept with its first line) is not printed twice there.
+- Off by default and left out of the file when off, so reports read before lay out as they did.
+
 ## PDF goes through craft-pdf; fonts are found, not shipped (R2.6)
 
 The PDF writer is its own crate (L4) over `layout::Document`, like the HTML writer, and uses the

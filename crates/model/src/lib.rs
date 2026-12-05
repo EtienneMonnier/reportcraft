@@ -608,6 +608,10 @@ pub enum Content {
         /// With no matching rows, show nothing (else its headers and footers, totals at zero).
         #[serde(default = "yes")]
         hide_when_empty: bool,
+        /// Its report header (column titles) printed again at the top of each page or column
+        /// the subreport continues on.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat_header: bool,
     },
 }
 
@@ -1633,7 +1637,7 @@ mod tests {
                 height_mm: 5.0,
                 style: TextStyle::default(),
                 format: None,
-                content: Content::Subreport { report: Box::new(sub), dataset: "lines".into(), links, hide_when_empty: true },
+                content: Content::Subreport { report: Box::new(sub), dataset: "lines".into(), links, hide_when_empty: true, repeat_header: false },
                 visible_if: None,
                 background_formula: None,
                 color_formula: None,

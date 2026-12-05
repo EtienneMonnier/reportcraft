@@ -1036,6 +1036,7 @@ fn subreports() {
                     dataset: "rentals".into(),
                     links: vec![SubreportLink { parent: "id".into(), child: "customer".into() }],
                     hide_when_empty: true,
+                    repeat_header: false,
                 },
                 visible_if: None,
                 background_formula: None,
