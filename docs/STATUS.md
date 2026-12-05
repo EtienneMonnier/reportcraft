@@ -134,7 +134,8 @@
 - Labels: `column_order: across` fills a row of columns with detail bands, then the next row;
   group headers and footers start a new row. A partly used sheet: `"skipLabels": N` in
   `report.render` and `file.print` (`--skip-labels N` in the CLI, "Labels already used" in the
-  designer's print window) leaves the first N positions of page one empty, row by row across or
+  designer's print window, and in its File menu for the PDF, HTML and Word exports of a report in
+  columns) leaves the first N positions of page one empty, row by row across or
   column by column down; more than the page holds is an error.
 - Group pagination: a group header kept with its first row (`keep_with_next`: never alone at the
   bottom of a page or column), a detail band kept with what closes after a group's last row (its
@@ -339,7 +340,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 329 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 330 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
