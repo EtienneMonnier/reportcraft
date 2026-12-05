@@ -976,9 +976,8 @@ Two formats complete the ones on fields: `boolean` writes a true or false value 
   identifier such as `Ref. 1042` shouldn't get a thousands separator), in upper, lower or title
   case (title case as the `PROPER` formula writes it), between a prefix and a suffix. A blank value
   stays blank, without them, so `Tel. ` doesn't show alone.
-- Both write words, so XLSX gets the words as text, as the report shows them, rather than a
-  typed boolean or number: Excel can't show a boolean under a format of its own, and a number
-  with a prefix is a label. Typed booleans in XLSX are on the roadmap.
+- Text writes words, so XLSX gets the words as text, as the report shows them, rather than a
+  typed number: a number with a prefix is a label. Yes/no is typed in XLSX since then (below).
 - `report.check` warns when a yes/no format is on a numeric column (it won't apply), and the
   format's texts are at most 200 characters.
 
@@ -1300,6 +1299,23 @@ today's must start at the fourth, or the sheet is wasted.
   always a typo (a sheet of 24 asked to skip 42).
 - In a single-column report it leaves N rows' room at the top: harmless, and right for a roll of
   label sheets one label wide.
+
+## Yes/no typed in XLSX (R2.1)
+
+A yes/no column written as the words `Oui`/`Non` reads right in Excel but can't be counted or
+summed, and a filter lists words that change with the report's language.
+
+- Excel shows no number format on a TRUE/FALSE cell: a boolean cell would say `VRAI`/`FAUX` in a
+  French Excel, not the report's words, and a tick format (`✓` or nothing) can't be shown at all.
+  So a yes/no value is written as 1 or 0 under the format `"Oui";"Oui";"Non"` (positive; negative;
+  zero): it shows the report's words, filters on them, and `SUM` counts the yeses.
+- The layout keeps the value typed (`Value::Bool`, from a boolean, 1 or 0, or `true`/`false`)
+  with the words resolved in the report's language, so the XLSX writer needs no locale. A value
+  yes/no can't read (`maybe`) stays untyped text, as the report writes it.
+- Quotes and backslashes in the words can't be written inside an Excel format literal: they are
+  left out of the format (the PDF still shows them).
+- The data-only XLSX does the same per cell. The data-only CSV writes the value raw, `TRUE` or
+  `FALSE`, like the other raw values (it wrote the words before).
 
 ## Dates stored as numbers (R2.1)
 

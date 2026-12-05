@@ -158,6 +158,11 @@ fn write_value(sheet: &mut Worksheet, row: u32, col: u16, cell: &TableCell, form
     match cell.cell.as_ref().map(|c| (&c.value, c.format.as_ref())) {
         Some((Value::Int(i), _)) => sheet.write_number_with_format(row, col, *i as f64, format)?,
         Some((Value::Number(n), _)) if n.is_finite() => sheet.write_number_with_format(row, col, *n, format)?,
+        // Yes/no: 1 or 0 under a format showing the report's words (the column's may not name them).
+        Some((Value::Bool(b), Some(f @ Format::Boolean { .. }))) => match excel_format(f) {
+            Some(code) => sheet.write_number_with_format(row, col, f64::from(u8::from(*b)), &format.clone().set_num_format(code))?,
+            None => sheet.write_boolean_with_format(row, col, *b, format)?,
+        },
         Some((Value::Bool(b), _)) => sheet.write_boolean_with_format(row, col, *b, format)?,
         Some((Value::Text(t), Some(Format::Date { .. }))) if dated => match date(t) {
             Some(dt) => sheet.write_datetime_with_format(row, col, dt, format)?,
@@ -264,6 +269,10 @@ fn write_cell(sheet: &mut Worksheet, row: u32, col: u16, items: &[&Item], middle
     match cell.map(|c| (&c.value, c.format.as_ref())) {
         Some((Value::Int(i), _)) => sheet.write_number_with_format(row, col, *i as f64, &format)?,
         Some((Value::Number(n), _)) if n.is_finite() => sheet.write_number_with_format(row, col, *n, &format)?,
+        // Excel shows no number format on TRUE/FALSE: a yes/no is 1 or 0 under one showing the words.
+        Some((Value::Bool(b), Some(Format::Boolean { .. }))) if num_format.is_some() => {
+            sheet.write_number_with_format(row, col, f64::from(u8::from(*b)), &format)?
+        }
         Some((Value::Bool(b), _)) => sheet.write_boolean_with_format(row, col, *b, &format)?,
         Some((Value::Text(t), Some(Format::Date { .. }))) if num_format.is_some() => match date(t) {
             Some(dt) => sheet.write_datetime_with_format(row, col, dt, &format)?,
@@ -300,6 +309,12 @@ pub(crate) fn excel_format(format: &Format) -> Option<String> {
         }
         Format::Percent { decimals: d } => format!("0{}%", decimals(*d)),
         Format::Date { pattern, .. } => excel_date(pattern.as_deref().unwrap_or("%Y-%m-%d"))?,
+        // A 1 or 0 shown as the report's words: "Yes";"Yes";"No" (positive; negative; zero).
+        Format::Boolean { true_text: Some(yes), false_text: Some(no) } => {
+            let literal = |t: &str| t.chars().filter(|c| *c != '"' && *c != '\\' && !c.is_control()).collect::<String>();
+            let (yes, no) = (literal(yes), literal(no));
+            format!("\"{yes}\";\"{yes}\";\"{no}\"")
+        }
         // Written as the words the report shows.
         Format::Boolean { .. } | Format::Text { .. } => return None,
     })

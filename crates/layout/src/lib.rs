@@ -1615,8 +1615,17 @@ impl<'a> Writer<'a> {
             _ => value,
         };
         let text = format::write(&value, format, &self.locale);
-        // Yes/no and text formats write words: spreadsheets get the words, as the report shows.
-        let words = matches!(format, Some(reportcraft_model::Format::Boolean { .. } | reportcraft_model::Format::Text { .. }));
+        // A yes/no value stays a boolean for spreadsheets, with the words this report shows on
+        // each side (the language's when the format names none), so Excel can show them too.
+        if let Some(reportcraft_model::Format::Boolean { true_text, false_text }) = format {
+            let words = reportcraft_model::Format::Boolean {
+                true_text: Some(true_text.clone().unwrap_or_else(|| self.locale.yes.to_owned())),
+                false_text: Some(false_text.clone().unwrap_or_else(|| self.locale.no.to_owned())),
+            };
+            return (text, format::truth(&value).map(|b| Cell { value: Value::Bool(b), format: Some(words) }));
+        }
+        // A text format writes words: spreadsheets get them, as the report shows.
+        let words = matches!(format, Some(reportcraft_model::Format::Text { .. }));
         let keep = match &value {
             Value::Int(_) | Value::Number(_) | Value::Bool(_) => !words,
             Value::Text(_) => matches!(format, Some(reportcraft_model::Format::Date { .. })),
