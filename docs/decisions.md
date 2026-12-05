@@ -1457,3 +1457,15 @@ print what is still due, total it per customer, or hide paid invoices.
   `[total] - [paid]` stays a number. An average, minimum or maximum over no rows stays blank.
 - Rows are matched by the same link keys as the subreport's layout (`1` matches `"1"`, a
   missing value matches nothing).
+
+## Labels already used, in the designer's exports (R2.12)
+
+Printing could start at label N; a PDF exported from the designer to print later couldn't.
+
+- The File menu shows "Labels already used" beside the pages, only for a report in columns: on a
+  report in one column the setting would leave blank rows at the top, which nobody asks for.
+- It applies to the PDF, HTML and Word exports and is left out of Excel (a continuous sheet has
+  no label positions): `report.render` refuses `skipLabels` with xlsx, and the menu shouldn't make
+  an export fail for a setting meant for another format.
+- It is kept apart from the print window's own setting: an export made now and a print made later
+  are often for different sheets.

@@ -716,3 +716,34 @@ fn a_subreport_hands_its_results_to_the_report() {
     assert!(d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el})).is_some(), "{}", d.status());
     assert!(d.session().report.subreport_results().is_empty());
 }
+
+#[test]
+fn exports_of_a_label_sheet_skip_the_labels_already_used() {
+    let dir = std::env::temp_dir().join(format!("rc-export-labels-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let html = dir.join("r.html");
+    let export = |d: &mut Designer| {
+        d.export("html", &html);
+        let ok = d.status().starts_with("exported");
+        (ok, std::fs::read_to_string(&html).unwrap_or_default())
+    };
+    // Not a sheet of labels: the setting doesn't apply.
+    d.set_export_skip_labels(100_000);
+    assert!(export(&mut d).0, "{}", d.status());
+    assert!(d.run("report.setProperties", serde_json::json!({"page": {"columns": 3}})).is_some(), "{}", d.status());
+    // More labels than the first sheet holds: the engine refuses, so the setting reached it.
+    let (ok, _) = export(&mut d);
+    assert!(!ok && d.status().contains("labels to skip"), "{}", d.status());
+    d.set_export_skip_labels(0);
+    let (_, full) = export(&mut d);
+    d.set_export_skip_labels(2);
+    let (ok, skipped) = export(&mut d);
+    assert!(ok, "{}", d.status());
+    assert_ne!(full, skipped, "the labels moved");
+    // Excel has no labels: the setting is left out rather than refused.
+    d.export("xlsx", &dir.join("r.xlsx"));
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -105,6 +105,9 @@ pub struct Designer {
     param_values: std::collections::BTreeMap<String, String>,
     /// The pages the PDF, HTML and Word exports keep ("1-3,5"); empty for all.
     export_pages: String,
+    /// Label positions already used on the first sheet, for the PDF, HTML and Word exports of a
+    /// report in columns (a sheet of labels).
+    export_skip_labels: u32,
     print: Option<forms::Print>,
     connections: Option<forms::Connections>,
 }
@@ -135,6 +138,7 @@ impl Designer {
             structure: None,
             param_values: std::collections::BTreeMap::new(),
             export_pages: String::new(),
+            export_skip_labels: 0,
             print: None,
             connections: None,
         }
@@ -358,13 +362,17 @@ impl Designer {
     }
 
     /// Exports the report as `format` (`pdf`, `html`, `xlsx`, `docx`) to `path`; the PDF, HTML
-    /// and Word files keep the pages set with [`Self::set_export_pages`].
+    /// and Word files keep the pages set with [`Self::set_export_pages`], and a sheet of labels
+    /// starts after the labels set with [`Self::set_export_skip_labels`].
     pub fn export(&mut self, format: &str, path: &Path) {
         let mut params = json!({"format": format});
         let pages = self.export_pages.trim();
-        // An Excel sheet is continuous: it has no pages to pick from.
+        // An Excel sheet is continuous: it has no pages to pick from, nor labels to skip.
         if !pages.is_empty() && format != "xlsx" {
             params["pages"] = json!(pages);
+        }
+        if self.export_skip_labels > 0 && self.is_label_sheet() && format != "xlsx" {
+            params["skipLabels"] = json!(self.export_skip_labels);
         }
         self.export_with(params, path);
     }
@@ -372,6 +380,16 @@ impl Designer {
     /// The pages the next PDF, HTML and Word exports keep ("1-3,5", "8-"); empty for all.
     pub fn set_export_pages(&mut self, pages: &str) {
         pages.clone_into(&mut self.export_pages);
+    }
+
+    /// The label positions the next PDF, HTML and Word exports of a sheet of labels leave empty.
+    pub fn set_export_skip_labels(&mut self, n: u32) {
+        self.export_skip_labels = n;
+    }
+
+    /// Whether the report prints in columns, as a sheet of labels does.
+    fn is_label_sheet(&self) -> bool {
+        self.session.report.page.columns > 1
     }
 
     /// Exports the report's detail rows alone, as an Excel table (`xlsx`) or CSV (`csv`), to `path`.
@@ -646,6 +664,13 @@ impl Designer {
                     ui.add(egui::TextEdit::singleline(&mut self.export_pages).hint_text(tl!("all, or 1-3,5")).desired_width(90.0))
                         .on_hover_text(tl!("the pages the PDF, HTML and Word exports keep"));
                 });
+                if self.is_label_sheet() {
+                    ui.horizontal(|ui| {
+                        ui.label(tl!("Labels already used"))
+                            .on_hover_text(tl!("on a partly used sheet of labels: the first label goes into the next position"));
+                        ui.add(egui::DragValue::new(&mut self.export_skip_labels).range(0..=999));
+                    });
+                }
                 for (label, format) in [("Export PDF…", "pdf"), ("Export HTML…", "html"), ("Export Word…", "docx"), ("Export Excel…", "xlsx")]
                 {
                     if ui.button(tl!(label)).clicked()
