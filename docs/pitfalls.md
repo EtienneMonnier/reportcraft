@@ -27,3 +27,5 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
 - **egui's built-in fonts lack many symbols**: `✕` (U+2715) and other dingbats are drawn as an
   empty box. Use characters from Latin-1 or common punctuation (`×`, `·`, `…`), and check a new
   symbol on a screenshot (`reportcraft --control PORT`, then `reportcraft-cli send PORT ui.screenshot '{"path": "x.ppm"}'`).
+- **docx-rs `Paragraph::h_space`/`v_space` write `w:h_space`/`w:v_space`**, which Word doesn't
+  know (the schema says `w:hSpace`/`w:vSpace`): leave them unset on frames.

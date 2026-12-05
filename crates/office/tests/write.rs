@@ -296,6 +296,40 @@ fn docx_draws_backgrounds_lines_boxes_and_barcodes_behind_the_text() {
 }
 
 #[test]
+fn docx_writes_a_dashboard_page_with_frames_and_keeps_reports_flowing() {
+    use reportcraft_layout::{Document, Item, Page};
+    let text = |x: f64, y: f64, size_pt: f64, t: &str| Item {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 40.0,
+        height_mm: size_pt * 0.45,
+        style: TextStyle { size_pt, ..TextStyle::default() },
+        text: t.into(),
+        shape: None,
+        cell: None,
+        pick: None,
+    };
+    // A 40 pt total at 20 mm (ending near 37 mm) beside a slicer's lines at 22, 27 and 32 mm: a
+    // flow would push the lines below the total.
+    let dashboard = Page { items: vec![text(60.0, 20.0, 40.0, "2 480,50"), text(10.0, 22.0, 10.0, "Annecy"), text(10.0, 27.0, 10.0, "Lyon")] };
+    // A title set a little tight over its subtitle (pushed less than 2 mm) stays a flow.
+    let report = Page { items: vec![text(10.0, 10.0, 18.0, "Rentals"), text(10.0, 16.0, 10.0, "October")] };
+    let doc = |pages| Document { title: "t".into(), width_mm: 210.0, height_mm: 297.0, margin_mm: 10.0, pages, warnings: Vec::new() };
+    let xml = part(&to_docx(&doc(vec![report.clone(), dashboard]), &Cancel::default()).unwrap().bytes, "word/document.xml");
+    // The dashboard's three texts are frames placed from the page's corner; the report's are not.
+    assert_eq!(xml.matches("<w:framePr").count(), 3, "{xml}");
+    let lyon = xml.split("<w:p ").find(|p| p.contains(">Lyon<")).unwrap();
+    assert!(lyon.contains("w:hAnchor=\"page\"") && lyon.contains("w:vAnchor=\"page\""), "{lyon}");
+    assert!(lyon.contains("w:x=\"567\"") && lyon.contains("w:y=\"1531\""), "10 mm and 27 mm in twips: {lyon}");
+    let october = xml.split("<w:p ").find(|p| p.contains(">October<")).unwrap();
+    assert!(!october.contains("framePr"), "{october}");
+    // The second page still starts on a page of its own, with its break on the empty anchor.
+    assert_eq!(xml.matches("<w:pageBreakBefore").count(), 1);
+    let single = part(&to_docx(&doc(vec![report]), &Cancel::default()).unwrap().bytes, "word/document.xml");
+    assert!(!single.contains("framePr"));
+}
+
+#[test]
 fn docx_draws_chart_wedges_as_pictures() {
     let (mut r, rows) = report();
     r.detail.elements.retain(|e| !matches!(e.content, Content::Line { .. }));

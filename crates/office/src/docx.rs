@@ -1,6 +1,10 @@
 //! A laid-out report to a DOCX document that keeps its pages: one paragraph per line of text,
 //! with an exact height that puts it where the layout did, and a tab stop per item (left, right
 //! or centred, as the item is aligned). The result stays editable text in Word or WordCraft.
+//!
+//! A page whose lines overlap (a dashboard: a tall KPI total beside a slicer's lines) can't be a
+//! flow of paragraphs, as each line would start below the last: its texts are frames instead
+//! (`w:framePr`), each placed from the page's corner where the layout put it.
 
 use docx_rs::{
     AlignmentType, Docx, LineSpacing, LineSpacingType, PageMargin, Paragraph, Pic, RelativeFromHType, RelativeFromVType, Run, RunFonts, Tab,
@@ -19,6 +23,9 @@ const TWIPS_PER_MM: f64 = 1440.0 / 25.4;
 const LINE_HEIGHT: f64 = 1.2;
 /// Millimetres per point.
 const MM_PER_PT: f64 = 25.4 / 72.0;
+/// How far the flow may push a line below its place before the page is written with frames: a
+/// title set a little tight above its subtitle stays a flow of editable paragraphs.
+const TOLERATED_SHIFT_MM: f64 = 2.0;
 /// Room kept free above the bottom margin, so rounding never pushes a page's last line onto a
 /// page of its own.
 const BOTTOM_SLACK_MM: f64 = 3.0;
@@ -56,21 +63,13 @@ pub fn to_docx(doc: &Document, cancel: &Cancel) -> Result<Output> {
         let (lines, _) = page_lines(&page.items);
         let (pictures, undrawn) = page_pictures(&page.items, n, &mut pngs);
         skipped += undrawn;
-        let mut bottom = margin;
-        let mut paragraphs: Vec<Paragraph> = lines
-            .iter()
-            .map(|line| {
-                // The line's text sits at the bottom of its paragraph: the paragraph ends one text
-                // line below the items' top.
-                let size = line.iter().map(|it| it.style.size_pt).fold(1.0, f64::max);
-                let text_height = size * LINE_HEIGHT * MM_PER_PT;
-                let top = line.first().map_or(bottom, |it| it.y_mm);
-                let end = (top + text_height).max(bottom + text_height);
-                let height = end - bottom;
-                bottom = end;
-                line_paragraph(line, margin, height)
-            })
-            .collect();
+        let mut paragraphs = if overlaps(&lines, margin) {
+            // An empty first paragraph holds the page break and the pictures; the texts float.
+            let anchor = Paragraph::new().line_spacing(exact(0.1));
+            std::iter::once(anchor).chain(lines.iter().flatten().map(|it| framed(it))).collect()
+        } else {
+            flow(&lines, margin)
+        };
         if paragraphs.is_empty() {
             paragraphs.push(Paragraph::new().line_spacing(exact(1.0)));
         }
@@ -89,6 +88,78 @@ pub fn to_docx(doc: &Document, cancel: &Cancel) -> Result<Output> {
     let mut buffer = std::io::Cursor::new(Vec::new());
     xml.pack(&mut buffer).map_err(|e| Error::Invalid(format!("DOCX: {e}")))?;
     Ok(Output { bytes: buffer.into_inner(), warnings: skipped_warning(skipped, "DOCX") })
+}
+
+/// The height of a line of text of `size_pt`.
+fn text_height(size_pt: f64) -> f64 {
+    size_pt * LINE_HEIGHT * MM_PER_PT
+}
+
+/// Whether a flow of paragraphs would push a line of the page well below its place, because the
+/// lines before it end lower than it starts.
+fn overlaps(lines: &[Vec<&Item>], margin: f64) -> bool {
+    let mut bottom = margin;
+    for line in lines {
+        let top = line.first().map_or(bottom, |it| it.y_mm);
+        if bottom - top > TOLERATED_SHIFT_MM {
+            return true;
+        }
+        bottom = bottom.max(top) + text_height(line.iter().map(|it| it.style.size_pt).fold(1.0, f64::max));
+    }
+    false
+}
+
+/// The page's lines as paragraphs, one below the other.
+fn flow(lines: &[Vec<&Item>], margin: f64) -> Vec<Paragraph> {
+    let mut bottom = margin;
+    lines
+        .iter()
+        .map(|line| {
+            // The line's text sits at the bottom of its paragraph: the paragraph ends one text
+            // line below the items' top.
+            let height = text_height(line.iter().map(|it| it.style.size_pt).fold(1.0, f64::max));
+            let top = line.first().map_or(bottom, |it| it.y_mm);
+            let end = (top + height).max(bottom + height);
+            let paragraph_height = end - bottom;
+            bottom = end;
+            line_paragraph(line, margin, paragraph_height)
+        })
+        .collect()
+}
+
+/// One text as a frame at its place on the page, as wide as its box and at least one line high.
+fn framed(it: &Item) -> Paragraph {
+    let height = text_height(it.style.size_pt);
+    let align = match it.style.align {
+        Align::Left => AlignmentType::Left,
+        Align::Center => AlignmentType::Center,
+        Align::Right => AlignmentType::Right,
+    };
+    Paragraph::new()
+        .line_spacing(exact(height))
+        .widow_control(false)
+        .align(align)
+        .frame_x(twips(it.x_mm))
+        .frame_y(twips(it.y_mm))
+        .frame_width(u32::try_from(twips(it.width_mm.max(1.0))).unwrap_or(1))
+        .frame_height(u32::try_from(twips(it.height_mm.max(height))).unwrap_or(1))
+        .h_rule("atLeast")
+        .h_anchor("page")
+        .v_anchor("page")
+        .wrap("around")
+        .add_run(run_of(it))
+}
+
+/// An item's text as a run, in its size, weight and colour.
+fn run_of(it: &Item) -> Run {
+    let mut run = Run::new().size((it.style.size_pt * 2.0).round().clamp(2.0, 3_276.0) as usize).add_text(it.text.replace(['\n', '\r'], " "));
+    if it.style.bold {
+        run = run.bold();
+    }
+    if let Some(c) = it.style.color {
+        run = run.color(c.hex());
+    }
+    run
 }
 
 /// An exact line height, no space before or after.
@@ -129,15 +200,8 @@ fn line_paragraph(line: &[&Item], margin: f64, height_mm: f64) -> Paragraph {
         if !starts_at_margin {
             p = p.add_run(Run::new().add_tab());
         }
-        let mut run = Run::new().size((it.style.size_pt * 2.0).round().clamp(2.0, 3_276.0) as usize).add_text(it.text.replace(['\n', '\r'], " "));
-        if it.style.bold {
-            run = run.bold();
-        }
-        if let Some(c) = it.style.color {
-            run = run.color(c.hex());
-        }
         // The background is a picture behind the whole box (see `page_pictures`).
-        p = p.add_run(run);
+        p = p.add_run(run_of(it));
     }
     p
 }
