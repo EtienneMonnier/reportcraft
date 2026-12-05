@@ -670,3 +670,49 @@ fn a_subreport_shows_its_dataset_links_and_options() {
     assert!(d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el})).is_some(), "{}", d.status());
     assert!(matches!(&d.session().report.report_footer.elements[index].content, reportcraft_model::Content::Subreport { repeat_header: true, .. }));
 }
+
+#[test]
+fn a_subreport_hands_its_results_to_the_report() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let csv = "branch,paid\nLyon,120\nGrenoble,80\nLyon,30\n";
+    assert!(d.run("data.loadCsv", serde_json::json!({"csv": csv, "dataset": "payments"})).is_some(), "{}", d.status());
+    let sub = serde_json::json!({"band": "detail", "element": {"x_mm": 0, "y_mm": 0, "width_mm": 80, "height_mm": 5,
+        "content": {"kind": "subreport", "dataset": "payments", "links": [{"parent": "branch", "child": "branch"}],
+            "results": [{"name": "paid_total", "function": "sum", "field": "paid"}],
+            "report": reportcraft_model::Report::new("payments")}}});
+    assert!(d.run("report.addElement", sub).is_some(), "{}", d.status());
+    let shown = serde_json::json!({"band": "report_footer", "element": {"x_mm": 0, "y_mm": 0, "width_mm": 80, "height_mm": 5,
+        "content": {"kind": "formula", "expression": "\"paid: \" & MAX([paid_total])"}}});
+    assert!(d.run("report.addElement", shown).is_some(), "{}", d.status());
+    assert!(d.field_names().contains(&"paid_total".to_owned()), "a field of the report");
+    let index = d.session().report.detail.elements.len() - 1;
+    d.selected = Some(("detail".into(), index));
+    d.sync_draft();
+    let ctx = egui::Context::default();
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
+    let mut out = ctx.run_ui(input, |ui| d.ui(ui));
+    out.textures_delta.clear();
+    let texts: Vec<String> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    for wanted in ["paid_total", "Add a result", "Subreport results"] {
+        assert!(texts.iter().any(|t| t == wanted), "{wanted} in {texts:?}");
+    }
+    // Lyon's payments, 120 + 30, are the largest result.
+    let preview =
+        d.preview().map(|doc| doc.pages.iter().flat_map(|p| p.items.iter().map(|i| i.text.clone())).collect::<Vec<_>>()).unwrap_or_default();
+    assert!(preview.iter().any(|t| t == "paid: 150"), "{preview:?}");
+    // Taking them off is one command, as any edit of the panel.
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the subreport is selected") };
+    if let reportcraft_model::Content::Subreport { results, .. } = &mut el.content {
+        results.clear();
+    }
+    assert!(d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el})).is_some(), "{}", d.status());
+    assert!(d.session().report.subreport_results().is_empty());
+}

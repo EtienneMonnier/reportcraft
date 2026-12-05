@@ -1037,6 +1037,7 @@ fn subreports() {
                     links: vec![SubreportLink { parent: "id".into(), child: "customer".into() }],
                     hide_when_empty: true,
                     repeat_header: false,
+                    results: Vec::new(),
                 },
                 visible_if: None,
                 background_formula: None,

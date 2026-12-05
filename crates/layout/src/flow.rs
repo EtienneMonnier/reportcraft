@@ -202,6 +202,7 @@ mod tests {
             links: Vec::new(),
             hide_when_empty: false,
             repeat_header: false,
+            results: Vec::new(),
         };
         let band = Band {
             height_mm: 10.0,

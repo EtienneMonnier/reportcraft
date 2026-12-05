@@ -176,7 +176,12 @@
   `repeat_header` prints its report header (column titles) again at the top of each page or
   column it continues on. The designer's properties set its dataset (among those loaded), its
   links (a dataset column = a field of the report) and both options. `report.validate` checks subreport fields and links against the datasets; `data.preview` shows
-  a dataset's rows.
+  a dataset's rows. A subreport hands its parent totals of the rows it shows for each parent
+  row (`results`: `{"name": "paid", "function": "sum", "field": "amount"}`, the field a dataset
+  column or one of its own formulas): fields of the parent's rows, computed before its named
+  formulas, so `[total] - [paid]`, group totals, sorting and conditions read them (a sum or
+  count over no rows is 0). Set in the designer under the subreport's links ("Add a result"),
+  listed with the fields; `report.evaluateFormula` sees them.
 - Query cache: a load with `cacheSeconds` reuses the same query's rows (same source, SQL, values
   and limits) read less than that long ago; at most 8 results and 1 GiB are kept, for the session
   (`data.clearCache`). Loads and `report.render` answer `refreshedAt`; reports can show it
@@ -334,7 +339,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 327 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 329 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

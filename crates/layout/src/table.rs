@@ -6,7 +6,7 @@ use reportcraft_core::{Cancel, Error, Result, RowSet, Value};
 use reportcraft_model::{Band, Content, Element, Format, Report};
 use serde::{Deserialize, Serialize};
 
-use crate::{Cell, Context, Datasets, NoPictureFiles, Params, Scope, Writer, formula, group_end, sorted_rows};
+use crate::{Cell, Context, Datasets, NoPictureFiles, Params, Scope, Writer, group_end, sorted_rows};
 
 /// The detail rows of a report as a table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,7 +95,7 @@ enum Source<'a> {
 /// name (or the formula).
 pub fn detail_table(report: &Report, rows: &RowSet, datasets: &Datasets, params: &Params, cancel: &Cancel) -> Result<DataTable> {
     report.validate()?;
-    let computed = formula::with_formulas(report, rows, params, cancel)?;
+    let computed = crate::results::prepared(report, rows, datasets, params, cancel)?;
     let rows = computed.as_ref().unwrap_or(rows);
     let group_cols = report
         .groups

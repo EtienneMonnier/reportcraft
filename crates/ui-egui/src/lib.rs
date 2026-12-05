@@ -743,10 +743,12 @@ impl Designer {
         });
     }
 
-    /// The fields a report can show: the data's columns and the named formulas.
+    /// The fields a report can show: the data's columns, its subreports' results and the named
+    /// formulas.
     fn field_names(&self) -> Vec<String> {
+        let report = &self.session.report;
         let columns = self.session.rows.columns.iter().map(|c| c.name.clone());
-        columns.chain(self.session.report.formulas.iter().map(|f| f.name.clone())).collect()
+        columns.chain(report.subreport_results().into_iter().map(|r| r.name.clone())).chain(report.formulas.iter().map(|f| f.name.clone())).collect()
     }
 
     /// The field list: drag a field or a parameter onto a band.
@@ -768,6 +770,15 @@ impl Designer {
                 reportcraft_core::FieldType::Bool => tl!("yes/no"),
             };
             drag(ui, &c.name, format!("{}  ·  {kind}", c.name), canvas::FieldDrop::Field(c.name.clone()));
+        }
+        let results = self.session.report.subreport_results();
+        if !results.is_empty() {
+            ui.separator();
+            ui.label(tl!("Subreport results"));
+            for r in results {
+                let text = format!("{} = {}([{}])", r.name, canvas::aggregate_name(r.function), r.field);
+                drag(ui, &r.name, text, canvas::FieldDrop::Field(r.name.clone()));
+            }
         }
         if !self.session.report.formulas.is_empty() {
             ui.separator();
