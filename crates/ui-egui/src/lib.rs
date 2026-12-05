@@ -103,6 +103,8 @@ pub struct Designer {
     structure: Option<structure::Draft>,
     /// The values given to the report's parameters, for the preview and the exports.
     param_values: std::collections::BTreeMap<String, String>,
+    /// The pages the PDF, HTML and Word exports keep ("1-3,5"); empty for all.
+    export_pages: String,
     print: Option<forms::Print>,
     connections: Option<forms::Connections>,
 }
@@ -132,6 +134,7 @@ impl Designer {
             saved_query: None,
             structure: None,
             param_values: std::collections::BTreeMap::new(),
+            export_pages: String::new(),
             print: None,
             connections: None,
         }
@@ -354,9 +357,21 @@ impl Designer {
         }
     }
 
-    /// Exports the report as `format` (`pdf`, `html`, `xlsx`, `docx`) to `path`.
+    /// Exports the report as `format` (`pdf`, `html`, `xlsx`, `docx`) to `path`; the PDF, HTML
+    /// and Word files keep the pages set with [`Self::set_export_pages`].
     pub fn export(&mut self, format: &str, path: &Path) {
-        self.export_as(format, false, path);
+        let mut params = json!({"format": format});
+        let pages = self.export_pages.trim();
+        // An Excel sheet is continuous: it has no pages to pick from.
+        if !pages.is_empty() && format != "xlsx" {
+            params["pages"] = json!(pages);
+        }
+        self.export_with(params, path);
+    }
+
+    /// The pages the next PDF, HTML and Word exports keep ("1-3,5", "8-"); empty for all.
+    pub fn set_export_pages(&mut self, pages: &str) {
+        pages.clone_into(&mut self.export_pages);
     }
 
     /// Exports the report's detail rows alone, as an Excel table (`xlsx`) or CSV (`csv`), to `path`.
@@ -626,7 +641,12 @@ impl Designer {
                     self.open_print();
                 }
                 ui.separator();
-                for (label, format) in [("Export PDF…", "pdf"), ("Export HTML…", "html"), ("Export Excel…", "xlsx"), ("Export Word…", "docx")]
+                ui.horizontal(|ui| {
+                    ui.label(tl!("Pages"));
+                    ui.add(egui::TextEdit::singleline(&mut self.export_pages).hint_text(tl!("all, or 1-3,5")).desired_width(90.0))
+                        .on_hover_text(tl!("the pages the PDF, HTML and Word exports keep"));
+                });
+                for (label, format) in [("Export PDF…", "pdf"), ("Export HTML…", "html"), ("Export Word…", "docx"), ("Export Excel…", "xlsx")]
                 {
                     if ui.button(tl!(label)).clicked()
                         && let Some(p) = self.dialogs.save(tl!(label).trim_end_matches('…'), format, &format!("report.{format}"))

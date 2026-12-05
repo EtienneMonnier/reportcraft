@@ -597,3 +597,38 @@ fn the_preview_shows_what_the_layout_warns_about() {
     });
     assert!(shown, "the warning is in the preview panel");
 }
+
+#[test]
+fn exports_keep_the_pages_asked_for() {
+    let dir = std::env::temp_dir().join(format!("rc-export-pages-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let mut csv = String::from("branch,item,days,amount\n");
+    for i in 0..200 {
+        csv.push_str(&format!("Lyon,Scaffold tower {i},{},{}\n", i % 30 + 1, i * 10));
+    }
+    assert!(d.run("data.loadCsv", serde_json::json!({"csv": csv})).is_some(), "{}", d.status());
+    let pages_of = |d: &mut Designer| d.preview().map(|doc| doc.pages.len()).unwrap_or_default();
+    let all = pages_of(&mut d);
+    assert!(all > 1, "the sample runs over several pages");
+    let html = dir.join("r.html");
+    d.set_export_pages("2");
+    d.export("html", &html);
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    let text = std::fs::read_to_string(&html).unwrap_or_default();
+    assert_eq!(text.matches("class=\"page\"").count(), 1, "one page kept");
+    // Excel has no pages: the range doesn't apply to it.
+    d.export("xlsx", &dir.join("r.xlsx"));
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    // A range past the end says so instead of writing an empty file.
+    d.set_export_pages(&format!("{}-", all + 1));
+    d.export("pdf", &dir.join("r.pdf"));
+    assert!(!d.status().starts_with("exported"), "{}", d.status());
+    assert!(!dir.join("r.pdf").exists());
+    d.set_export_pages(" ");
+    d.export("html", &html);
+    let text = std::fs::read_to_string(&html).unwrap_or_default();
+    assert_eq!(text.matches("class=\"page\"").count(), all, "all pages again");
+    let _ = std::fs::remove_dir_all(&dir);
+}

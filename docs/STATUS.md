@@ -78,7 +78,7 @@
   (`1234.5`, `TRUE`, `2026-12-05`) for other tools, text that a spreadsheet would run as a formula
   (`=…`, `+…`, `-…`, `@…`) made plain with a leading `'`.
 - Some pages only in an export: `"pages": "1-3,5"` with `report.render` (HTML, PDF, DOCX and JSON;
-  `render --pages 2-3` in the CLI), as printing takes them. The pages keep their numbers ("3 / 5"
+  `render --pages 2-3` in the CLI, File ▸ Pages in the designer), as printing takes them. The pages keep their numbers ("3 / 5"
   stays so); an XLSX is one continuous sheet and refuses it.
 - Printing through craft-libs' `craft-print` (CUPS `lp` on Linux and macOS, the Windows print API):
   `file.printers` lists the printers, `file.print` renders the report to PDF and sends it with
@@ -324,7 +324,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 310 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 311 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
