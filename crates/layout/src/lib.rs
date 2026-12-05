@@ -380,7 +380,7 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
             if group.page_break_before && !w.fresh {
                 w.new_page(&order)?;
             } else if group.keep_together && !w.fresh {
-                let height = group_height(report, rows, &order, pos, end, level, &group_cols);
+                let height = w.group_height(&order, (pos, end), level, &group_cols);
                 if height > w.body_bottom() - w.y && height <= w.body_bottom() - w.top_after_headers() {
                     w.new_page(&order)?;
                 }
@@ -610,24 +610,6 @@ fn group_end(rows: &RowSet, order: &[usize], start: usize, level: usize, group_c
     let first = order.get(start).map_or(&[][..], |&r| row_of(rows, r));
     let same = |r: usize| group_cols.iter().take(level + 1).all(|&c| rows.value(row_of(rows, r), c) == rows.value(first, c));
     order.iter().skip(start).position(|&r| !same(r)).map_or(order.len(), |n| start + n)
-}
-
-/// The height a group's bands take from `start` to `end` (header, nested groups or detail rows,
-/// footer), assuming no page break.
-fn group_height(report: &Report, rows: &RowSet, order: &[usize], start: usize, end: usize, level: usize, group_cols: &[usize]) -> f64 {
-    let Some(group) = report.groups.get(level) else { return 0.0 };
-    let mut h = group.header.height_mm + group.footer.height_mm;
-    if level + 1 < group_cols.len() {
-        let mut p = start;
-        while p < end {
-            let e = group_end(rows, order, p, level + 1, group_cols).min(end).max(p + 1);
-            h += group_height(report, rows, order, p, e, level + 1, group_cols);
-            p = e;
-        }
-    } else {
-        h += (end - start) as f64 * report.detail.height_mm;
-    }
-    h
 }
 
 /// The most lines a text that can grow takes (the last holds the rest).
@@ -928,6 +910,41 @@ impl<'a> Writer<'a> {
     /// (a break wouldn't give it more room, so it is placed rather than looping).
     fn band_in(&mut self, band: &Band, scope: Scope<'_>, order: &[usize]) -> Result<()> {
         self.band_in_keeping(band, scope, order, 0.0)
+    }
+
+    /// The height `band` takes for `scope`: none when it is empty or won't show, its grown
+    /// height when its text grows.
+    fn shown_height(&mut self, band: &Band, scope: Scope<'_>) -> f64 {
+        if band.is_empty() || !self.band_visible(band, scope) {
+            return 0.0;
+        }
+        self.fit(band, scope).height
+    }
+
+    /// The height a group's bands take from `start` to `end` (header, nested groups or detail
+    /// rows, footer) as they will show, assuming no page break: a band hidden for its rows
+    /// (`visible_if`, `hide_when_blank`) takes no room, text that grows its grown height.
+    fn group_height(&mut self, order: &[usize], (start, end): (usize, usize), level: usize, group_cols: &[usize]) -> f64 {
+        let report = self.report;
+        let Some(group) = report.groups.get(level) else { return 0.0 };
+        let (Some(rows), Some(&first), Some(&last)) = (order.get(start..end), order.get(start), end.checked_sub(1).and_then(|e| order.get(e))) else {
+            return 0.0;
+        };
+        let mut h = self.shown_height(&group.header, Scope::new(rows, Some(first))) + self.shown_height(&group.footer, Scope::new(rows, Some(last)));
+        if level + 1 < group_cols.len() {
+            let mut p = start;
+            while p < end {
+                let e = group_end(self.rows, order, p, level + 1, group_cols).min(end).max(p + 1);
+                h += self.group_height(order, (p, e), level + 1, group_cols);
+                p = e;
+            }
+        } else {
+            for &row in rows {
+                let scope = Scope { group: Some(rows), ..Scope::new(std::slice::from_ref(&row), Some(row)) };
+                h += self.shown_height(&report.detail, scope);
+            }
+        }
+        h
     }
 
     /// `band_in`, moving on first unless `following` millimetres also fit below the band (a band
@@ -2181,6 +2198,59 @@ mod tests {
         .pages;
         let first = none.remove(0);
         assert_eq!(first.items.iter().find(|i| i.text == "total").map(|i| i.y_mm), Some(15.0));
+    }
+
+    #[test]
+    fn a_group_kept_together_is_measured_as_it_will_show() {
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        // Lyon: 4 rows; Paris: 4 rows, two of them hidden by the detail's condition.
+        let data = RowSet {
+            columns: vec![col("branch", FieldType::Text), col("amount", FieldType::Number), col("note", FieldType::Text)],
+            rows: [("Lyon", 1.0), ("Lyon", 2.0), ("Lyon", 3.0), ("Lyon", 4.0), ("Paris", 5.0), ("Paris", 0.0), ("Paris", 0.0), ("Paris", 8.0)]
+                .into_iter()
+                .map(|(b, a)| vec![Value::Text(b.into()), Value::Number(a), Value::Text(String::new())])
+                .collect(),
+        };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: true,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: None,
+            header: Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "branch".into() })], ..Band::default() },
+            footer: Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "note".into() })], hide_when_blank: true, ..Band::default() },
+        });
+        r.detail = Band {
+            height_mm: 5.0,
+            elements: vec![el(Content::Field { field: "amount".into() })],
+            visible_if: Some("[amount] > 0".into()),
+            ..Band::default()
+        };
+        let pages = |r: &Report| -> Vec<Vec<String>> {
+            layout(r, &data, &Params::new()).unwrap().pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect()
+        };
+        // 40 mm of body. Lyon takes 25 mm (its footer is blank, so hidden). Paris as designed
+        // would take 30 mm and move to page two; as it shows (header and two rows) it takes 15.
+        assert_eq!(pages(&r), [["Lyon", "1", "2", "3", "4", "Paris", "5", "8"]]);
+        // Text that grows makes a group taller than designed. Without the footer and the hidden
+        // rows, Paris as designed takes 15 mm, just the room left; its notes wrap, so it moves on
+        // whole (less than a page).
+        r.groups[0].footer = Band::default();
+        let mut grown = data.clone();
+        grown.rows.retain(|row| row[1] != Value::Number(0.0));
+        for row in grown.rows.iter_mut().skip(4) {
+            row[2] = Value::Text("a note that wraps on two lines".into());
+        }
+        r.detail.elements.push(Element { x_mm: 30.0, width_mm: 30.0, can_grow: true, ..el(Content::Field { field: "note".into() }) });
+        let doc = layout(&r, &grown, &Params::new()).unwrap();
+        let paris_page = doc.pages.iter().position(|p| p.items.iter().any(|i| i.text == "Paris"));
+        let lines = measure::wrap("a note that wraps on two lines", 30.0, 10.0, false, 10).len();
+        assert!(lines >= 2 && 5.0 + 2.0 * lines as f64 * measure::line_mm(10.0) <= 40.0, "{lines} lines");
+        assert_eq!(paris_page, Some(1), "Paris moves to page two as a whole");
     }
 
     #[test]

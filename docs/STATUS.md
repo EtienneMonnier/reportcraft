@@ -135,7 +135,8 @@
   bottom of a page or column), a detail band kept with what closes after a group's last row (its
   footers, and the report footer after the last row: a total never alone at the top of a page), a
   subreport's report header kept with its first band (column titles never end a page alone), keep
-  a group on one page when it fits, repeat its header on the pages it continues on, start each group
+  a group on one page when it fits (measured as it will show: hidden bands take no room, grown
+  text its grown height), repeat its header on the pages it continues on, start each group
   on a new page, keep at least N of a group's rows together where it starts (with its header) and
   where it ends (`min_rows`: widow and orphan control, "rows together" in the designer's structure
   window); never a blank page or an endless break. `report.validate` warns about
@@ -328,7 +329,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 317 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 318 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
