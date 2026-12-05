@@ -1208,7 +1208,9 @@ call the in-between "widow and orphan control"; report tools let a group keep a 
   them out: a hidden row takes no room, a row whose text grows its grown height; the room asked
   below a row is the rest of the run after its own laid-out height, so a grown row doesn't ask for
   its growth twice. A row kept alone (no `min_rows` run) isn't measured, so reports without the
-  option cost nothing more. The footers and headers between rows are still at design height.
+  option cost nothing more. The inner groups' footers and headers that fall between kept rows
+  are measured the same way, each over its own group's rows (found by scanning back to the
+  group's first row, only at a boundary inside a run).
 - A request no page could hold (a header and 50 rows on an A6) is left out rather than moving the
   band to a page where it fails again: the layout falls back to what `keep_with_next` asks.
 - Labels across have no "page bottom" for a row, so `min_rows` is ignored there, and
