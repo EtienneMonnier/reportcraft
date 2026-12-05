@@ -349,6 +349,7 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
     // Page one: the report header comes first, then the page header.
     w.start_page(false, &order)?;
     w.full_band(&report.report_header, Scope::new(&order, order.first().copied()), &order)?;
+    w.header_marks = w.marks.len();
     w.page_header();
     if ctx.depth == 0 {
         w.skip_labels(ctx.params.get(SKIP_LABELS).and_then(|n| n.parse::<usize>().ok()).unwrap_or(0))?;
@@ -428,6 +429,7 @@ struct Mark {
 }
 
 /// A subreport's content cut at its band boundaries, items relative to each block's top.
+#[derive(Clone)]
 struct Block {
     height: f64,
     items: Vec<Item>,
@@ -436,10 +438,12 @@ struct Block {
 
 /// Lays a subreport out over its rows on an endless page as wide as its element, and cuts it
 /// into the blocks the parent places one after another.
-fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<(Vec<Block>, Vec<String>)> {
+/// Also says how many of the first blocks are its report header.
+fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<(Vec<Block>, usize, Vec<String>)> {
     let computed = formula::with_formulas(child, rows, ctx.params, ctx.cancel)?;
     let w = run(child, computed.as_ref().unwrap_or(rows), ctx, None)?;
     let warnings = w.warnings;
+    let heads = w.header_marks;
     let mut items: Vec<Item> = w.pages.into_iter().flat_map(|p| p.items).collect();
     let marks = w.marks;
     let mut blocks = Vec::with_capacity(marks.len());
@@ -451,7 +455,7 @@ fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<
         blocks.push(Block { height: m.height, items: part, keep: m.keep });
     }
     blocks.reverse();
-    Ok((blocks, warnings))
+    Ok((blocks, heads, warnings))
 }
 
 /// The report a subreport element lays out: its own bands on an endless page as wide as the
@@ -771,6 +775,8 @@ struct Writer<'a> {
     depth: usize,
     /// Where each band or subreport block starts (what a parent cuts a subreport at).
     marks: Vec<Mark>,
+    /// How many of `marks` the report header made (a subreport repeats them when asked).
+    header_marks: usize,
     /// Per subreport element: its dataset's rows by link key, and the report it lays out.
     link_index: HashMap<usize, HashMap<Vec<String>, Vec<usize>>>,
     child_reports: HashMap<usize, Arc<Report>>,
@@ -801,6 +807,7 @@ impl<'a> Writer<'a> {
             files: ctx.files,
             depth: ctx.depth,
             marks: Vec::new(),
+            header_marks: 0,
             link_index: HashMap::new(),
             child_reports: HashMap::new(),
             formulas: HashMap::new(),
@@ -1018,18 +1025,18 @@ impl<'a> Writer<'a> {
         scope: Scope<'_>,
         (columned, order): (bool, &[usize]),
     ) -> Result<()> {
-        let Content::Subreport { report: child, dataset, links, hide_when_empty } = &el.content else { return Ok(()) };
+        let Content::Subreport { report: child, dataset, links, hide_when_empty, repeat_header } = &el.content else { return Ok(()) };
         if self.depth + 1 >= reportcraft_model::MAX_SUBREPORT_DEPTH {
             return Err(Error::TooLarge(format!("reports nest at most {} deep", reportcraft_model::MAX_SUBREPORT_DEPTH)));
         }
         let rows = self.subreport_rows(el, dataset, links, scope)?;
-        let blocks = if rows.rows.is_empty() && *hide_when_empty {
-            Vec::new()
+        let (blocks, heads) = if rows.rows.is_empty() && *hide_when_empty {
+            (Vec::new(), 0)
         } else {
             let key = std::ptr::from_ref(el) as usize;
             let report = Arc::clone(self.child_reports.entry(key).or_insert_with(|| Arc::new(subreport_report(child, el.width_mm))));
             let ctx = Context { datasets: self.datasets, params: self.params, cancel: self.cancel, files: self.files, depth: self.depth + 1 };
-            let (blocks, warnings) = subreport_blocks(&report, &rows, &ctx)?;
+            let (blocks, heads, warnings) = subreport_blocks(&report, &rows, &ctx)?;
             // Once per element, whichever of the subreport's runs met it first.
             let what = |w: &str| w.split(" has modules").next().unwrap_or_default().to_owned();
             for w in warnings {
@@ -1037,8 +1044,10 @@ impl<'a> Writer<'a> {
                     self.warnings.push(w);
                 }
             }
-            blocks
+            (blocks, heads)
         };
+        // Its titles, again at the top of each page or column it continues on.
+        let titles: Vec<Block> = if *repeat_header { blocks.iter().take(heads).cloned().collect() } else { Vec::new() };
         let cut = fit.y(index, el) + fit.h(index, el);
         let below = (fit.height - cut).max(0.0);
         let mut y = top + fit.y(index, el);
@@ -1054,23 +1063,21 @@ impl<'a> Writer<'a> {
                 }
             }
         }
-        for (block, needed) in blocks.into_iter().zip(needed) {
+        for (i, (block, needed)) in blocks.into_iter().zip(needed).enumerate() {
             if !fresh && y + needed > self.body_bottom() + 1e-9 {
                 self.next_column_or_page(columned, order)?;
                 y = self.y;
                 moved = true;
                 fresh = true;
+                if i >= heads {
+                    for title in titles.iter().cloned() {
+                        y = self.place_block(title, self.left(columned) + el.x_mm, y);
+                    }
+                }
             } else {
                 fresh = false;
             }
-            let left = self.left(columned) + el.x_mm;
-            self.marks.push(Mark { item: self.page.items.len(), top: y, height: block.height, keep: block.keep });
-            for mut it in block.items {
-                it.x_mm += left;
-                it.y_mm += y;
-                self.page.items.push(it);
-            }
-            y += block.height;
+            y = self.place_block(block, self.left(columned) + el.x_mm, y);
         }
         // The elements below the subreport, under its end (never above where the band put them),
         // on the next page when they don't fit.
@@ -1087,6 +1094,17 @@ impl<'a> Writer<'a> {
         self.marks.push(Mark { item, top: y.min(tail), height: end - y.min(tail), keep: false });
         self.y = end;
         Ok(())
+    }
+
+    /// Places one of a subreport's blocks at `left`, `y`; gives the y below it.
+    fn place_block(&mut self, block: Block, left: f64, y: f64) -> f64 {
+        self.marks.push(Mark { item: self.page.items.len(), top: y, height: block.height, keep: block.keep });
+        for mut it in block.items {
+            it.x_mm += left;
+            it.y_mm += y;
+            self.page.items.push(it);
+        }
+        y + block.height
     }
 
     /// The subreport's rows: its whole dataset, or with links the rows matching the current row.
@@ -2018,6 +2036,53 @@ mod tests {
     }
 
     #[test]
+    fn a_subreport_repeats_its_titles_on_the_pages_it_continues_on() {
+        let mut child = Report::new("lines");
+        child.report_header = Band { height_mm: 5.0, elements: vec![el(Content::Text { text: "Amount".into() })], ..Band::default() };
+        child.detail = Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "amount".into() })], ..Band::default() };
+        child.report_footer = Band { height_mm: 5.0, elements: vec![el(Content::Text { text: "end".into() })], ..Band::default() };
+        let mut r = Report::new("t");
+        r.page.height_mm = 60.0;
+        r.page.margin_mm = 10.0;
+        // 40 mm of body: a 23 mm title, then the titles and two lines; then the titles and seven
+        // lines a page (5 mm each).
+        r.report_header = Band { height_mm: 23.0, elements: vec![el(Content::Text { text: "title".into() })], ..Band::default() };
+        let sub = |repeat_header| Content::Subreport {
+            report: Box::new(child.clone()),
+            dataset: "lines".into(),
+            links: vec![],
+            hide_when_empty: true,
+            repeat_header,
+        };
+        r.report_footer = Band { height_mm: 5.0, elements: vec![el(sub(true))], ..Band::default() };
+        let col = |n: &str| Column { name: n.into(), field_type: FieldType::Number };
+        let lines = RowSet { columns: vec![col("amount")], rows: (1..=12).map(|i| vec![Value::Int(i)]).collect() };
+        let datasets = Datasets::from([("lines".to_owned(), Arc::new(lines))]);
+        let pages = |r: &Report| -> Vec<Vec<String>> {
+            let doc = render(r, &RowSet { columns: rows().columns, rows: vec![] }, &datasets, &Params::new(), &Cancel::default()).unwrap();
+            doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect()
+        };
+        let s = |v: &[&str]| v.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
+        let expected =
+            [s(&["title", "Amount", "1", "2"]), s(&["Amount", "3", "4", "5", "6", "7", "8", "9"]), s(&["Amount", "10", "11", "12", "end"])];
+        assert_eq!(pages(&r), expected);
+        // Titles placed are where they sit: on the second page they come at the top.
+        let doc = render(&r, &RowSet { columns: rows().columns, rows: vec![] }, &datasets, &Params::new(), &Cancel::default()).unwrap();
+        let top = doc.pages[1].items.first().map(|i| i.y_mm);
+        assert_eq!(top, Some(r.page.margin_mm));
+        // Without the option, once.
+        r.report_footer.elements[0].content = sub(false);
+        assert_eq!(pages(&r).iter().flatten().filter(|t| *t == "Amount").count(), 1);
+        // Titles that move to the next page with the first line are not printed twice there.
+        r.report_header.height_mm = 33.0;
+        if let Some(Element { content: Content::Subreport { report, repeat_header, .. }, .. }) = r.report_footer.elements.first_mut() {
+            report.report_header.keep_with_next = true;
+            *repeat_header = true;
+        }
+        assert_eq!(pages(&r)[1].iter().filter(|t| *t == "Amount").count(), 1, "{:?}", pages(&r));
+    }
+
+    #[test]
     fn a_subreport_header_kept_with_the_next_band_never_ends_a_page() {
         let field = |f: &str| Content::Field { field: f.into() };
         let mut child = Report::new("lines");
@@ -2030,7 +2095,13 @@ mod tests {
         r.report_header = Band { height_mm: 33.0, elements: vec![el(Content::Text { text: "title".into() })], ..Band::default() };
         r.report_footer = Band {
             height_mm: 5.0,
-            elements: vec![el(Content::Subreport { report: Box::new(child), dataset: "lines".into(), links: vec![], hide_when_empty: true })],
+            elements: vec![el(Content::Subreport {
+                report: Box::new(child),
+                dataset: "lines".into(),
+                links: vec![],
+                hide_when_empty: true,
+                repeat_header: false,
+            })],
             ..Band::default()
         };
         let datasets = Datasets::from([("lines".to_owned(), Arc::new(rows()))]);
@@ -2059,6 +2130,7 @@ mod tests {
             dataset: "payments".into(),
             links: vec![reportcraft_model::SubreportLink { parent: "branch".into(), child: "branch".into() }],
             hide_when_empty: true,
+            repeat_header: false,
         };
         let mut r = Report::new("t");
         r.page.height_mm = 60.0;
@@ -2419,6 +2491,7 @@ mod tests {
             dataset: "payments".into(),
             links: vec![SubreportLink { parent: "branch".into(), child: "branch".into() }],
             hide_when_empty: false,
+            repeat_header: false,
         };
         let mut r = Report::new("t");
         r.detail = Band {

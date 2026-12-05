@@ -201,6 +201,7 @@ mod tests {
             dataset: "d".into(),
             links: Vec::new(),
             hide_when_empty: false,
+            repeat_header: false,
         };
         let band = Band {
             height_mm: 10.0,
