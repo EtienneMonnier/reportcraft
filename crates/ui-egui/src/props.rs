@@ -196,6 +196,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                     (Symbology::Ean13, "EAN-13"),
                     (Symbology::Ean8, "EAN-8"),
                     (Symbology::UpcA, "UPC-A"),
+                    (Symbology::UpcE, "UPC-E"),
                     (Symbology::Qr, "QR code"),
                 ] {
                     done |= ui.radio_value(symbology, s, label).changed();
