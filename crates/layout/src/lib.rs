@@ -10,6 +10,7 @@ mod formula;
 mod html;
 pub mod measure;
 pub mod pixels;
+mod results;
 mod table;
 
 use std::cmp::Ordering;
@@ -176,7 +177,7 @@ pub fn render_with_files(
 ) -> Result<Document> {
     report.validate()?;
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
-    let computed = formula::with_formulas(report, rows, params, cancel)?;
+    let computed = results::prepared(report, rows, datasets, params, cancel)?;
     Ok(run_paged(report, computed.as_ref().unwrap_or(rows), &ctx)?.into_document())
 }
 
@@ -249,7 +250,7 @@ pub fn render_continuous_with_files(
     params.remove(SKIP_LABELS);
     let params = &params;
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
-    let computed = formula::with_formulas(&endless, rows, params, cancel)?;
+    let computed = results::prepared(&endless, rows, datasets, params, cancel)?;
     // One page: page 1 of 1.
     let mut doc = run(&endless, computed.as_ref().unwrap_or(rows), &ctx, Some(vec![1]))?.into_document();
     // Nothing goes below the last item.
@@ -291,11 +292,17 @@ pub fn select_pages(doc: &Document, spec: &str) -> Result<Document> {
 }
 
 /// The values of `expression` for the first `limit` rows of `rows` (in data order), with the
-/// report's named formulas computed and every row summarised: what a formula shows before it is
-/// placed in a band.
-pub fn evaluate_formula(report: &Report, rows: &RowSet, params: &Params, expression: &str, limit: usize) -> Result<Vec<Value>> {
+/// report's subreport results (from `datasets`) and named formulas computed and every row
+/// summarised: what a formula shows before it is placed in a band.
+pub fn evaluate_formula(
+    report: &Report,
+    (rows, datasets): (&RowSet, &Datasets),
+    params: &Params,
+    expression: &str,
+    limit: usize,
+) -> Result<Vec<Value>> {
     let expr = reportcraft_expr::parse(expression).map_err(|e| Error::Invalid(format!("formula: {e}")))?;
-    let computed = formula::with_formulas(report, rows, params, &Cancel::default())?;
+    let computed = results::prepared(report, rows, datasets, params, &Cancel::default())?;
     let rows = computed.as_ref().unwrap_or(rows);
     let all: Vec<usize> = (0..rows.rows.len()).collect();
     let memo = formula::Memo::default();
@@ -444,7 +451,7 @@ struct Block {
 /// into the blocks the parent places one after another.
 /// Also says how many of the first blocks are its report header.
 fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<(Vec<Block>, usize, Vec<String>)> {
-    let computed = formula::with_formulas(child, rows, ctx.params, ctx.cancel)?;
+    let computed = results::prepared(child, rows, ctx.datasets, ctx.params, ctx.cancel)?;
     let w = run(child, computed.as_ref().unwrap_or(rows), ctx, None)?;
     let warnings = w.warnings;
     let heads = w.header_marks;
@@ -1132,7 +1139,7 @@ impl<'a> Writer<'a> {
         scope: Scope<'_>,
         (columned, order): (bool, &[usize]),
     ) -> Result<()> {
-        let Content::Subreport { report: child, dataset, links, hide_when_empty, repeat_header } = &el.content else { return Ok(()) };
+        let Content::Subreport { report: child, dataset, links, hide_when_empty, repeat_header, .. } = &el.content else { return Ok(()) };
         if self.depth + 1 >= reportcraft_model::MAX_SUBREPORT_DEPTH {
             return Err(Error::TooLarge(format!("reports nest at most {} deep", reportcraft_model::MAX_SUBREPORT_DEPTH)));
         }
@@ -2259,6 +2266,7 @@ mod tests {
             links: vec![],
             hide_when_empty: true,
             repeat_header,
+            results: Vec::new(),
         };
         r.report_footer = Band { height_mm: 5.0, elements: vec![el(sub(true))], ..Band::default() };
         let col = |n: &str| Column { name: n.into(), field_type: FieldType::Number };
@@ -2307,6 +2315,7 @@ mod tests {
                 links: vec![],
                 hide_when_empty: true,
                 repeat_header: false,
+                results: Vec::new(),
             })],
             ..Band::default()
         };
@@ -2327,6 +2336,81 @@ mod tests {
     }
 
     #[test]
+    fn subreports_hand_their_totals_to_the_parent() {
+        use reportcraft_model::{FormulaField, SubreportLink, SubreportResult};
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let text = |t: &str| Value::Text(t.into());
+        let invoices = RowSet {
+            columns: vec![col("id", FieldType::Text), col("total", FieldType::Number)],
+            rows: vec![
+                vec![text("A"), Value::Number(100.0)],
+                vec![text("B"), Value::Number(50.0)],
+                vec![text("C"), Value::Number(30.0)],
+                vec![Value::Null, Value::Number(10.0)],
+            ],
+        };
+        let payments = RowSet {
+            columns: vec![col("invoice", FieldType::Text), col("amount", FieldType::Number)],
+            rows: vec![
+                vec![text("A"), Value::Number(40.0)],
+                vec![text("B"), Value::Number(20.0)],
+                vec![text("A"), Value::Number(60.0)],
+                vec![Value::Null, Value::Number(5.0)],
+            ],
+        };
+        let datasets = Datasets::from([("payments".to_owned(), Arc::new(payments))]);
+        let mut child = Report::new("payments");
+        child.formulas.push(FormulaField { name: "half".into(), expression: "[amount] / 2".into() });
+        child.detail = Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "amount".into() })], ..Band::default() };
+        let result = |name: &str, function, field: &str| SubreportResult { name: name.into(), function, field: field.into() };
+        let sub = Content::Subreport {
+            report: Box::new(child),
+            dataset: "payments".into(),
+            links: vec![SubreportLink { parent: "id".into(), child: "invoice".into() }],
+            hide_when_empty: true,
+            repeat_header: false,
+            results: vec![
+                result("paid", AggregateFn::Sum, "amount"),
+                result("count", AggregateFn::Count, "amount"),
+                result("best", AggregateFn::Max, "amount"),
+                result("halves", AggregateFn::Sum, "half"),
+            ],
+        };
+        let mut r = Report::new("t");
+        r.formulas.push(FormulaField { name: "due".into(), expression: "[total] - [paid]".into() });
+        r.detail = Band { height_mm: 10.0, elements: vec![Element { height_mm: 5.0, ..el(sub) }], ..Band::default() };
+        r.report_footer = Band {
+            height_mm: 5.0,
+            elements: vec![
+                el(Content::Aggregate { function: AggregateFn::Sum, field: "due".into() }),
+                Element { x_mm: 50.0, ..el(Content::Aggregate { function: AggregateFn::Sum, field: "paid".into() }) },
+            ],
+            ..Band::default()
+        };
+        let out = results::prepared(&r, &invoices, &datasets, &Params::new(), &Cancel::default()).unwrap().unwrap();
+        let names: Vec<&str> = out.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["id", "total", "paid", "count", "best", "halves", "due"]);
+        let tail: Vec<&[Value]> = out.rows.iter().map(|row| &row[2..]).collect();
+        let (n, i) = (Value::Number, Value::Int);
+        // A: two payments; B: one; C: none (a sum and a count of 0, no maximum); no id: links to
+        // nothing, not to the payment without an invoice.
+        assert_eq!(
+            tail,
+            [
+                &[n(100.0), i(2), n(60.0), n(50.0), n(0.0)][..],
+                &[n(20.0), i(1), n(20.0), n(10.0), n(30.0)],
+                &[i(0), i(0), Value::Null, i(0), n(30.0)],
+                &[i(0), i(0), Value::Null, i(0), n(10.0)],
+            ]
+        );
+        let doc = render(&r, &invoices, &datasets, &Params::new(), &Cancel::default()).unwrap();
+        let shown = texts(&doc);
+        assert_eq!(&shown[shown.len() - 2..], ["70", "120"], "the parent totals its subreports' results: {shown:?}");
+        // Without the dataset there is nothing to total.
+        assert!(matches!(render(&r, &invoices, &Datasets::new(), &Params::new(), &Cancel::default()), Err(Error::NotFound(_))));
+    }
+
+    #[test]
     fn what_lies_below_a_subreport_follows_its_end() {
         let field = |f: &str| Content::Field { field: f.into() };
         let mut child = Report::new("payments");
@@ -2337,6 +2421,7 @@ mod tests {
             links: vec![reportcraft_model::SubreportLink { parent: "branch".into(), child: "branch".into() }],
             hide_when_empty: true,
             repeat_header: false,
+            results: Vec::new(),
         };
         let mut r = Report::new("t");
         r.page.height_mm = 60.0;
@@ -2751,6 +2836,7 @@ mod tests {
             links: vec![SubreportLink { parent: "branch".into(), child: "branch".into() }],
             hide_when_empty: false,
             repeat_header: false,
+            results: Vec::new(),
         };
         let mut r = Report::new("t");
         r.detail = Band {
@@ -3154,10 +3240,13 @@ mod tests {
     fn a_formula_is_evaluated_before_it_is_placed() {
         let mut r = Report::new("t");
         r.formulas = vec![reportcraft_model::FormulaField { name: "double".into(), expression: "[amount] * 2".into() }];
-        let v = evaluate_formula(&r, &rows(), &Params::new(), "[double] / SUM([double])", 2).unwrap();
+        let v = evaluate_formula(&r, (&rows(), &Datasets::new()), &Params::new(), "[double] / SUM([double])", 2).unwrap();
         assert_eq!(v, [Value::Number(0.571428571428571), Value::Number(0.285714285714286)]);
-        assert_eq!(evaluate_formula(&r, &RowSet::default(), &Params::new(), "SUM([x]) + 1", 5).unwrap(), [Value::Text("#NAME?".into())]);
-        assert!(matches!(evaluate_formula(&r, &rows(), &Params::new(), "1 +", 5), Err(Error::Invalid(_))));
+        assert_eq!(
+            evaluate_formula(&r, (&RowSet::default(), &Datasets::new()), &Params::new(), "SUM([x]) + 1", 5).unwrap(),
+            [Value::Text("#NAME?".into())]
+        );
+        assert!(matches!(evaluate_formula(&r, (&rows(), &Datasets::new()), &Params::new(), "1 +", 5), Err(Error::Invalid(_))));
     }
 
     #[test]

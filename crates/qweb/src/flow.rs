@@ -545,8 +545,14 @@ impl<'a, 'i> Builder<'a, 'i> {
         let mut child = Report::new(&n.dataset.name);
         child.detail = n.band;
         let links = n.dataset.links.iter().map(|l| SubreportLink { parent: l.clone(), child: l.clone() }).collect();
-        let content =
-            Content::Subreport { report: Box::new(child), dataset: n.dataset.name.clone(), links, hide_when_empty: true, repeat_header: false };
+        let content = Content::Subreport {
+            report: Box::new(child),
+            dataset: n.dataset.name.clone(),
+            links,
+            hide_when_empty: true,
+            repeat_header: false,
+            results: Vec::new(),
+        };
         let y = self.bottom();
         let (x, width) = self.area();
         self.push(element(x, y, width, height, Style::default().text(), content, &Scope::default()));

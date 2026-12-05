@@ -355,8 +355,9 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 *fill = filled.map(|c| c.to_string());
             });
         }
-        Content::Subreport { dataset, links, hide_when_empty, repeat_header, .. } => {
-            done |= subreport(ui, (dataset, links), (hide_when_empty, repeat_header), fields, datasets)
+        Content::Subreport { report, dataset, links, hide_when_empty, repeat_header, results } => {
+            done |= subreport(ui, (dataset, links), (hide_when_empty, repeat_header), fields, datasets);
+            done |= subreport_results(ui, results, (dataset, &report.formulas), datasets);
         }
         _ => {}
     }
@@ -406,6 +407,58 @@ fn subreport(
             .on_hover_text(tl!("its report header again on each page it continues on"))
             .changed();
     });
+    done
+}
+
+/// The totals a subreport hands its parent: one row each, `name = function(field)`, the field
+/// among its dataset's columns and its own formulas.
+fn subreport_results(
+    ui: &mut Ui,
+    results: &mut Vec<reportcraft_model::SubreportResult>,
+    (dataset, formulas): (&str, &[reportcraft_model::FormulaField]),
+    datasets: &DatasetColumns,
+) -> bool {
+    let mut done = false;
+    let columns: Vec<String> = datasets
+        .iter()
+        .find(|(n, _)| n == dataset)
+        .map_or(&[][..], |(_, c)| c.as_slice())
+        .iter()
+        .cloned()
+        .chain(formulas.iter().map(|f| f.name.clone()))
+        .collect();
+    let mut remove = None;
+    for (i, r) in results.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            done |= finished(&ui.add(egui::TextEdit::singleline(&mut r.name).desired_width(80.0)));
+            ui.label("=");
+            egui::ComboBox::from_id_salt(("result function", i)).selected_text(crate::canvas::aggregate_name(r.function)).show_ui(ui, |ui| {
+                for f in [AggregateFn::Sum, AggregateFn::Count, AggregateFn::Avg, AggregateFn::Min, AggregateFn::Max] {
+                    done |= ui.selectable_value(&mut r.function, f, crate::canvas::aggregate_name(f)).clicked();
+                }
+            });
+            ui.label(tl!("of"));
+            done |= pick(ui, &format!("result field {i}"), &mut r.field, &columns);
+            if ui.small_button("✕").on_hover_text(tl!("remove this result")).clicked() {
+                remove = Some(i);
+            }
+        });
+    }
+    if let Some(i) = remove {
+        results.remove(i);
+        done = true;
+    }
+    let add =
+        ui.button(tl!("Add a result")).on_hover_text(tl!("a total of its rows, as a field of the main report (its formulas and totals can use it)"));
+    if add.clicked() {
+        let stem: String = dataset.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+        let stem = if stem.starts_with(|c: char| c.is_alphabetic() || c == '_') { stem } else { format!("_{stem}") };
+        let name =
+            (1..).map(|n| if n == 1 { format!("{stem}_total") } else { format!("{stem}_total{n}") }).find(|n| !results.iter().any(|r| r.name == *n));
+        let field = columns.first().cloned().unwrap_or_default();
+        results.push(reportcraft_model::SubreportResult { name: name.unwrap_or_default(), function: AggregateFn::Sum, field });
+        done = true;
+    }
     done
 }
 

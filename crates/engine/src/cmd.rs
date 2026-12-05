@@ -1126,7 +1126,7 @@ fn report_evaluate_formula(s: &mut Session, params: &Json) -> EngineResult<Json>
         values.insert(reportcraft_layout::PRINTED_AT.to_owned(), now);
     }
     let limit = usize::try_from(limit).unwrap_or(1_000);
-    let results = reportcraft_layout::evaluate_formula(&s.report, &s.rows, &values, expression, limit)?;
+    let results = reportcraft_layout::evaluate_formula(&s.report, (&s.rows, &s.datasets), &values, expression, limit)?;
     Ok(json!({"values": results, "rows": s.rows.rows.len()}))
 }
 

@@ -30,6 +30,7 @@
 	Export PDF…	Exporter en PDF…
 	Export Word…	Exporter en Word…
 	Formula	Formule
+	Subreport results	Résultats des sous-rapports
 	Formulas	Formules
 	Group {n} footer ({field})	Pied du groupe {n} ({field})
 	Group {n} header ({field})	En-tête du groupe {n} ({field})
@@ -178,6 +179,9 @@
 	where	où
 	remove this link	retirer ce lien
 	Add a link	Ajouter un lien
+	remove this result	retirer ce résultat
+	Add a result	Ajouter un résultat
+	a total of its rows, as a field of the main report (its formulas and totals can use it)	un total de ses lignes, comme champ du rapport principal (ses formules et ses totaux peuvent s'en servir)
 	keep only the rows matching the current row	ne garder que les lignes qui correspondent à la ligne en cours
 	hide when it has no rows	masquer s'il n'a aucune ligne
 	titles on each page	titres sur chaque page

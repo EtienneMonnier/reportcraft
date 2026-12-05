@@ -1433,3 +1433,27 @@ A photo in a square box (a product, a badge) was either shrunk with blank bars o
   setting would never do anything. Start is the left or the top, whichever side it is.
 - The designer's canvas draws the overflowing picture clipped to the element's box, the same
   part the layout keeps.
+
+## Subreport results handed to the parent (R2.5)
+
+§8 asks subreports to "expose results to the parent when explicitly configured". The common case
+is an invoice whose payments (or lines) come from a subreport: the parent wants what was paid to
+print what is still due, total it per customer, or hide paid invoices.
+
+- A result is a total of the rows the subreport shows for a parent row (`function` of `field`),
+  named in the subreport element (`results`): the explicit configuration §8 asks for.
+- It becomes a column of the parent's rows, computed before the layout, rather than a value the
+  layout passes back while placing the subreport (Crystal's shared variables). A column works
+  everywhere a field does: formulas, group and report totals, sorting, `visible_if`, the
+  data-only XLSX; and it doesn't depend on where the subreport sits on the page, or on whether
+  it is hidden (`hide_when_empty`, `visible_if`): only its links choose the rows.
+- Computed before the parent's named formulas, so they can read results (`[total] - [paid]`).
+  The price: a subreport handing results can't be linked by a named formula (it would be
+  computed after); `validate` says so rather than leaving the result empty.
+- The field may be one of the subreport's own formulas: then its rows are computed per parent
+  row, as the subreport computes them when it is laid out (a formula over its rows, such as a
+  share of their total, gives the same value in both).
+- A sum or count over no rows is 0, not blank: an invoice without payments has paid 0, and
+  `[total] - [paid]` stays a number. An average, minimum or maximum over no rows stays blank.
+- Rows are matched by the same link keys as the subreport's layout (`1` matches `"1"`, a
+  missing value matches nothing).

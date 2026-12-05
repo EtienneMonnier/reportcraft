@@ -616,6 +616,10 @@ pub enum Content {
         /// the subreport continues on.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         repeat_header: bool,
+        /// Totals it hands the parent: each a field of the parent's rows, usable in its formulas,
+        /// totals, groups and conditions like the data's own.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        results: Vec<SubreportResult>,
     },
 }
 
@@ -662,6 +666,19 @@ pub const MAX_CROSSTAB_COLUMNS: usize = 40;
 
 /// Most categories a chart draws (the rest are left out, with a diagnostic).
 pub const MAX_CHART_CATEGORIES: usize = 60;
+
+/// A total a subreport hands its parent: `function` of its `field` (a column of its dataset or
+/// one of its named formulas) over the rows it shows for each parent row, as the parent's field
+/// `name`. A sum or count over no rows is 0; an average, minimum or maximum is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubreportResult {
+    pub name: String,
+    pub function: AggregateFn,
+    pub field: String,
+}
+
+/// Most results one subreport may hand its parent.
+pub const MAX_SUBREPORT_RESULTS: usize = 32;
 
 /// A subreport reads the rows whose `child` field equals the current row's `parent` field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -807,6 +824,7 @@ impl Report {
             return Err(Error::Invalid(problem));
         }
         self.validate_formulas()?;
+        self.validate_results()?;
         if let Some(data) = &self.data {
             data.validate()?;
         }
@@ -952,6 +970,59 @@ fn format_misfit(format: &Format, column: &Column) -> Option<String> {
 }
 
 impl Report {
+    /// The fields subreports hand this report (`SubreportResult`), in band order.
+    pub fn subreport_results(&self) -> Vec<&SubreportResult> {
+        self.bands()
+            .into_iter()
+            .flat_map(|(_, b)| &b.elements)
+            .flat_map(|el| match &el.content {
+                Content::Subreport { results, .. } => results.as_slice(),
+                _ => &[],
+            })
+            .collect()
+    }
+
+    /// Subreport results: valid names, unique among themselves and the named formulas, a field
+    /// each; links by data fields only, as they are computed before the named formulas.
+    fn validate_results(&self) -> Result<()> {
+        let mut seen: Vec<&str> = self.formulas.iter().map(|f| f.name.as_str()).collect();
+        for (name, band) in self.bands() {
+            for el in &band.elements {
+                let Content::Subreport { results, links, .. } = &el.content else { continue };
+                if results.is_empty() {
+                    continue;
+                }
+                if results.len() > MAX_SUBREPORT_RESULTS {
+                    return Err(Error::TooLarge(format!("{name}: a subreport hands its parent at most {MAX_SUBREPORT_RESULTS} results")));
+                }
+                for r in results {
+                    if !formula_name_is_valid(&r.name) {
+                        return Err(Error::Invalid(format!(
+                            "{name}: result name `{}` must be letters, digits or `_`, not starting with a digit",
+                            r.name
+                        )));
+                    }
+                    if seen.iter().any(|s| s.eq_ignore_ascii_case(&r.name)) {
+                        return Err(Error::Invalid(format!("{name}: result `{}` has the name of a formula or another result", r.name)));
+                    }
+                    if r.field.trim().is_empty() {
+                        return Err(Error::Invalid(format!("{name}: result `{}` needs the subreport field it totals", r.name)));
+                    }
+                    seen.push(&r.name);
+                }
+                if let Some(l) = links.iter().find(|l| {
+                    self.formulas.iter().any(|f| f.name.eq_ignore_ascii_case(&l.parent)) || seen.iter().any(|s| s.eq_ignore_ascii_case(&l.parent))
+                }) {
+                    return Err(Error::Invalid(format!(
+                        "{name}: a subreport that hands results to its parent is linked by data fields: `{}` is computed after its results",
+                        l.parent
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Named formulas: valid, unique names, formulas that parse, computed per row, no cycle.
     fn validate_formulas(&self) -> Result<()> {
         if self.formulas.len() > MAX_FORMULAS {
@@ -1096,16 +1167,27 @@ impl Report {
     /// Everything `check` finds but what `validate` already said.
     fn check_inner(&self, columns: Option<&[Column]>, datasets: &std::collections::BTreeMap<String, Vec<Column>>) -> Vec<Diagnostic> {
         let mut out = Vec::new();
+        let results = self.subreport_results();
         if let Some(cols) = columns {
             for (i, f) in self.formulas.iter().enumerate() {
                 if cols.iter().any(|c| c.name.eq_ignore_ascii_case(&f.name)) {
                     out.push(Diagnostic::error(format!("formulas[{i}]"), format!("formula `{}` has the name of a data field: rename it", f.name)));
                 }
             }
+            for r in &results {
+                if cols.iter().any(|c| c.name.eq_ignore_ascii_case(&r.name)) {
+                    out.push(Diagnostic::error("report", format!("subreport result `{}` has the name of a data field: rename it", r.name)));
+                }
+            }
         }
-        // Named formulas are fields like the data's own (numeric as far as checks go).
+        // Named formulas and subreport results are fields like the data's own (numeric as far as
+        // checks go).
         let extended: Option<Vec<Column>> = columns.map(|cols| {
-            cols.iter().cloned().chain(self.formulas.iter().map(|f| Column { name: f.name.clone(), field_type: FieldType::Number })).collect()
+            cols.iter()
+                .cloned()
+                .chain(results.iter().map(|r| Column { name: r.name.clone(), field_type: FieldType::Number }))
+                .chain(self.formulas.iter().map(|f| Column { name: f.name.clone(), field_type: FieldType::Number }))
+                .collect()
         });
         let columns = extended.as_deref();
         for (i, f) in self.formulas.iter().enumerate() {
@@ -1323,9 +1405,15 @@ impl Report {
         let has = |cols: &[Column], name: &str| cols.iter().any(|c| c.name.eq_ignore_ascii_case(name));
         for (band_name, band) in self.bands() {
             for (i, el) in band.elements.iter().enumerate() {
-                let Content::Subreport { report, dataset, links, .. } = &el.content else { continue };
+                let Content::Subreport { report, dataset, links, results, .. } = &el.content else { continue };
                 let at = format!("{band_name}.elements[{i}]");
                 let child = datasets.get(dataset).map(Vec::as_slice);
+                for (k, r) in results.iter().enumerate() {
+                    let known = child.is_none_or(|c| has(c, &r.field)) || report.formulas.iter().any(|f| f.name.eq_ignore_ascii_case(&r.field));
+                    if !known {
+                        out.push(Diagnostic::error(format!("{at}.results[{k}]"), format!("unknown field `{}` in dataset `{dataset}`", r.field)));
+                    }
+                }
                 if columns.is_some() && child.is_none() {
                     out.push(Diagnostic::error(&at, format!("dataset `{dataset}` is not loaded: load it with \"dataset\": \"{dataset}\"")));
                 }
@@ -1673,7 +1761,14 @@ mod tests {
                 height_mm: 5.0,
                 style: TextStyle::default(),
                 format: None,
-                content: Content::Subreport { report: Box::new(sub), dataset: "lines".into(), links, hide_when_empty: true, repeat_header: false },
+                content: Content::Subreport {
+                    report: Box::new(sub),
+                    dataset: "lines".into(),
+                    links,
+                    hide_when_empty: true,
+                    repeat_header: false,
+                    results: Vec::new(),
+                },
                 visible_if: None,
                 background_formula: None,
                 color_formula: None,
@@ -1716,6 +1811,36 @@ mod tests {
         assert!(bad_link.check_with_datasets(Some(&main), &sets).iter().any(|d| d.location.ends_with("links[0]")));
         assert!(ok.check_with_datasets(Some(&main), &Default::default()).iter().any(|d| d.message.contains("not loaded")));
         assert!(parent(child(Content::Text { text: "x".into() }), vec![], "page_header").validate().is_err(), "not in page headers");
+        // Results handed to the parent: fields of the parent, checked against the dataset.
+        let with_results = |results: Vec<SubreportResult>| {
+            let mut r = ok.clone();
+            if let Content::Subreport { results: slot, .. } = &mut r.detail.elements[0].content {
+                *slot = results;
+            }
+            r
+        };
+        let result = |name: &str, field: &str| SubreportResult { name: name.into(), function: AggregateFn::Count, field: field.into() };
+        let mut counted = with_results(vec![result("lines", "item")]);
+        counted.report_footer.height_mm = 5.0;
+        counted.report_footer.elements =
+            vec![Element { content: Content::Aggregate { function: AggregateFn::Sum, field: "lines".into() }, ..ok.detail.elements[0].clone() }];
+        let found = counted.check_with_datasets(Some(&main), &sets);
+        assert!(found.iter().all(|d| d.severity != Severity::Error), "a result is a field of the parent: {found:?}");
+        let json = counted.to_json().unwrap();
+        assert!(json.contains(r#""results": ["#) && Report::from_json(&json).unwrap() == counted);
+        let typo = with_results(vec![result("lines", "itme")]).check_with_datasets(Some(&main), &sets);
+        assert!(typo.iter().any(|d| d.location == "detail.elements[0].results[0]" && d.message.contains("itme")), "{typo:?}");
+        let clash = with_results(vec![result("id", "item")]).check_with_datasets(Some(&main), &sets);
+        assert!(clash.iter().any(|d| d.message.contains("name of a data field")), "{clash:?}");
+        assert!(with_results(vec![result("n", "item"), result("N", "item")]).validate().is_err(), "names are unique");
+        assert!(with_results(vec![result("1n", "item")]).validate().is_err());
+        let mut by_formula = with_results(vec![result("n", "item")]);
+        by_formula.formulas.push(FormulaField { name: "key".into(), expression: "[id] * 1".into() });
+        assert!(by_formula.validate().is_ok());
+        if let Content::Subreport { links, .. } = &mut by_formula.detail.elements[0].content {
+            links[0].parent = "key".into();
+        }
+        assert!(by_formula.validate().unwrap_err().to_string().contains("linked by data fields"));
         assert!(parent(child(Content::PageNumber), vec![], "detail").validate().is_err(), "page numbers stay in the main report");
         let deep = parent(parent(parent(child(Content::Text { text: "x".into() }), vec![], "detail"), vec![], "detail"), vec![], "detail");
         assert!(deep.validate().unwrap_err().to_string().contains("nest"));
