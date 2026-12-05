@@ -1,5 +1,6 @@
-//! QR code (ISO/IEC 18004), byte mode: versions 1 to 40, error correction levels L, M, Q, H, the
-//! smallest version that holds the data, and the mask with the lowest penalty.
+//! QR code (ISO/IEC 18004): numeric, alphanumeric or byte mode (the most compact one the whole
+//! value fits), versions 1 to 40, error correction levels L, M, Q, H, the smallest version that
+//! holds the data, and the mask with the lowest penalty.
 
 use crate::{EcLevel, Symbol};
 
@@ -367,24 +368,105 @@ impl Bits {
 /// Longest data accepted (version 40, level L, byte mode).
 const MAX_BYTES: usize = 2953;
 
+/// The characters alphanumeric mode holds, in the order of their values.
+const ALPHANUMERIC: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+/// How a value is written: digits three to 10 bits, the 45 alphanumeric characters two to 11
+/// bits, anything else a byte each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Numeric,
+    Alphanumeric,
+    Byte,
+}
+
+impl Mode {
+    /// The most compact mode that holds every byte of `data`.
+    fn of(data: &[u8]) -> Self {
+        if data.iter().all(u8::is_ascii_digit) {
+            Mode::Numeric
+        } else if data.iter().all(|b| ALPHANUMERIC.contains(b)) {
+            Mode::Alphanumeric
+        } else {
+            Mode::Byte
+        }
+    }
+
+    fn indicator(self) -> usize {
+        match self {
+            Mode::Numeric => 0b0001,
+            Mode::Alphanumeric => 0b0010,
+            Mode::Byte => 0b0100,
+        }
+    }
+
+    /// Bits of the character count, which grow with the version.
+    fn count_bits(self, version: usize) -> usize {
+        let group = match version {
+            0..=9 => 0,
+            10..=26 => 1,
+            _ => 2,
+        };
+        match self {
+            Mode::Numeric => [10, 12, 14][group],
+            Mode::Alphanumeric => [9, 11, 13][group],
+            Mode::Byte => [8, 16, 16][group],
+        }
+    }
+
+    /// Bits of `n` characters of data.
+    fn data_bits(self, n: usize) -> usize {
+        match self {
+            Mode::Numeric => n / 3 * 10 + [0, 4, 7][n % 3],
+            Mode::Alphanumeric => n / 2 * 11 + n % 2 * 6,
+            Mode::Byte => n * 8,
+        }
+    }
+
+    fn write(self, data: &[u8], bits: &mut Bits) {
+        let value = |b: u8| match self {
+            Mode::Numeric => usize::from(b - b'0'),
+            _ => ALPHANUMERIC.iter().position(|&c| c == b).unwrap_or(0),
+        };
+        match self {
+            Mode::Numeric => {
+                for chunk in data.chunks(3) {
+                    let n = chunk.iter().fold(0, |acc, &b| acc * 10 + value(b));
+                    bits.push(n, [0, 4, 7, 10][chunk.len()]);
+                }
+            }
+            Mode::Alphanumeric => {
+                for chunk in data.chunks(2) {
+                    match chunk {
+                        [a, b] => bits.push(value(*a) * 45 + value(*b), 11),
+                        [a] => bits.push(value(*a), 6),
+                        _ => {}
+                    }
+                }
+            }
+            Mode::Byte => {
+                for &b in data {
+                    bits.push(usize::from(b), 8);
+                }
+            }
+        }
+    }
+}
+
 pub fn encode(data: &[u8], ec: EcLevel) -> Result<Symbol, String> {
     if data.is_empty() {
         return Err("a QR code needs a value".into());
     }
-    let fits = |v: usize| {
-        let count_bits = if v <= 9 { 8 } else { 16 };
-        4 + count_bits + data.len() * 8 <= data_codewords(v, ec) * 8
-    };
+    let mode = Mode::of(data);
+    let fits = |v: usize| 4 + mode.count_bits(v) + mode.data_bits(data.len()) <= data_codewords(v, ec) * 8;
     let Some(version) = (1..=40).find(|&v| fits(v)) else {
         return Err(format!("too long for a QR code at level {ec:?}: {} bytes (at most {MAX_BYTES} at level L)", data.len()));
     };
     let capacity = data_codewords(version, ec);
     let mut bits = Bits(Vec::with_capacity(capacity * 8));
-    bits.push(0b0100, 4);
-    bits.push(data.len(), if version <= 9 { 8 } else { 16 });
-    for &b in data {
-        bits.push(usize::from(b), 8);
-    }
+    bits.push(mode.indicator(), 4);
+    bits.push(data.len(), mode.count_bits(version));
+    mode.write(data, &mut bits);
     let room = capacity * 8 - bits.0.len();
     bits.push(0, room.min(4));
     let pad = (8 - bits.0.len() % 8) % 8;
@@ -492,5 +574,38 @@ mod tests {
         assert_eq!(encode(&[b'x'; MAX_BYTES], EcLevel::L).unwrap().columns, 177);
         assert!(encode(&[b'x'; MAX_BYTES + 1], EcLevel::L).is_err());
         assert!(encode(b"", EcLevel::M).is_err());
+    }
+
+    #[test]
+    fn digits_and_capitals_take_smaller_symbols() {
+        assert_eq!(Mode::of(b"0123456789"), Mode::Numeric);
+        assert_eq!(Mode::of(b"HTTPS://EXAMPLE.COM/A-1"), Mode::Alphanumeric);
+        assert_eq!(Mode::of(b"https://example.com"), Mode::Byte);
+        // Published capacities of version 1: 41 digits / 25 characters at L, 17 digits / 10 at H.
+        let version = |data: &[u8], ec| (encode(data, ec).unwrap().columns - 17) / 4;
+        assert_eq!(version(&[b'7'; 41], EcLevel::L), 1);
+        assert_eq!(version(&[b'7'; 42], EcLevel::L), 2);
+        assert_eq!(version(&[b'A'; 25], EcLevel::L), 1);
+        assert_eq!(version(&[b'A'; 26], EcLevel::L), 2);
+        assert_eq!(version(&[b'7'; 17], EcLevel::H), 1);
+        assert_eq!(version(&[b'A'; 10], EcLevel::H), 1);
+        // Version 40 at L: 7089 digits, 4296 characters.
+        assert_eq!(version(&[b'7'; 7089], EcLevel::L), 40);
+        assert!(encode(&[b'7'; 7090], EcLevel::L).is_err());
+        assert_eq!(version(&[b'A'; 4296], EcLevel::L), 40);
+        assert!(encode(&[b'A'; 4297], EcLevel::L).is_err());
+    }
+
+    #[test]
+    fn numeric_and_alphanumeric_bits_follow_the_standard() {
+        // ISO/IEC 18004 examples: "01234567" in numeric mode, "AC-42" in alphanumeric mode.
+        let mut bits = Bits(Vec::new());
+        Mode::Numeric.write(b"01234567", &mut bits);
+        let text: String = bits.0.iter().map(|&b| if b { '1' } else { '0' }).collect();
+        assert_eq!(text, "000000110001010110011000011");
+        let mut bits = Bits(Vec::new());
+        Mode::Alphanumeric.write(b"AC-42", &mut bits);
+        let text: String = bits.0.iter().map(|&b| if b { '1' } else { '0' }).collect();
+        assert_eq!(text, "0011100111011100111001000010");
     }
 }

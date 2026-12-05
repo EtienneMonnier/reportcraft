@@ -210,6 +210,12 @@ so a wrong label is visible rather than blank. Tests decode the output with zxin
 repository; inside, the encoders are checked against the standards' worked examples and
 capacities.
 
+QR codes pick the most compact mode the whole value fits: numeric for digits alone (three to 10
+bits), alphanumeric for capitals, digits and ` $%*+-./:` (two to 11 bits), bytes otherwise. A
+40-digit order number then takes a version 2 symbol instead of 3, so its modules are wider in the
+same box. Mixing modes within one value (an URL with a long run of digits) would save a little
+more; it isn't done, as the gain is small and one mode per symbol is easier to check.
+
 ## The query cache is opt-in, per load, for the session (R1.10)
 
 A load reuses cached rows only when it says how old they may be (`cacheSeconds`); otherwise it
