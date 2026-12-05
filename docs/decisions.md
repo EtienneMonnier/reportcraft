@@ -1666,3 +1666,18 @@ lines ends lower than the slicer's next line starts, so the flow pushed every la
   wrapping around frames is hard to predict without Word to check).
 - docx-rs writes `hSpace`/`vSpace` as `w:h_space`/`w:v_space` (not the schema's names): they are
   left unset.
+
+## Highlighting the chart a filter was picked from (R5.1)
+
+Filtering every chart made the one just clicked collapse to a single bar: nothing left to click
+next, and no context. Power BI highlights that visual instead.
+
+- A chart whose category has a filter is drawn over the rows the *other* filters keep, every
+  category shown, those the filter leaves out washed 70 % towards white (wedges and legend
+  swatches too). With two filters (branch and item), each chart highlights its own and is filtered
+  by the other; KPI tiles, totals and detail rows apply both.
+- Only charts of the report header and footer (`Writer::whole_report`): a chart in a group footer
+  charts its group's rows, and highlighting there would bring back other groups' categories. The
+  first try compared the number of rows summarised with the report's, which a group footer meets
+  when one group is left; a test pins that case.
+- Picks are unchanged, so a click on a faded bar sets the filter to it (or adds it with Ctrl).
