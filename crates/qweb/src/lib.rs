@@ -215,6 +215,7 @@ fn assemble(title: &str, b: &mut Builder) -> Report {
                 header,
                 footer,
                 restart_page_numbers: true,
+                min_rows: None,
             });
         }
         None => {

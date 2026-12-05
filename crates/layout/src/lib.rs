@@ -232,7 +232,7 @@ pub fn render_continuous_with_files(
     let groups = report
         .groups
         .iter()
-        .map(|g| reportcraft_model::Group { keep_together: false, page_break_before: false, repeat_header: false, ..g.clone() })
+        .map(|g| reportcraft_model::Group { keep_together: false, page_break_before: false, repeat_header: false, min_rows: None, ..g.clone() })
         .collect();
     let endless = Report { page, groups, page_footer: Band::default(), ..report.clone() };
     let ctx = Context { datasets, params, cancel, files, depth: 0 };
@@ -355,8 +355,10 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         // Group footers closed above belong to the rows before; a page started from here on
         // starts with this row.
         w.next_row = Some(row);
-        for level in open_from..group_cols.len() {
-            let end = group_end(rows, &order, pos, level, &group_cols);
+        // Where each group opening here ends, and what was placed before their headers.
+        let ends: Vec<usize> = (open_from..group_cols.len()).map(|level| group_end(rows, &order, pos, level, &group_cols)).collect();
+        let placed = w.marks.len();
+        for (level, &end) in (open_from..group_cols.len()).zip(&ends) {
             let Some(group) = report.groups.get(level) else { continue };
             if group.page_break_before && !w.fresh {
                 w.new_page(&order)?;
@@ -371,18 +373,19 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
             }
             w.open.push(OpenGroup { level, start: pos, end });
             if let Some(scope) = order.get(pos..end) {
-                // What must follow a header kept with it: the inner headers and one detail row.
-                let following = if group.header.keep_with_next {
-                    report.groups.iter().skip(level + 1).map(|g| g.header.height_mm).sum::<f64>() + report.detail.height_mm
-                } else {
-                    0.0
-                };
+                let kept = starting_rows(report, open_from, &ends, pos, level);
+                let following = header_following(report, level, &w, rows_height(report, rows, &order, &group_cols, pos, kept));
                 w.band_in_keeping(&group.header, Scope::new(scope, Some(row)), &order, following)?;
             }
         }
         let group = w.open.last().copied().and_then(|g| order.get(g.start..g.end)).unwrap_or(&order);
         let scope = Scope { group: Some(group), ..Scope::new(std::slice::from_ref(&row), Some(row)) };
-        let following = if report.detail.keep_with_next { closing_after(report, rows, &order, pos, &group_cols) } else { 0.0 };
+        // A group's first rows stay together when no header took them along.
+        let first = if w.marks.len() == placed { starting_rows(report, open_from, &ends, pos, open_from) } else { 0 };
+        let kept = first.max(ending_rows(report, &w.open, pos)).max(1);
+        let following = detail_following(report, &w, (kept, rows_height(report, rows, &order, &group_cols, pos, kept)), |p| {
+            closing_after(report, rows, &order, pos + p, &group_cols)
+        });
         w.detail(&report.detail, scope, &order, following)?;
     }
     if !order.is_empty() {
@@ -508,6 +511,77 @@ fn closing_after(report: &Report, rows: &RowSet, order: &[usize], pos: usize, gr
         }
     };
     report.groups.iter().skip(from).map(|g| g.footer.height_mm).sum::<f64>() + end
+}
+
+/// How many detail rows must stay with the header of the group at `level` opening at `pos`
+/// (orphan control): the most it or a group inside it asks for (`min_rows`), never more than the
+/// group holds. `ends` are where the groups from `from` down end.
+fn starting_rows(report: &Report, from: usize, ends: &[usize], pos: usize, level: usize) -> usize {
+    (from..)
+        .zip(ends)
+        .skip(level.saturating_sub(from))
+        .filter_map(|(l, &end)| {
+            let n = report.groups.get(l)?.min_rows?;
+            Some(usize::try_from(n).unwrap_or(usize::MAX).min(end.saturating_sub(pos)))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// How many detail rows, the one at `pos` first, must stay together because they end an open
+/// group that asks for `min_rows` (widow control). Only when as many rows come before them in
+/// the group: moving them on must not leave its start short.
+fn ending_rows(report: &Report, open: &[OpenGroup], pos: usize) -> usize {
+    open.iter()
+        .filter_map(|g| {
+            let n = usize::try_from(report.groups.get(g.level)?.min_rows?).ok()?;
+            (n > 1 && g.end.checked_sub(pos) == Some(n) && pos.saturating_sub(g.start) >= n).then_some(n)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The height of `count` detail rows from `pos`, with the group footers and headers between them.
+fn rows_height(report: &Report, rows: &RowSet, order: &[usize], group_cols: &[usize], pos: usize, count: usize) -> f64 {
+    let last = pos.saturating_add(count).min(order.len());
+    let mut h = 0.0;
+    for p in pos..last {
+        h += report.detail.height_mm;
+        let (Some(&row), Some(&next)) = (order.get(p), order.get(p + 1)) else { continue };
+        if p + 1 < last {
+            let changed = group_cols.iter().position(|&c| rows.value(row_of(rows, row), c) != rows.value(row_of(rows, next), c));
+            h += report.groups.iter().skip(changed.unwrap_or(group_cols.len())).map(|g| g.footer.height_mm + g.header.height_mm).sum::<f64>();
+        }
+    }
+    h
+}
+
+/// What must fit below the header of the group at `level` for it to stay where it is: the inner
+/// groups' headers and the detail rows kept with it (`rows`, their height; one row when the
+/// header is kept with the next band). A request no page could hold falls back to the latter.
+fn header_following(report: &Report, level: usize, w: &Writer<'_>, rows: f64) -> f64 {
+    let Some(group) = report.groups.get(level) else { return 0.0 };
+    let inner = report.groups.iter().skip(level + 1).map(|g| g.header.height_mm).sum::<f64>();
+    let kept = if group.header.keep_with_next { inner + report.detail.height_mm } else { 0.0 };
+    if rows <= 0.0 {
+        return kept;
+    }
+    let following = inner + rows;
+    if group.header.height_mm + following > w.body_bottom() - w.top_after_headers() + EPSILON { kept } else { following.max(kept) }
+}
+
+/// What must fit below a detail row for it to stay where it is: the rest of the `kept` rows
+/// kept together with it (`height`, its own included) and, with `keep_with_next`, what closes
+/// after the last of them (`closing(n)`: after the row `n` places on). A run no page could hold
+/// falls back to what `keep_with_next` asks for the row alone.
+fn detail_following(report: &Report, w: &Writer<'_>, (kept, height): (usize, f64), closing: impl Fn(usize) -> f64) -> f64 {
+    let detail = report.detail.height_mm;
+    let kwn = report.detail.keep_with_next;
+    let following = (height - detail).max(0.0) + if kwn { closing(kept.saturating_sub(1)) } else { 0.0 };
+    if kept > 1 && detail + following > w.body_bottom() - w.top_after_headers() + EPSILON {
+        return if kwn { closing(0) } else { 0.0 };
+    }
+    following
 }
 
 /// One past the last position of the group at `level` that starts at `start`.
@@ -1568,6 +1642,7 @@ mod tests {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.detail = Band {
             height_mm: 5.0,
@@ -1656,6 +1731,7 @@ mod tests {
             // Too tall to fit under a row: it starts a page of its own.
             footer: band(15.0, "branch"),
             restart_page_numbers: false,
+            min_rows: None,
         });
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         let pages: Vec<Vec<String>> = doc.pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect();
@@ -1686,6 +1762,7 @@ mod tests {
             header: Band::default(),
             footer: Band::default(),
             restart_page_numbers: true,
+            min_rows: None,
         });
         let numbers = |r: &Report| -> Vec<String> {
             let doc = layout(r, &rows(), &Params::new()).unwrap();
@@ -1713,6 +1790,7 @@ mod tests {
             header: Band::default(),
             footer: Band { height_mm: 12.0, elements: vec![el(Content::Text { text: "end".into() })], ..Band::default() },
             restart_page_numbers: false,
+            min_rows: None,
         });
         let pages = |r: &Report| -> Vec<Vec<String>> {
             layout(r, &rows(), &Params::new()).unwrap().pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect()
@@ -1724,6 +1802,61 @@ mod tests {
         r.groups.clear();
         r.report_footer = Band { height_mm: 12.0, elements: vec![el(Content::Text { text: "all".into() })], ..Band::default() };
         assert_eq!(pages(&r), [vec!["10", "5"], vec!["2.5", "all"]]);
+    }
+
+    #[test]
+    fn groups_keep_their_first_and_last_rows_together() {
+        let field = |f: &str| Content::Field { field: f.into() };
+        let col = |n: &str| Column { name: n.into(), field_type: FieldType::Text };
+        let data = |groups: &[(&str, usize)]| RowSet {
+            columns: vec![col("g"), col("v")],
+            rows: groups
+                .iter()
+                .flat_map(|&(g, n)| (1..=n).map(move |i| vec![Value::Text(g.into()), Value::Text(format!("{}{i}", g.to_lowercase()))]))
+                .collect(),
+        };
+        // 40 mm of body, 10 mm bands.
+        let report = |header: f64, min_rows: Option<u32>| {
+            let mut r = Report::new("t");
+            r.page.height_mm = 60.0;
+            r.page.margin_mm = 10.0;
+            if header > 0.0 {
+                r.report_header = Band { height_mm: header, elements: vec![el(Content::Text { text: "R".into() })], ..Band::default() };
+            }
+            r.detail = Band { height_mm: 10.0, elements: vec![el(field("v"))], ..Band::default() };
+            r.groups.push(Group {
+                field: "g".into(),
+                keep_together: false,
+                repeat_header: false,
+                page_break_before: false,
+                restart_page_numbers: false,
+                min_rows,
+                header: Band { height_mm: 10.0, elements: vec![el(field("g"))], ..Band::default() },
+                footer: Band::default(),
+            });
+            r
+        };
+        let pages = |r: &Report, d: &RowSet| -> Vec<Vec<String>> {
+            layout(r, d, &Params::new()).unwrap().pages.iter().map(|p| p.items.iter().map(|i| i.text.clone()).collect()).collect()
+        };
+        // Orphans: a header and one row at the bottom of a page.
+        let three = data(&[("A", 3)]);
+        assert_eq!(pages(&report(20.0, None), &three), [vec!["R", "A", "a1"], vec!["a2", "a3"]]);
+        assert_eq!(pages(&report(20.0, Some(2)), &three), [vec!["R"], vec!["A", "a1", "a2", "a3"]], "the header takes two rows along");
+        // A group with fewer rows than asked keeps them all; a request no page holds is left out.
+        assert_eq!(pages(&report(10.0, Some(5)), &three), [vec!["R"], vec!["A", "a1", "a2", "a3"]]);
+        let six = data(&[("A", 6)]);
+        assert_eq!(pages(&report(10.0, Some(10)), &six), pages(&report(10.0, None), &six), "six rows and a header never fit on a page");
+        // Widows: one row alone at the top of a page.
+        let four = data(&[("A", 4), ("B", 1)]);
+        assert_eq!(pages(&report(0.0, None), &four), [vec!["A", "a1", "a2", "a3"], vec!["a4", "B", "b1"]]);
+        assert_eq!(pages(&report(0.0, Some(2)), &four), [vec!["A", "a1", "a2"], vec!["a3", "a4", "B", "b1"]], "two rows end the group");
+        // Without a header, the first rows keep together by themselves.
+        let mut r = report(30.0, Some(2));
+        r.groups[0].header = Band::default();
+        assert_eq!(pages(&r, &three), [vec!["R"], vec!["a1", "a2", "a3"]]);
+        r.groups[0].min_rows = None;
+        assert_eq!(pages(&r, &three), [vec!["R", "a1"], vec!["a2", "a3"]]);
     }
 
     #[test]
@@ -1847,6 +1980,7 @@ mod tests {
             },
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.detail = Band {
             height_mm: 5.0,
@@ -1914,6 +2048,7 @@ mod tests {
             header: band(vec![f("[branch] & \" from \" & RUNNINGSUM([amount])")]),
             footer: band(vec![f("\"total \" & RUNNINGSUM([amount]) & \" in \" & RUNNINGCOUNT([amount])")]),
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.detail = band(vec![f("RUNNINGCOUNT([branch]) & \": \" & [amount] & \" → \" & RUNNINGSUM([amount])")]);
         r.page_footer = band(vec![f("\"page \" & RUNNINGSUM([amount]) & \".\"")]);
@@ -1938,6 +2073,7 @@ mod tests {
             header: Band::default(),
             footer: band(footer),
             restart_page_numbers: false,
+            min_rows: None,
         };
         let col = |n: &str, t| Column { name: n.into(), field_type: t };
         let row = |region: &str, branch: &str, amount: f64| vec![Value::Text(region.into()), Value::Text(branch.into()), Value::Number(amount)];
@@ -2007,6 +2143,7 @@ mod tests {
             header: Band::default(),
             footer: Band::default(),
             restart_page_numbers: true,
+            min_rows: None,
         });
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(pages(&doc), [vec!["10", "Page 1 of 2"], vec!["2.5", "Page 2 of 2", "last page"], vec!["5", "Page 1 of 1", "last page"]]);
@@ -2054,6 +2191,7 @@ mod tests {
                 hide_on_first_page: false,
             },
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.sort.push(reportcraft_model::SortKey { field: "net".into(), descending: true });
         let share = Element { format: Some(reportcraft_model::Format::Percent { decimals: 0 }), ..f("[net] / SUM([net])") };
@@ -2157,6 +2295,7 @@ mod tests {
             header: Band { height_mm: 6.0, elements: vec![el(Content::Field { field: "branch".into() })], ..Band::default() },
             footer: Band { height_mm: 6.0, elements: vec![el(Content::Text { text: "end".into() })], ..Band::default() },
             restart_page_numbers: false,
+            min_rows: None,
         });
         r.detail = Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "amount".into() })], ..Band::default() };
         let pages = |r: &Report| -> Vec<Vec<String>> {
@@ -2356,6 +2495,7 @@ mod tests {
                 ..Band::default()
             },
             restart_page_numbers: false,
+            min_rows: None,
         });
         let big = Element { visible_if: cond("[amount] > 6"), ..el(Content::Text { text: "big".into() }) };
         r.detail = Band {
@@ -2515,6 +2655,7 @@ mod tests {
             header: Band::default(),
             footer: Band::default(),
             restart_page_numbers: false,
+            min_rows: None,
         });
         assert!(matches!(layout(&r, &rows(), &Params::new()), Err(Error::NotFound(_))));
         let doc = layout(&Report::new("t"), &RowSet::default(), &Params::new()).unwrap();

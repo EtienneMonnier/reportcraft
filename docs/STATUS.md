@@ -1,6 +1,6 @@
 # Status
 
-> **Last updated:** 2026-12-04 · Stage: foundation (pre-alpha)
+> **Last updated:** 2026-12-05 · Stage: foundation (pre-alpha)
 
 ## Works
 - Report definitions in JSON, validated, with a format version.
@@ -122,8 +122,10 @@
   footers, and the report footer after the last row: a total never alone at the top of a page), a
   subreport's report header kept with its first band (column titles never end a page alone), keep
   a group on one page when it fits, repeat its header on the pages it continues on, start each group
-  on a new page; never a blank page or an endless break. `report.validate` warns about
-  `keep_with_next` where it is ignored (page bands, footers).
+  on a new page, keep at least N of a group's rows together where it starts (with its header) and
+  where it ends (`min_rows`: widow and orphan control, "rows together" in the designer's structure
+  window); never a blank page or an endless break. `report.validate` warns about
+  `keep_with_next` where it is ignored (page bands, footers), and `min_rows` in labels across.
 - `report.validate` / `reportcraft-cli validate`: every error and warning with its location (unknown
   fields, text totals, undeclared parameters, elements past the margin or their band, totals in page
   headers), checked against the loaded data's columns.
@@ -303,7 +305,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 295 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 21 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 298 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 22 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

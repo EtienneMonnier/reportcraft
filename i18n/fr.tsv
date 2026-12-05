@@ -116,6 +116,8 @@
 	own page numbers	pages numérotées à part
 	Number the pages of each group from 1 (page 1 / 2 of each invoice)	Numéroter les pages de chaque groupe à partir de 1 (page 1 / 2 de chaque facture)
 	repeat header	répéter l'en-tête
+	rows together	lignes ensemble
+	At least this many rows of the group on a page, where it starts and where it ends (0: no rule)	Au moins ce nombre de lignes du groupe sur une page, là où il commence et là où il finit (0 : aucune règle)
 	required	obligatoire
 	structure applied	structure appliquée
 	Chart	Graphique
