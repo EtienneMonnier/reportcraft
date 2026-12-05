@@ -112,9 +112,9 @@ Anything marked **decision** waits for a maintainer.
   - [x] Barcodes as images in XLSX
   - [x] A "data only" XLSX: detail rows as a table with a header row (no group or report bands), for further analysis (#13)
     - [x] Choose it in the designer's export: File ▸ Export Excel (data only)… (#13)
-    - [x] Data only in CSV too: `"format": "csv"` with `dataOnly`, `--format csv --data-only`, File ▸ Export CSV (data only)… (#13)
+    - [x] Data only in CSV too: `"format": "csv"` with `dataOnly`, `--format csv --data-only`, File ▸ Export CSV (data only) (#13)
     - [ ] The subreports' rows as tables of their own (XLSX sheets, CSV files)
-    - [ ] Choose the CSV separator in the designer (today `,`; `;` and tab from the CLI and `report.render`)
+    - [x] Choose the CSV separator in the designer: File ▸ Export CSV (data only) ▸ comma, semicolon, tab or vertical bar (#13)
   - [ ] One sheet per group, or per subreport, as an option
   - [ ] XLSX and DOCX in the browser build (the writers build for wasm; the clock-free path needs checking)
 - [x] R2.8 Printing through craft-libs `craft-print` (#14)

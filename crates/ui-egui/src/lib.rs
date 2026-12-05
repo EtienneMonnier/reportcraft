@@ -75,6 +75,9 @@ impl SavedQuery {
 }
 
 /// The designer window's state.
+/// The CSV export's separators: menu label, then `report.render`'s `separator`.
+const CSV_SEPARATORS: [(&str, &str); 4] = [("Comma…", ","), ("Semicolon (Excel in French, German…)…", ";"), ("Tab…", "tab"), ("Vertical bar…", "|")];
+
 pub struct Designer {
     session: Session,
     dialogs: Box<dyn Dialogs>,
@@ -361,8 +364,21 @@ impl Designer {
         self.export_as(format, true, path);
     }
 
+    /// Exports the report's detail rows as CSV with `separator` (`,`, `;`, `tab` or `|`) to `path`.
+    pub fn export_csv(&mut self, separator: &str, path: &Path) {
+        self.export_with(json!({"format": "csv", "dataOnly": true, "separator": separator}), path);
+    }
+
     fn export_as(&mut self, format: &str, data_only: bool, path: &Path) {
-        let Some(r) = self.run("report.render", json!({"format": format, "dataOnly": data_only, "params": self.param_values})) else { return };
+        self.export_with(json!({"format": format, "dataOnly": data_only}), path);
+    }
+
+    /// Renders with `params` (and the report's parameter values) and writes the file to `path`.
+    fn export_with(&mut self, mut params: Json, path: &Path) {
+        let format = params["format"].as_str().unwrap_or("html").to_owned();
+        let format = format.as_str();
+        params["params"] = json!(self.param_values);
+        let Some(r) = self.run("report.render", params) else { return };
         let bytes = match format {
             "html" | "csv" => r[format].as_str().map(|h| h.as_bytes().to_vec()),
             _ => r[format!("{format}Base64")].as_str().and_then(reportcraft_engine::base64::decode),
@@ -623,14 +639,16 @@ impl Designer {
                 {
                     self.export_rows("xlsx", &p);
                 }
-                if ui
-                    .button(tl!("Export CSV (data only)…"))
-                    .on_hover_text(tl!("the detail rows as CSV, values unformatted, for other tools"))
-                    .clicked()
-                    && let Some(p) = self.dialogs.save(tl!("Export CSV (data only)…").trim_end_matches('…'), "csv", "rows.csv")
-                {
-                    self.export_rows("csv", &p);
-                }
+                ui.menu_button(tl!("Export CSV (data only)"), |ui| {
+                    // A semicolon is what Excel reads in languages that write decimals with a comma.
+                    for (label, separator) in CSV_SEPARATORS {
+                        if ui.button(tl!(label)).on_hover_text(tl!("the detail rows as CSV, values unformatted, for other tools")).clicked()
+                            && let Some(p) = self.dialogs.save(tl!("Export CSV (data only)"), "csv", "rows.csv")
+                        {
+                            self.export_csv(separator, &p);
+                        }
+                    }
+                });
             });
             ui.menu_button(tl!("Edit"), |ui| {
                 let (undo, redo) = self.session.history();

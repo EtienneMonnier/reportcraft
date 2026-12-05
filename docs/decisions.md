@@ -1252,6 +1252,9 @@ the browser too.
 - The separator is `,` by default, `;`, tab or `|` on request (a French Excel opens `;` files
   directly, though it still reads `1234.5` as text: the XLSX is the better file for it).
 - `csv` without `dataOnly` is refused rather than guessed: a report's layout has no CSV form.
+- In the designer the separator is picked in a submenu (File ▸ Export CSV (data only) ▸ Comma…,
+  Semicolon…, Tab…, Vertical bar…) rather than an options window: one click more than before, and
+  nothing is remembered that a later export could silently reuse.
 
 ## Barcodes too fine to print (R2.11)
 
