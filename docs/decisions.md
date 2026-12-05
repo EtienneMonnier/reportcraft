@@ -1469,3 +1469,18 @@ Printing could start at label N; a PDF exported from the designer to print later
   an export fail for a setting meant for another format.
 - It is kept apart from the print window's own setting: an export made now and a print made later
   are often for different sheets.
+
+## Text where a number is needed (R2.14)
+
+`report.validate` found unknown fields but not `[item] * 2` on a text column, which only shows as
+`#VALUE!` once rendered.
+
+- The data's columns have a type but text columns also hold dates (the data has no date type):
+  `[when] + 1` is right on them. So only what fails for words and dates alike is flagged: `*`,
+  `/`, `^`, unary minus, `%`, SUM and AVERAGE (dates are left out of a sum), and the maths
+  functions (ROUND, ABS, MOD…). `+` and `-` are not, MIN and MAX neither (they pick dates).
+- Only a field given directly counts. Following types through `IF`, `VALUE` or a named formula
+  would need a type for every function's result; a field given directly is the mistake people
+  make (the wrong field picked), and it never gives a false alarm through a conversion.
+- A warning, not an error: a text column of numbers written as text (a `varchar` of amounts)
+  computes correctly, as Excel does. Each field is named once per formula.

@@ -161,7 +161,8 @@ Anything marked **decision** waits for a maintainer.
   - [ ] Add a golden PDF check once PDF export lands (R2.6): page count and text positions read back from the file
 - [x] R2.14 `report.validate` command: structured diagnostics for a definition without rendering it (§11, §15) (#35)
   - [x] Check expressions once formula fields land (R2.2): syntax, unknown fields and functions, argument counts, undeclared parameters, cycles
-  - [ ] Check formula types (text where a number is needed) from the data's column types
+  - [x] Check formula types (text where a number is needed) from the data's column types: fields given directly to `*`, `/`, `^`, `-x`, `x%`, SUM, AVERAGE and the maths functions (#35)
+    - [ ] Types through expressions (`IF(…, [text], 0) * 2`), and dates once the data says which text columns hold dates
 
 ## R3 — Designer (owner: maintainers)
 - [x] R3.1 `ui-egui` crate (L6) on craft-ui and the suite's egui fork; banded canvas with live preview (#15)

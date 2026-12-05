@@ -71,6 +71,43 @@ impl Expr {
         out
     }
 
+    /// The fields given directly where only a number will do, with what needs it: `[x] * 2`,
+    /// `-[x]`, `[x]%`, `SUM([x])`, `ROUND([x], 2)`. Text there gives `#VALUE!` (or nothing to
+    /// total) unless it holds numbers, and so does a date written as text; `+` and `-` are left
+    /// out, as they also move dates. Each field once, at its first such use.
+    pub fn numeric_uses(&self) -> Vec<(&str, &'static str)> {
+        let mut out: Vec<(&str, &'static str)> = Vec::new();
+        self.visit(&mut |e| {
+            let (what, args): (&'static str, &[Expr]) = match e {
+                Expr::Neg(a) => ("-", std::slice::from_ref(a.as_ref())),
+                Expr::Percent(a) => ("%", std::slice::from_ref(a.as_ref())),
+                Expr::Binary(op @ (Op::Mul | Op::Div | Op::Pow), a, b) => {
+                    let what = match op {
+                        Op::Mul => "*",
+                        Op::Div => "/",
+                        _ => "^",
+                    };
+                    for side in [a.as_ref(), b.as_ref()] {
+                        note(&mut out, side, what);
+                    }
+                    return;
+                }
+                Expr::Call { func, args, .. } => match func {
+                    Func::Sum | Func::Average | Func::Mod | Func::Power | Func::Round | Func::RoundUp | Func::RoundDown => {
+                        (func.name(), args.as_slice())
+                    }
+                    Func::Abs | Func::Int | Func::Sqrt | Func::Sign => (func.name(), args.get(..1).unwrap_or_default()),
+                    _ => return,
+                },
+                _ => return,
+            };
+            for a in args {
+                note(&mut out, a, what);
+            }
+        });
+        out
+    }
+
     /// The parameter names given as fixed text to `PARAM`.
     pub fn params(&self) -> Vec<&str> {
         let mut out = Vec::new();
@@ -144,6 +181,15 @@ impl Expr {
             Expr::Call { args, .. } => args.iter().for_each(|a| a.visit(f)),
             Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Field(_) | Expr::Range(_) => {}
         }
+    }
+}
+
+/// Adds `e` to `out` when it is a field not seen yet.
+fn note<'a>(out: &mut Vec<(&'a str, &'static str)>, e: &'a Expr, what: &'static str) {
+    if let Expr::Field(n) | Expr::Range(n) = e
+        && !out.iter().any(|(o, _)| o.eq_ignore_ascii_case(n))
+    {
+        out.push((n, what));
     }
 }
 
