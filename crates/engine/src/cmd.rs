@@ -287,7 +287,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.render",
         label: "Render",
         menu: "Report",
-        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
+        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "csv" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; "csv" (with "dataOnly": true) writes the same rows as CSV text in `csv`, numbers, booleans and dates raw, "separator"?: "," | ";" | "tab" | "|" (default ","); fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
         access: Access::Read,
         run: report_render,
     },
@@ -1445,6 +1445,28 @@ fn render_table(s: &Session, table: &reportcraft_layout::DataTable, cancel: &rep
     }))
 }
 
+/// The detail rows as CSV text, with the separator asked for (`,` by default).
+fn render_csv(s: &Session, table: &reportcraft_layout::DataTable, params: &Json) -> EngineResult<Json> {
+    let separator = match params.get("separator") {
+        None | Some(Json::Null) => ',',
+        Some(v) => match v.as_str() {
+            Some(",") => ',',
+            Some(";") => ';',
+            Some("\t" | "tab") => '\t',
+            Some("|") => '|',
+            _ => return Err(bad("report.render", "`separator` must be \",\", \";\", \"tab\" or \"|\"")),
+        },
+    };
+    let csv = table.to_csv(separator);
+    Ok(json!({
+        "rows": table.rows.len(),
+        "columns": table.columns.iter().map(|c| c.label.clone()).collect::<Vec<_>>(),
+        "bytes": csv.len(),
+        "refreshedAt": s.refreshed_at,
+        "csv": csv,
+    }))
+}
+
 #[cfg(target_arch = "wasm32")]
 fn render_table(_: &Session, _: &reportcraft_layout::DataTable, _: &reportcraft_core::Cancel) -> EngineResult<Json> {
     Err(bad("report.render", "xlsx export is not available in the browser build yet"))
@@ -1557,18 +1579,25 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
         values.insert(reportcraft_layout::PRINTED_AT.to_owned(), now);
     }
     let format = params.get("format").and_then(Json::as_str).unwrap_or("html");
-    if !["html", "pdf", "json", "xlsx", "docx"].contains(&format) {
-        return Err(bad("report.render", format!("unknown format `{format}` (html, pdf, xlsx, docx or json)")));
+    if !["html", "pdf", "json", "xlsx", "docx", "csv"].contains(&format) {
+        return Err(bad("report.render", format!("unknown format `{format}` (html, pdf, xlsx, docx, csv or json)")));
     }
     let pages = params.get("pages").and_then(Json::as_str).map(str::trim).filter(|p| !p.is_empty());
-    if pages.is_some() && format == "xlsx" {
-        return Err(bad("report.render", "an xlsx file is one continuous sheet: `pages` is for html, pdf, docx and json"));
+    if pages.is_some() && (format == "xlsx" || format == "csv") {
+        return Err(bad("report.render", format!("{format} has no pages: `pages` is for html, pdf, docx and json")));
     }
-    if params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false) {
-        if format != "xlsx" {
-            return Err(bad("report.render", "`dataOnly` is for the xlsx format"));
+    let data_only = params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false);
+    if format == "csv" && !data_only {
+        return Err(bad("report.render", "csv writes the detail rows only: add \"dataOnly\": true"));
+    }
+    if data_only {
+        if format != "xlsx" && format != "csv" {
+            return Err(bad("report.render", "`dataOnly` is for the xlsx and csv formats"));
         }
         let table = reportcraft_layout::detail_table(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params))?;
+        if format == "csv" {
+            return render_csv(s, &table, params);
+        }
         return render_table(s, &table, &render_limit(s, params));
     }
     // A spreadsheet isn't paginated: one continuous sheet, the page header once at the top.

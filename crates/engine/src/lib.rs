@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(r["pages"], json!(1));
         assert!(r["fonts"]["regular"].as_str().is_some_and(|f| !f.is_empty()));
         let err = s.execute("report.render", &json!({"format": "rtf"})).unwrap_err().to_string();
-        assert!(err.contains("html, pdf, xlsx, docx or json"), "{err}");
+        assert!(err.contains("html, pdf, xlsx, docx, csv or json"), "{err}");
     }
 
     #[test]
@@ -542,8 +542,27 @@ mod tests {
         assert_eq!(html["pages"], json!(1));
         // An empty range means every page; a spreadsheet has none to pick; a page past the end names none.
         assert_eq!(s.execute("report.render", &json!({"format": "docx", "pages": " "})).unwrap()["pages"], json!(count));
-        assert!(s.execute("report.render", &json!({"format": "xlsx", "pages": "1"})).unwrap_err().to_string().contains("continuous"));
+        assert!(s.execute("report.render", &json!({"format": "xlsx", "pages": "1"})).unwrap_err().to_string().contains("no pages"));
         assert!(s.execute("report.render", &json!({"pages": "99"})).unwrap_err().to_string().contains("names none"));
+    }
+
+    #[test]
+    fn renders_the_detail_rows_as_csv() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let r = s.execute("report.render", &json!({"format": "csv", "dataOnly": true})).unwrap();
+        let csv = r["csv"].as_str().unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 1 + r["rows"].as_u64().unwrap() as usize, "{csv}");
+        assert_eq!(lines[0].split(',').count(), r["columns"].as_array().unwrap().len());
+        assert_eq!(r["bytes"], json!(csv.len()));
+        let semi = s.execute("report.render", &json!({"format": "csv", "dataOnly": true, "separator": ";"})).unwrap();
+        assert!(semi["csv"].as_str().unwrap().lines().next().unwrap().contains(';'));
+        for bad in
+            [json!({"format": "csv"}), json!({"format": "csv", "dataOnly": true, "separator": "x"}), json!({"format": "pdf", "dataOnly": true})]
+        {
+            assert!(s.execute("report.render", &bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

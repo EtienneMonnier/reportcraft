@@ -1232,3 +1232,23 @@ or exported.
   pages, so a range is refused with a message rather than ignored; the data-only XLSX has no pages
   either.
 - A blank range is no range (every page); one that names no page is an error, as for printing.
+
+## Data only as CSV (R2.7)
+
+The data-only XLSX serves Excel; databases, scripts and BI tools read CSV. The CSV holds the same
+table (`layout::detail_table`), written by `DataTable::to_csv` in the layout crate, so it builds for
+the browser too.
+
+- RFC 4180: a header line, fields quoted only when they hold the separator, a quote or a line
+  break, CRLF line ends, UTF-8 without a byte-order mark (tools that read CSV choke on one more
+  often than Excel needs one).
+- Values raw, not formatted: `1234.5` rather than `1,234.50 €`, `TRUE`, ISO dates. Formatted
+  numbers depend on the report's language and would have to be parsed back; the XLSX is there for
+  people who want the report's formats. Text stays as the report shows it.
+- CSV injection: a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return would
+  run as a formula when the file is opened in a spreadsheet (data comes from databases anyone may
+  have written to). Such text gets a leading `'`, as OWASP advises; numbers are written from their
+  value, so a negative amount is not touched.
+- The separator is `,` by default, `;`, tab or `|` on request (a French Excel opens `;` files
+  directly, though it still reads `1234.5` as text: the XLSX is the better file for it).
+- `csv` without `dataOnly` is refused rather than guessed: a report's layout has no CSV form.

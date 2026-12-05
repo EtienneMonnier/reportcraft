@@ -2,7 +2,7 @@
 //! the detail band shows (fields, formulas, totals, parameters), after the group fields, and one
 //! row per detail row in the report's order, without the report's other bands.
 
-use reportcraft_core::{Cancel, Error, Result, RowSet};
+use reportcraft_core::{Cancel, Error, Result, RowSet, Value};
 use reportcraft_model::{Band, Content, Element, Format, Report};
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,55 @@ pub struct DataTable {
     pub title: String,
     pub columns: Vec<TableColumn>,
     pub rows: Vec<Vec<TableCell>>,
+}
+
+impl DataTable {
+    /// The table as CSV text (RFC 4180: a header line, then one line per row, fields quoted when
+    /// they hold the separator, a quote or a line break, lines ending in CRLF). Numbers, booleans
+    /// and dates are written raw for other tools to read (`1234.5`, `TRUE`, `2026-12-05`), not as
+    /// the report formats them; text as the report shows it. Text starting with `=`, `+`, `-`,
+    /// `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet opening the file never
+    /// runs it as a formula.
+    pub fn to_csv(&self, separator: char) -> String {
+        let mut out = String::new();
+        let line = |out: &mut String, fields: &mut dyn Iterator<Item = String>| {
+            for (i, f) in fields.enumerate() {
+                if i > 0 {
+                    out.push(separator);
+                }
+                out.push_str(&csv_field(&f, separator));
+            }
+            out.push_str("\r\n");
+        };
+        line(&mut out, &mut self.columns.iter().map(|c| defused(&c.label)));
+        for row in &self.rows {
+            line(&mut out, &mut row.iter().map(raw));
+        }
+        out
+    }
+}
+
+/// A cell's value for another tool: typed values raw, text as shown (defused).
+fn raw(c: &TableCell) -> String {
+    match c.cell.as_ref().map(|c| &c.value) {
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::Int(i)) => i.to_string(),
+        Some(Value::Bool(b)) => (if *b { "TRUE" } else { "FALSE" }).to_owned(),
+        // Dates are kept as ISO text, already plain.
+        Some(Value::Text(t)) => defused(t),
+        Some(Value::Null) => String::new(),
+        None => defused(&c.text),
+    }
+}
+
+/// Text a spreadsheet would read as a formula, made plain text with a leading `'`.
+fn defused(text: &str) -> String {
+    if text.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{text}") } else { text.to_owned() }
+}
+
+/// A CSV field, quoted when it must be.
+fn csv_field(text: &str, separator: char) -> String {
+    if text.contains([separator, '"', '\n', '\r']) { format!("\"{}\"", text.replace('"', "\"\"")) } else { text.to_owned() }
 }
 
 /// A column: its header and the format its values are written with.
@@ -152,7 +201,7 @@ fn title_in(band: &Band, el: &Element) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reportcraft_core::{Column, FieldType, Value};
+    use reportcraft_core::{Column, FieldType};
     use reportcraft_model::{Group, TextStyle};
 
     fn el(x: f64, w: f64, content: Content) -> Element {
@@ -242,6 +291,26 @@ mod tests {
         let labels: Vec<&str> = t.columns.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(labels, ["item", "Amount", "RUNNINGSUM([amount])", "branch"], "the group field is shown by the detail already");
         assert_eq!(texts(&t), [["Tent", "40", "40", "Paris"], ["", "100", "140", "Paris"]]);
+    }
+
+    #[test]
+    fn tables_are_written_as_csv_with_raw_values() {
+        let mut r = report();
+        r.detail.elements[1].format = Some(Format::Text { case: None, prefix: "=".into(), suffix: String::new() });
+        let mut data = rows();
+        data.rows[1][1] = Value::Text("Chair, \"folding\"".into());
+        data.rows[0][2] = Value::Number(1234.5);
+        r.detail.elements[0].format = Some(Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true });
+        let t = detail_table(&r, &data, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+        let csv = t.to_csv(',');
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(lines[0], "branch,item,Amount,RUNNINGSUM([amount])");
+        // Amounts raw (not "1,234.50 €"), text quoted when it holds the separator or a quote,
+        // and text that would be a formula made plain.
+        assert_eq!(lines[1], "Lyon,\"'=Chair, \"\"folding\"\"\",5,5");
+        assert_eq!(lines[2], "Paris,'=Tent,1234.5,1234.5");
+        assert_eq!(lines.len(), 5, "a CRLF after the last line");
+        assert_eq!(t.to_csv(';').lines().next(), Some("branch;item;Amount;RUNNINGSUM([amount])"));
     }
 
     #[test]

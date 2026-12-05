@@ -356,15 +356,15 @@ impl Designer {
         self.export_as(format, false, path);
     }
 
-    /// Exports the report's detail rows alone, as an Excel table, to `path`.
-    pub fn export_rows(&mut self, path: &Path) {
-        self.export_as("xlsx", true, path);
+    /// Exports the report's detail rows alone, as an Excel table (`xlsx`) or CSV (`csv`), to `path`.
+    pub fn export_rows(&mut self, format: &str, path: &Path) {
+        self.export_as(format, true, path);
     }
 
     fn export_as(&mut self, format: &str, data_only: bool, path: &Path) {
         let Some(r) = self.run("report.render", json!({"format": format, "dataOnly": data_only, "params": self.param_values})) else { return };
         let bytes = match format {
-            "html" => r["html"].as_str().map(|h| h.as_bytes().to_vec()),
+            "html" | "csv" => r[format].as_str().map(|h| h.as_bytes().to_vec()),
             _ => r[format!("{format}Base64")].as_str().and_then(reportcraft_engine::base64::decode),
         };
         let Some(bytes) = bytes else {
@@ -615,7 +615,15 @@ impl Designer {
                 if ui.button(tl!("Export Excel (data only)…")).on_hover_text(tl!("the detail rows as an Excel table, for further analysis")).clicked()
                     && let Some(p) = self.dialogs.save(tl!("Export Excel (data only)…").trim_end_matches('…'), "xlsx", "rows.xlsx")
                 {
-                    self.export_rows(&p);
+                    self.export_rows("xlsx", &p);
+                }
+                if ui
+                    .button(tl!("Export CSV (data only)…"))
+                    .on_hover_text(tl!("the detail rows as CSV, values unformatted, for other tools"))
+                    .clicked()
+                    && let Some(p) = self.dialogs.save(tl!("Export CSV (data only)…").trim_end_matches('…'), "csv", "rows.csv")
+                {
+                    self.export_rows("csv", &p);
                 }
             });
             ui.menu_button(tl!("Edit"), |ui| {
