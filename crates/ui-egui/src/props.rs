@@ -469,6 +469,10 @@ pub(crate) fn band(ui: &mut Ui, b: &mut Band, name: &str) -> bool {
         done |= length(ui, "height", &mut b.height_mm);
         done |= ui.checkbox(&mut b.keep_with_next, tl!("keep with next")).changed();
         done |= ui.checkbox(&mut b.can_shrink, tl!("can shrink")).on_hover_text(tl!("hidden or blank elements give their room back")).changed();
+        done |= ui
+            .checkbox(&mut b.hide_when_blank, tl!("hide when blank"))
+            .on_hover_text(tl!("not printed when every field, formula or total in it is blank"))
+            .changed();
     });
     done |= optional_formula(ui, "Show only if", &mut b.visible_if);
     done |= optional_formula(ui, "New page if", &mut b.page_break_before_if);

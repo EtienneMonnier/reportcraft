@@ -351,6 +351,11 @@ pub struct Band {
     /// header left out takes no room there; a page footer keeps its room.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_on_first_page: bool,
+    /// Not printed, and taking no room, when every element showing data (fields, formulas,
+    /// totals, parameters, barcodes and pictures read from a field) comes out blank or hidden;
+    /// fixed text, lines and boxes don't count. A band without such elements always shows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_when_blank: bool,
 }
 
 impl Band {
@@ -1195,6 +1200,16 @@ impl Report {
                 "only group headers, the detail band and the report header keep with what follows: this is ignored",
             ));
         }
+        let shows_data = |c: &Content| {
+            matches!(c, Content::Field { .. } | Content::Formula { .. } | Content::Aggregate { .. } | Content::Parameter { .. })
+                || matches!(c, Content::Barcode { field: Some(_), .. } | Content::Image { field: Some(_), .. })
+        };
+        if band.hide_when_blank && !band.elements.iter().any(|e| shows_data(&e.content)) {
+            out.push(Diagnostic::warning(
+                format!("{band_name}.hide_when_blank"),
+                "the band shows no field, formula or total, so it is never blank: this is ignored",
+            ));
+        }
         if band.rows_per_page.is_some() && band_name != "detail" {
             out.push(Diagnostic::warning(format!("{band_name}.rows_per_page"), "only the detail band counts its rows per page: this is ignored"));
         }
@@ -1304,6 +1319,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let back = Report::from_json(&r.to_json().unwrap()).unwrap();
         assert_eq!(back, r);
@@ -1370,6 +1386,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.detail = Band {
             height_mm: 4.0,
@@ -1385,6 +1402,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let found = r.check(Some(&columns));
         let at = |loc: &str, sev| found.iter().any(|d| d.location == loc && d.severity == sev);
@@ -1428,6 +1446,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let columns = [Column { name: "name".into(), field_type: FieldType::Text }];
         let found = r.check(Some(&columns));
@@ -1501,6 +1520,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         assert!(r.validate().is_ok());
         r.detail.elements = vec![el(Content::Line { thickness_mm: 0.3, color: "black".into() })];
@@ -1563,6 +1583,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             };
             c
         };
@@ -1592,6 +1613,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             };
             if band == "page_header" {
                 r.page_header = b
@@ -1689,6 +1711,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.page_footer = Band {
             height_mm: 5.0,
@@ -1700,6 +1723,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         assert!(r.validate().unwrap_err().to_string().contains("detail: formula `1 +`"));
         let columns = [Column { name: "price".into(), field_type: FieldType::Number }, Column { name: "qty".into(), field_type: FieldType::Integer }];
@@ -1749,6 +1773,7 @@ mod tests {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         r.page_footer = Band {
             height_mm: 5.0,
@@ -1760,6 +1785,7 @@ mod tests {
             page_break_after_if: Some("TRUE".into()),
             rows_per_page: Some(3),
             hide_on_first_page: false,
+            hide_when_blank: false,
         };
         let columns = [Column { name: "qty".into(), field_type: FieldType::Integer }];
         let found = r.check(Some(&columns));
@@ -1770,6 +1796,10 @@ mod tests {
         assert!(has("page_footer.page_break_before_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.page_break_after_if", Severity::Warning, "ignored"));
         assert!(has("page_footer.rows_per_page", Severity::Warning, "only the detail band"));
+        assert!(!found.iter().any(|d| d.location.ends_with("hide_when_blank")));
+        r.page_footer.hide_when_blank = true;
+        assert!(r.check(Some(&columns)).iter().any(|d| d.location == "page_footer.hide_when_blank" && d.message.contains("never blank")));
+        r.page_footer.hide_when_blank = false;
         assert!(!found.iter().any(|d| d.location.ends_with("keep_with_next")));
         r.page_footer.keep_with_next = true;
         r.detail.keep_with_next = true;
@@ -1891,6 +1921,7 @@ mod tests {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             };
             r
         };

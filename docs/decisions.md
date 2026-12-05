@@ -1197,3 +1197,24 @@ because a row's group depended on the sort.
   function of its own.
 - Running totals stay refused in named formulas: they follow the layout's order, which isn't
   known yet.
+
+## Bands hidden when their data is blank (R2.10)
+
+A band that prints "Note:" and a note, "Discount" and an amount, or a second address line shows
+its label even when the value is blank. `visible_if` could hide it, but every such band needed a
+formula repeating its fields. `hide_when_blank` says it once.
+
+- What decides: the elements that show data (fields, formulas, totals, parameters, and barcodes
+  and pictures read from a field). A band is blank when every one of them comes out blank (only
+  spaces, after its format) or is hidden by its own `visible_if`. Fixed text, lines, boxes, page
+  numbers and dates don't count: they are the labels and rules the band would print around the
+  data.
+- A band without data elements is never blank (a band of fixed text is meant to show), and
+  `report.validate` warns that the option does nothing there.
+- Charts, cross-tabs and subreports always count as shown for now: an empty chart still draws its
+  axes. Treating a chart with no rows as blank is on the roadmap.
+- A total is not blank: `SUM` of nothing is 0. A formula returning `""` is (as in the golden
+  report, `IF(SUM([amount]) > 1000, SUM([amount]), "")`).
+- It works with `visible_if` (both must let the band show) and takes no room when hidden, as a
+  band hidden by `visible_if` does; a page footer hidden this way keeps its room, as the body ends
+  at the same place on every page.

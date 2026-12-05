@@ -186,6 +186,7 @@ fn nested_groups_across_pages() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_header = Band {
         height_mm: 6.0,
@@ -197,6 +198,7 @@ fn nested_groups_across_pages() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.groups = vec![
         Group {
@@ -214,6 +216,7 @@ fn nested_groups_across_pages() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -225,6 +228,7 @@ fn nested_groups_across_pages() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -244,6 +248,7 @@ fn nested_groups_across_pages() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -255,6 +260,7 @@ fn nested_groups_across_pages() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -270,6 +276,7 @@ fn nested_groups_across_pages() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_footer = Band {
         height_mm: 5.0,
@@ -281,6 +288,7 @@ fn nested_groups_across_pages() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer = Band {
         height_mm: 7.0,
@@ -296,6 +304,7 @@ fn nested_groups_across_pages() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     check("nested_groups_across_pages", &r, &rentals(60), &Params::new());
 }
@@ -324,6 +333,7 @@ fn bands_that_exactly_fill_the_page() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     // 100 - 2 * 10 margin - 10 footer = 70 mm of body: seven 10 mm rows per page.
     r.detail = Band {
@@ -336,6 +346,7 @@ fn bands_that_exactly_fill_the_page() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     check("bands_that_exactly_fill_the_page", &r, &rentals(14), &Params::new());
 }
@@ -366,6 +377,7 @@ fn formats_in_french() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer = Band {
         height_mm: 6.0,
@@ -381,6 +393,7 @@ fn formats_in_french() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     let col = |name: &str, t| Column { name: name.into(), field_type: t };
     let rows = RowSet {
@@ -420,6 +433,7 @@ fn group_pagination() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.groups = vec![
         Group {
@@ -437,6 +451,7 @@ fn group_pagination() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -448,6 +463,7 @@ fn group_pagination() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -467,6 +483,7 @@ fn group_pagination() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             footer: Band {
                 height_mm: 6.0,
@@ -478,6 +495,7 @@ fn group_pagination() {
                 page_break_after_if: None,
                 rows_per_page: None,
                 hide_on_first_page: false,
+                hide_when_blank: false,
             },
             restart_page_numbers: false,
             min_rows: None,
@@ -493,6 +511,7 @@ fn group_pagination() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_footer = Band {
         height_mm: 5.0,
@@ -504,6 +523,7 @@ fn group_pagination() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     check("group_pagination", &r, &rentals(24), &Params::new());
 }
@@ -527,6 +547,7 @@ fn landscape_columns() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_header = Band {
         height_mm: 6.0,
@@ -538,6 +559,7 @@ fn landscape_columns() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.groups = vec![Group {
         field: "region".into(),
@@ -554,6 +576,7 @@ fn landscape_columns() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         footer: Band {
             height_mm: 6.0,
@@ -565,6 +588,7 @@ fn landscape_columns() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         restart_page_numbers: false,
         min_rows: None,
@@ -579,6 +603,7 @@ fn landscape_columns() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_footer = Band {
         height_mm: 5.0,
@@ -590,6 +615,7 @@ fn landscape_columns() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer = Band {
         height_mm: 6.0,
@@ -601,6 +627,7 @@ fn landscape_columns() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     check("landscape_columns", &r, &rentals(70), &Params::new());
 }
@@ -637,6 +664,7 @@ fn lines_and_boxes() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.groups = vec![Group {
         field: "branch".into(),
@@ -656,6 +684,7 @@ fn lines_and_boxes() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         footer: Band {
             height_mm: 8.0,
@@ -670,6 +699,7 @@ fn lines_and_boxes() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         restart_page_numbers: false,
         min_rows: None,
@@ -688,6 +718,7 @@ fn lines_and_boxes() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     check("lines_and_boxes", &r, &rentals(6), &Params::new());
 }
@@ -722,6 +753,7 @@ fn labels_across() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         footer: Band::default(),
         restart_page_numbers: false,
@@ -741,6 +773,7 @@ fn labels_across() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     // 13 North (4 full rows and 1 label) and 12 South labels.
     let mut rows = rentals(25);
@@ -801,6 +834,7 @@ fn barcodes() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.detail = Band {
         height_mm: 50.0,
@@ -817,6 +851,7 @@ fn barcodes() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     let col = |name: &str| Column { name: name.into(), field_type: FieldType::Text };
     let text = |v: &str| if v.is_empty() { Value::Null } else { Value::Text(v.into()) };
@@ -920,6 +955,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     lines.detail = Band {
         height_mm: 5.0,
@@ -935,6 +971,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     lines.report_footer = Band {
         height_mm: 6.0,
@@ -949,6 +986,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
 
     let mut r = Report::new("Statements");
@@ -963,6 +1001,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_footer = Band {
         height_mm: 5.0,
@@ -974,6 +1013,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.detail = Band {
         height_mm: 14.0,
@@ -1006,6 +1046,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer = Band {
         height_mm: 6.0,
@@ -1017,6 +1058,7 @@ fn subreports() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
 
     let col = |name: &str, t| Column { name: name.into(), field_type: t };
@@ -1090,6 +1132,7 @@ fn formulas() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         footer: Band {
             height_mm: 7.0,
@@ -1109,6 +1152,7 @@ fn formulas() {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         restart_page_numbers: false,
         min_rows: None,
@@ -1129,6 +1173,7 @@ fn formulas() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     // Report footer: a share computed from conditional sums.
     r.report_footer = Band {
@@ -1141,6 +1186,7 @@ fn formulas() {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer.elements = vec![
         el(
@@ -1220,6 +1266,38 @@ fn rows_kept_together() {
     r.detail =
         Band { height_mm: 6.0, elements: vec![el(0.0, 60.0, field("item"), plain), el(100.0, 32.0, field("amount"), right)], ..Band::default() };
     check("rows_kept_together", &r, &rentals(30), &Params::new());
+}
+
+/// Bands hidden when their data is blank (R2.10): a group footer whose only formula is blank for
+/// small branches takes no room there, its label included.
+#[test]
+fn blank_bands_hide() {
+    let plain = TextStyle::default();
+    let bold = TextStyle { bold: true, ..plain };
+    let right = TextStyle { align: Align::Right, ..plain };
+    let formula = |e: &str| Content::Formula { expression: e.into() };
+    let mut r = Report::new("Blank bands");
+    r.groups.push(Group {
+        field: "branch".into(),
+        keep_together: false,
+        repeat_header: false,
+        page_break_before: false,
+        restart_page_numbers: false,
+        min_rows: None,
+        header: Band { height_mm: 7.0, elements: vec![el(0.0, 60.0, field("branch"), bold)], ..Band::default() },
+        footer: Band {
+            height_mm: 7.0,
+            elements: vec![
+                el(0.0, 60.0, Content::Text { text: "Large branch".into() }, bold),
+                el(100.0, 40.0, formula("IF(SUM([amount]) > 1000, SUM([amount]), \"\")"), right),
+            ],
+            hide_when_blank: true,
+            ..Band::default()
+        },
+    });
+    r.detail =
+        Band { height_mm: 6.0, elements: vec![el(0.0, 60.0, field("item"), plain), el(100.0, 40.0, field("amount"), right)], ..Band::default() };
+    check("blank_bands", &r, &rentals(12), &Params::new());
 }
 
 /// A different first page (R2.9): a title page without the page header and footer, which the

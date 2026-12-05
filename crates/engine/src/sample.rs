@@ -72,6 +72,7 @@ fn rentals() -> Report {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_header = Band {
         height_mm: 7.0,
@@ -87,6 +88,7 @@ fn rentals() -> Report {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.groups.push(Group {
         field: "branch".into(),
@@ -103,6 +105,7 @@ fn rentals() -> Report {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         footer: Band {
             height_mm: 8.0,
@@ -118,6 +121,7 @@ fn rentals() -> Report {
             page_break_after_if: None,
             rows_per_page: None,
             hide_on_first_page: false,
+            hide_when_blank: false,
         },
         restart_page_numbers: false,
         min_rows: None,
@@ -136,6 +140,7 @@ fn rentals() -> Report {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.report_footer = Band {
         height_mm: 9.0,
@@ -147,6 +152,7 @@ fn rentals() -> Report {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r.page_footer = Band {
         height_mm: 6.0,
@@ -158,6 +164,7 @@ fn rentals() -> Report {
         page_break_after_if: None,
         rows_per_page: None,
         hide_on_first_page: false,
+        hide_when_blank: false,
     };
     r
 }

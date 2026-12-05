@@ -182,6 +182,8 @@
 	sample rows of {file}, {n} rows	lignes d'exemple de {file}, {n} lignes
 	can grow	peut s'agrandir
 	can shrink	peut se réduire
+	hide when blank	masquer si vide
+	not printed when every field, formula or total in it is blank	non imprimée quand tous ses champs, formules et totaux sont vides
 	hidden or blank elements give their room back	les éléments masqués ou vides rendent leur place
 	text too wide wraps onto more lines; what lies below moves down	un texte trop large passe à la ligne ; ce qui est en dessous descend
 	before	avant
