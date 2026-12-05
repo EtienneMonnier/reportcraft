@@ -874,11 +874,16 @@ fn odoo_barcodes_become_barcode_elements() {
             (Symbology::Qr, "o.url".into(), false, EcLevel::L, 25.4, 25.4),
             (Symbology::Qr, "o.url".into(), false, EcLevel::H, 50.8, 50.8),
             (Symbology::Code128, "o.name".into(), false, EcLevel::L, 40.0, 10.0),
+            (Symbology::Qr, "barcode_value_1".into(), false, EcLevel::L, 25.0, 25.0),
         ]
     );
+    // A value of several fields is a named formula putting them together.
+    let formulas: Vec<(&str, &str)> = imported.report.formulas.iter().map(|f| (f.name.as_str(), f.expression.as_str())).collect();
+    assert_eq!(formulas, [("barcode_value_1", r#"[o.name] & "/" & [o.vat]"#)]);
+    assert!(imported.sample.columns.iter().any(|c| c.name == "o.vat"));
     let said: Vec<&str> = imported.diagnostics.iter().map(|d| d.message.as_str()).collect();
     assert!(said.iter().any(|m| m.contains("PDF417")), "{said:?}");
-    assert!(said.iter().any(|m| m.contains("barcode picture is left out")), "{said:?}");
+    assert!(!said.iter().any(|m| m.contains("barcode picture is left out")), "{said:?}");
     // The sample rows give the fields values, so the barcodes show in the preview.
     assert!(imported.sample.columns.iter().any(|c| c.name == "o.url"));
 }
@@ -928,4 +933,27 @@ fn barcodes_and_pictures_in_table_cells_stay_in_their_column() {
     // The row is as tall as its tallest cell.
     let bottom = pictures.iter().map(|e| e.y_mm + e.height_mm).fold(0.0, f64::max);
     assert!(detail.height_mm >= bottom, "{} < {bottom}", detail.height_mm);
+}
+
+#[test]
+fn a_barcode_of_several_fields_is_a_named_formula_of_its_own_report() {
+    let xml = RETURNS.replace(
+        r#"<td>Serial <span t-field="ml.lot_id.name"/></td>"#,
+        r#"<td>Serial <span t-field="ml.lot_id.name"/><img t-att-src="'/report/barcode/QR/' + o.name + '/' + ml.lot_id.name"/></td>"#,
+    );
+    assert_ne!(xml, RETURNS);
+    let out = import(&xml, None).unwrap();
+    // The serial numbers' subreport reads it: the formula is the subreport's, not the parent's.
+    assert!(out.report.formulas.is_empty(), "{:?}", out.report.formulas);
+    let Some(Content::Subreport { report: serials, dataset, .. }) = out.report.detail.elements.last().map(|e| &e.content) else {
+        panic!("no subreport")
+    };
+    let formulas: Vec<(&str, &str)> = serials.formulas.iter().map(|f| (f.name.as_str(), f.expression.as_str())).collect();
+    assert_eq!(formulas, [("barcode_value_1", r#"[o.name] & "/" & [ml.lot_id.name]"#)]);
+    let qr = serials.detail.elements.iter().find(|e| matches!(e.content, Content::Barcode { .. })).unwrap_or_else(|| panic!("no barcode"));
+    assert!(matches!(&qr.content, Content::Barcode { field: Some(f), .. } if f == "barcode_value_1"));
+    // Its fields are the subreport dataset's columns, and the report validates.
+    let rows = out.datasets.iter().find(|d| &d.0 == dataset).map(|d| d.1.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>());
+    assert!(rows.as_ref().is_some_and(|c| c.contains(&"o.name".to_owned()) && c.contains(&"ml.lot_id.name".to_owned())), "{rows:?}");
+    out.report.validate().unwrap_or_else(|e| panic!("{e}"));
 }

@@ -1514,8 +1514,13 @@ notes lost their barcode.
   The URL is read in the forms Odoo's own templates use (surveyed in its addons): `TYPE/VALUE`
   and `?barcode_type=TYPE&value=VALUE`, written as a `t-attf-src` with `{{ }}`, or a `t-att-src`
   joining quoted text with `+` or filling `%s` from a tuple; `quote_plus()` and `str()` around
-  the field are dropped. A value built from several fields, or anything else, is left out with a
-  note, as before.
+  the field are dropped. Anything else is left out with a note, as before.
+- A value built from several fields and text (`'/report/barcode/QR/' + o.name + '/' + o.vat`,
+  `{{ o.name }}-{{ o.lot_id.name }}`) becomes a named formula, `barcode_value_1`, `_2`…, that
+  joins them (`[o.name] & "/" & [o.vat]`), and the barcode reads it as a field. A barcode keeps
+  one field, as in the model; the formula is declared in the report whose band holds the barcode
+  (a nested loop's subreport has its own), so it is computed over the rows that band shows, and
+  the user sees and edits it with the report's other formulas.
 - Symbologies by Odoo's (reportlab's) names: Code128, EAN13, EAN8, UPCA, QR, Standard39 and
   Extended39 (as Code 39). Odoo's `auto` picks EAN when the value is one: it becomes Code 128,
   which reads any value; the user can switch it. Others (PDF417, DataMatrix…) are left out with
