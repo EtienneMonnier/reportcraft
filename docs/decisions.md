@@ -144,6 +144,14 @@ room), which rules out blank pages and endless breaks, and `page_break_before` o
 already starts a page does nothing. A group's footer that flows to a new page shows the group's
 repeated header above it. `report.validate` warns when repeated headers leave no room for a row.
 
+Since the follow-up, the group's height is measured as it will show, row by row, with the
+writer that lays it out: a band hidden for its rows (`visible_if`, `hide_when_blank`) takes no
+room, and text that grows counts its grown height. Measured at design height, a group whose
+footer is blank or whose rows are partly hidden moved to a new page for nothing, and one whose
+notes wrap stayed and was cut. It evaluates each row's conditions once more, only for groups
+kept together. Labels across are still measured a row at a time, and the widow and orphan
+estimates (`min_rows`) still use design heights (on the roadmap).
+
 ## Paper, orientation and columns (R2.9)
 
 `PageSetup` gains `paper` (A3, A4, A5, Letter, Legal), `orientation`, `columns` and
