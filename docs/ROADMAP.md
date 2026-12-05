@@ -146,7 +146,7 @@ Anything marked **decision** waits for a maintainer.
     - [ ] Rows per page counted per group (a new count at each group), and the last page's rows filled with blank lines (forms printed on pre-printed paper)
 - [x] R2.11 Barcodes and QR codes (§4 FR-PRINT-003) (#32)
   - [ ] More symbologies on demand: Code 39, EAN-8, UPC-A, GS1-128 (FNC1), DataMatrix
-  - [ ] QR numeric and alphanumeric modes (smaller symbols for digits and capitals)
+  - [x] QR numeric and alphanumeric modes (smaller symbols for digits and capitals) (#32)
   - [x] Warn when modules come out narrower than a printer can render (about 0.25 mm): `Document::warnings`, in every render's result (#32)
     - [x] Show the layout's warnings in the designer's preview, above the pages (#32)
     - [x] Warn in `report.validate` for a fixed-text barcode, without rendering (#32)

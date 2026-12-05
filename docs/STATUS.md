@@ -106,7 +106,8 @@
   footers span the page); page headers and footers can be left out of the first page
   (`hide_on_first_page`, "not on the first page" in the designer), for a title page.
 - Barcodes: Code 128, EAN-13 (check digit added or verified) and QR code (UTF-8, levels L/M/Q/H,
-  versions 1–40), from a field or a fixed text, drawn as SVG with their quiet zone; a value the
+  versions 1–40; digits alone in numeric mode, capitals and `$%*+-./:` in alphanumeric mode, for
+  smaller symbols), from a field or a fixed text, drawn as SVG with their quiet zone; a value the
   symbology can't hold is written as text. Every symbology was checked with an independent decoder
   (zxing-cpp), from the encoder and from a rendered page. A barcode whose bars or squares come out
   narrower than 0.25 mm (too fine for most printers and scanners) gets a warning, once per element,
@@ -330,7 +331,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 320 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 322 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
