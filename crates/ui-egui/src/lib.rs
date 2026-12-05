@@ -969,6 +969,8 @@ impl Designer {
     fn properties(&mut self, ui: &mut egui::Ui) {
         self.sync_draft();
         let fields = self.field_names();
+        let datasets: Vec<(String, Vec<String>)> =
+            self.session.datasets.iter().map(|(name, rows)| (name.clone(), rows.columns.iter().map(|c| c.name.clone()).collect())).collect();
         let report = &self.session.report;
         let Some((_, draft)) = self.draft.as_mut() else { return };
         let command = match draft {
@@ -977,7 +979,8 @@ impl Designer {
                     ui.heading(tl!("Element"));
                     ui.label(format!("{} · {index}", canvas::band_title(report, band)));
                 });
-                props::element(ui, el, &fields, &report.locale).then(|| ("report.setElement", json!({"band": band, "index": index, "element": el})))
+                props::element(ui, el, &fields, &datasets, &report.locale)
+                    .then(|| ("report.setElement", json!({"band": band, "index": index, "element": el})))
             }
             Draft::Band(band, b) => {
                 ui.heading(format!("{} · {}", tl!("Band"), canvas::band_title(report, band)));

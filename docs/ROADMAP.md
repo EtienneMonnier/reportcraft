@@ -96,7 +96,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] DOCX: fill an element's whole box with its background
 - [x] R2.5 Sub-reports (#11)
   - [x] Repeat a subreport's header on the pages it continues on: `repeat_header` (#11)
-    - [ ] The subreport's options in the designer (dataset, links, hide when empty, repeat header)
+    - [x] The subreport's options in the designer (dataset, links, hide when empty, repeat header) (#11)
+      - [ ] Edit the subreport's own bands in the designer (today in the report file)
   - [ ] Expose a subreport's totals to the parent (§8 "results to the parent")
   - [ ] Pass parent fields to the subreport's query as parameters (one query per parent row), besides links
   - [ ] Subreports in labels (columns across) and in page headers/footers

@@ -168,7 +168,8 @@
   hidden (or shows its headers and footers); a missing dataset is an error; reports nest 3 deep.
   Elements of the band below a subreport follow its end (a total under a list of payments).
   `repeat_header` prints its report header (column titles) again at the top of each page or
-  column it continues on. `report.validate` checks subreport fields and links against the datasets; `data.preview` shows
+  column it continues on. The designer's properties set its dataset (among those loaded), its
+  links (a dataset column = a field of the report) and both options. `report.validate` checks subreport fields and links against the datasets; `data.preview` shows
   a dataset's rows.
 - Query cache: a load with `cacheSeconds` reuses the same query's rows (same source, SQL, values
   and limits) read less than that long ago; at most 8 results and 1 GiB are kept, for the session
@@ -327,7 +328,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 316 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 317 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

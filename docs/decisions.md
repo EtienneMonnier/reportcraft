@@ -241,6 +241,10 @@ has `repeat_header`; a subreport gets the same option, with the same name.
   of them and places them first on each page or column it moves to while placing the rest. A
   header that itself moves to the next page (kept with its first line) is not printed twice there.
 - Off by default and left out of the file when off, so reports read before lay out as they did.
+- The designer sets it with the subreport's other options: the dataset, picked among those
+  loaded, and the links, each a dataset column equal to a field of the report. A value that isn't
+  among the choices (a dataset not loaded yet) stays as it is rather than being cleared. The
+  subreport's own bands are still edited in the file.
 
 ## PDF goes through craft-pdf; fonts are found, not shipped (R2.6)
 
