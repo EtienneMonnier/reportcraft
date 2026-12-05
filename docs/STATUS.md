@@ -291,7 +291,8 @@
   (`w-100`, `w-50`…: an invoice's description takes what the others leave, each as wide as its
   header, at least 20 mm), pictures from `image_data_uri(field)`, Odoo's barcodes
   (the `barcode` widget, `/report/barcode/TYPE/…` and `?barcode_type=…&value=…` pictures of one
-  field) as barcode elements of the same symbology and size. Cells
+  field) as barcode elements of the same symbology and size, also in table cells (pictures and
+  barcodes go in their cell's column, below its text, no wider than the cell). Cells
   under `t-if`/`t-elif`/`t-else` (on a `t` around them) are alternatives starting at the same
   column, a computed `colspan` fills the row, and spans that are alternatives in a cell
   (amount without or with taxes) are laid over each other, each under its condition.
@@ -348,7 +349,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 336 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 337 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 23 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

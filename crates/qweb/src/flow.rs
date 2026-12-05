@@ -131,6 +131,17 @@ struct Frame {
     target: Target,
 }
 
+/// A barcode or picture of a table cell, placed in the cell's column below its text once the row's
+/// columns are known: `width` and `height` as the template asks (a QR code stays square).
+struct CellPicture {
+    content: Content,
+    width: f64,
+    height: f64,
+    square: bool,
+    style: TextStyle,
+    condition: Option<String>,
+}
+
 /// A block of HTML a `t-set` names (`<t t-set="address">…</t>`), shown where the name is written
 /// out, with the condition it was set under.
 #[derive(Clone)]
@@ -261,6 +272,8 @@ pub(crate) struct Builder<'a, 'i> {
     /// A table cell gathers its pieces here, with the condition each shows under, instead of
     /// laying out lines.
     cell: Option<Vec<(Piece, Option<String>)>>,
+    /// The barcodes and pictures of the cell being read.
+    cell_pictures: Vec<CellPicture>,
     /// The XML line of the node being read.
     line: u32,
     full_bands: bool,
@@ -298,6 +311,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             undefined: std::cell::RefCell::new(Vec::new()),
             undefined_said: Vec::new(),
             cell: None,
+            cell_pictures: Vec::new(),
             line: 0,
             full_bands: false,
             flow: None,
@@ -1328,20 +1342,7 @@ impl<'a, 'i> Builder<'a, 'i> {
                 return;
             }
         };
-        if self.cell.is_some() {
-            self.warn(format!("a barcode of `{field}` in a table cell is left out"));
-            return;
-        }
         self.field(field, scope);
-        let (x, room) = self.area();
-        let room = room.max(2.0);
-        let (width, height) = match (symbology, size) {
-            (Symbology::Qr, (w, h)) => {
-                let side = w.or(h).unwrap_or(25.0).clamp(5.0, room.min(100.0));
-                (side, side)
-            }
-            (_, (w, h)) => (w.unwrap_or(60.0).clamp(10.0, room), h.unwrap_or(12.0).clamp(4.0, 100.0)),
-        };
         let ec_level = match level.map(str::to_ascii_uppercase).as_deref() {
             Some("M") => EcLevel::M,
             Some("Q") => EcLevel::Q,
@@ -1349,9 +1350,30 @@ impl<'a, 'i> Builder<'a, 'i> {
             // Odoo's default.
             _ => EcLevel::L,
         };
+        let content = Content::Barcode { symbology, field: Some(field.to_owned()), text: None, show_text: human, ec_level };
+        let square = symbology == Symbology::Qr;
+        // In a cell the room is the cell's, known once the row is read.
+        let room = if self.cell.is_some() { 1000.0 } else { self.area().1.max(2.0) };
+        let (width, height) = if square {
+            let side = size.0.or(size.1).unwrap_or(25.0).clamp(5.0, room.min(100.0));
+            (side, side)
+        } else {
+            (size.0.unwrap_or(60.0).clamp(10.0, room), size.1.unwrap_or(12.0).clamp(4.0, 100.0))
+        };
+        self.picture(content, (width, height, square), scope);
+    }
+
+    /// Places a barcode or picture at the bottom of the current band (or grid column), or keeps it
+    /// for the table cell being read.
+    fn picture(&mut self, content: Content, (width, height, square): (f64, f64, bool), scope: &Scope) {
+        if self.cell.is_some() {
+            let condition = scope.condition.clone();
+            self.cell_pictures.push(CellPicture { content, width, height, square, style: scope.style.text(), condition });
+            return;
+        }
+        let (x, _) = self.area();
         self.flush(scope);
         let y = self.bottom();
-        let content = Content::Barcode { symbology, field: Some(field.to_owned()), text: None, show_text: human, ec_level };
         self.push(element(x, y, width, height, scope.style.text(), content, scope));
     }
 
@@ -1379,10 +1401,6 @@ impl<'a, 'i> Builder<'a, 'i> {
             self.warn("a picture is left out: only `t-att-src=\"image_data_uri(field)\"` is read");
             return;
         };
-        if self.cell.is_some() {
-            self.warn("a picture in a table cell is left out");
-            return;
-        }
         let field = &self.resolve(field);
         if !self.known(field, scope) {
             self.warn(format!("a picture of `{field}` is left out: it isn't a field of the documents or their lines"));
@@ -1390,12 +1408,10 @@ impl<'a, 'i> Builder<'a, 'i> {
         }
         self.field(field, scope);
         let height = style_mm(node, "height").or_else(|| style_mm(node, "max-height")).unwrap_or(20.0).clamp(2.0, 200.0);
-        let (x, room) = self.area();
-        let width = style_mm(node, "width").or_else(|| style_mm(node, "max-width")).unwrap_or(height * 2.0).clamp(2.0, room.max(2.0));
-        self.flush(scope);
-        let y = self.bottom();
+        let room = if self.cell.is_some() { 1000.0 } else { self.area().1.max(2.0) };
+        let width = style_mm(node, "width").or_else(|| style_mm(node, "max-width")).unwrap_or(height * 2.0).clamp(2.0, room);
         let picture = Content::Image { data: None, field: Some(field.to_owned()), fit: ImageFit::Contain, anchor: None };
-        self.push(element(x, y, width, height, scope.style.text(), picture, scope));
+        self.picture(picture, (width, height, false), scope);
     }
 
     /// Lays the pending pieces out as one line at the bottom of the current band (or grid
@@ -1649,6 +1665,7 @@ impl<'a, 'i> Builder<'a, 'i> {
         let (mut x, mut column) = (left, 0);
         let mut chain: (Option<roxmltree::NodeId>, f64, usize) = (None, 0.0, 0);
         let mut laid = Vec::new();
+        let mut pictures: Vec<Element> = Vec::new();
         for (i, cell) in row_cells.iter().copied().enumerate() {
             let branch = branches.get(i).copied().flatten();
             match branch {
@@ -1686,21 +1703,38 @@ impl<'a, 'i> Builder<'a, 'i> {
                 continue;
             }
             self.cell = Some(Vec::new());
+            self.cell_pictures.clear();
             // A cell may be a field itself (`<td t-field="line.name"/>`).
             match ["t-field", "t-out", "t-esc", "t-raw"].iter().find_map(|a| cell.attribute(*a)) {
                 Some(value) => self.value(&expr::keys(value), cell, &cell_scope),
                 None => self.children(cell, &cell_scope, depth + 1),
             }
-            for (pieces, condition) in variants(self.cell.take().unwrap_or_default(), &cell_scope.condition) {
+            let lines: Vec<(Vec<Piece>, Option<String>)> = variants(self.cell.take().unwrap_or_default(), &cell_scope.condition);
+            let text = lines.iter().map(|(p, _)| line_height(p)).fold(0.0, f64::max);
+            for (pieces, condition) in lines {
                 laid.push((pieces, x, width, Scope { condition, ..cell_scope.clone() }));
+            }
+            // Barcodes and pictures go below the cell's text (half a millimetre apart, so a text
+            // that grows doesn't touch them), one under the other.
+            let mut top = y + 0.5 + if text > 0.0 { text.max(5.0) + 0.5 } else { 0.0 };
+            for p in std::mem::take(&mut self.cell_pictures) {
+                let room = (width - 1.0).max(1.0);
+                let (w, h) = if p.square { (p.width.min(room), p.width.min(room)) } else { (p.width.min(room), p.height) };
+                pictures.push(element(x + 0.5, top, w, h, p.style, p.content, &Scope { condition: p.condition, ..cell_scope.clone() }));
+                top += h;
             }
             x += width;
         }
-        let height = laid.iter().map(|(p, ..)| line_height(p)).fold(0.0, f64::max).max(5.0);
+        let text = laid.iter().map(|(p, ..)| line_height(p)).fold(0.0, f64::max);
+        let drawn = pictures.iter().map(|e| e.y_mm + e.height_mm - y - 0.5).fold(0.0, f64::max);
+        let height = text.max(drawn).max(5.0);
         for (pieces, x, width, cell_scope) in laid {
-            for el in line(pieces, x + 0.5, (width - 1.0).max(1.0), y + 0.5, height, &cell_scope) {
+            for el in line(pieces, x + 0.5, (width - 1.0).max(1.0), y + 0.5, text.max(5.0), &cell_scope) {
                 self.push(el);
             }
+        }
+        for el in pictures {
+            self.push(el);
         }
         let bottom = y + height + 1.0;
         self.set_bottom(bottom);

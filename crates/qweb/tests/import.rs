@@ -882,3 +882,50 @@ fn odoo_barcodes_become_barcode_elements() {
     // The sample rows give the fields values, so the barcodes show in the preview.
     assert!(imported.sample.columns.iter().any(|c| c.name == "o.url"));
 }
+
+#[test]
+fn barcodes_and_pictures_in_table_cells_stay_in_their_column() {
+    use reportcraft_model::Symbology;
+    let xml = r#"<odoo><template id="report_picking"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
+        <div class="page">
+          <table class="table">
+            <thead><tr><th>Product</th><th>Quantity</th><th>Lot</th></tr></thead>
+            <tbody>
+              <tr t-foreach="o.move_ids" t-as="move">
+                <td><span t-field="move.product_id"/><br/>
+                  <span t-field="move.product_id.barcode" t-options="{'widget': 'barcode', 'width': 600, 'height': 100, 'img_style': 'width:300px;height:50px;'}"/></td>
+                <td><span t-field="move.quantity"/></td>
+                <td><img t-att-src="'/report/barcode/QR/' + move.lot_name"/>
+                  <img t-att-src="image_data_uri(move.product_id.image_128)" style="height: 8mm"/></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+    </t></t></template></odoo>"#;
+    let imported = import(xml, None).unwrap();
+    let said: Vec<&str> = imported.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(!said.iter().any(|m| m.contains("table cell")), "{said:?}");
+    let detail = &imported.report.detail;
+    let text = |name: &str| detail.elements.iter().find(|e| matches!(&e.content, Content::Field { field } if field == name));
+    let product = text("move.product_id").unwrap_or_else(|| panic!("no product cell: {detail:?}"));
+    let quantity = text("move.quantity").unwrap_or_else(|| panic!("no quantity cell"));
+    let lot_column = quantity.x_mm + quantity.width_mm;
+    let pictures: Vec<_> = detail.elements.iter().filter(|e| matches!(e.content, Content::Barcode { .. } | Content::Image { .. })).collect();
+    assert_eq!(pictures.len(), 3, "{pictures:?}");
+    let (ean, qr, image) = (pictures[0], pictures[1], pictures[2]);
+    // The product's barcode: in the product's column, under its name, no wider than the cell.
+    assert!(matches!(&ean.content, Content::Barcode { symbology: Symbology::Code128, field: Some(f), .. } if f == "move.product_id.barcode"));
+    assert_eq!(ean.x_mm, product.x_mm);
+    assert!(ean.y_mm >= product.y_mm + product.height_mm - 0.01, "{ean:?} {product:?}");
+    assert!(ean.width_mm <= product.width_mm + 0.01, "{ean:?} {product:?}");
+    // The lot's QR code stays square in the last column, the picture under it.
+    assert!(matches!(&qr.content, Content::Barcode { symbology: Symbology::Qr, .. }));
+    assert!(qr.x_mm >= lot_column, "{qr:?} {quantity:?}");
+    assert_eq!(qr.width_mm, qr.height_mm);
+    assert_eq!(image.x_mm, qr.x_mm);
+    assert!((image.y_mm - (qr.y_mm + qr.height_mm)).abs() < 0.11, "{image:?} {qr:?}");
+    assert_eq!(image.height_mm, 8.0);
+    // The row is as tall as its tallest cell.
+    let bottom = pictures.iter().map(|e| e.y_mm + e.height_mm).fold(0.0, f64::max);
+    assert!(detail.height_mm >= bottom, "{} < {bottom}", detail.height_mm);
+}
