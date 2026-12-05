@@ -921,9 +921,9 @@ impl Report {
                 return Err(Error::Invalid(format!("formulas[{i}]: `{}` is declared twice", f.name)));
             }
             let expr = reportcraft_expr::parse(&f.expression).map_err(|e| Error::Invalid(format!("formulas[{i}] `{}`: {e}", f.name)))?;
-            if expr.uses_ranges() {
+            if expr.uses_running() {
                 return Err(Error::Invalid(format!(
-                    "formulas[{i}] `{}`: a named formula is computed for each row; totals such as SUM([field]) go in a formula element",
+                    "formulas[{i}] `{}`: a named formula is computed before the layout, which running totals follow: put RUNNINGSUM and RUNNINGCOUNT in a formula element",
                     f.name
                 )));
             }
@@ -931,15 +931,20 @@ impl Report {
         self.formula_order().map(|_| ())
     }
 
-    /// The named formulas in an order where each comes after the formulas it reads; an error
-    /// names a formula that depends on itself.
+    /// The named formulas in an order where each comes after the formulas it reads (and a
+    /// formula that totals its group after the formulas the groups are on); an error names a
+    /// formula that depends on itself.
     pub fn formula_order(&self) -> Result<Vec<usize>> {
         let n = self.formulas.len();
         let index = |name: &str| self.formulas.iter().position(|f| f.name.eq_ignore_ascii_case(name));
         let mut deps: Vec<Vec<usize>> = Vec::with_capacity(n);
         for f in &self.formulas {
-            let fields =
-                reportcraft_expr::parse(&f.expression).map(|e| e.fields().iter().filter_map(|name| index(name)).collect()).unwrap_or_default();
+            let fields = reportcraft_expr::parse(&f.expression)
+                .map(|e| {
+                    let groups = e.uses_ranges().then_some(&self.groups).into_iter().flatten().map(|g| g.field.as_str());
+                    e.fields().into_iter().chain(groups).filter_map(index).collect()
+                })
+                .unwrap_or_default();
             deps.push(fields);
         }
         let mut order = Vec::with_capacity(n);
@@ -1633,8 +1638,27 @@ mod tests {
         r.formulas.push(formula("1st", "1"));
         assert!(r.validate().is_err(), "bad name");
         r.formulas.pop();
+        // Totals over the row's group are fine; running totals follow the layout and aren't.
         r.formulas.push(formula("share", "[net] / SUM([net])"));
+        assert!(r.validate().is_ok());
+        r.formulas.pop();
+        r.formulas.push(formula("line", "RUNNINGCOUNT([net])"));
         assert!(r.validate().unwrap_err().to_string().contains("formula element"));
+        r.formulas.pop();
+        // A total over groups made by a formula that reads that total: a circle.
+        r.formulas.push(formula("band", "IF([net] > AVERAGE([net]), \"high\", \"low\")"));
+        r.groups.push(Group {
+            field: "band".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: None,
+            header: Band::default(),
+            footer: Band::default(),
+        });
+        assert!(r.validate().unwrap_err().to_string().contains("circle: band"));
+        r.groups.clear();
         r.formulas.pop();
         r.formulas.push(formula("broken", "ROUND([net])"));
         assert!(r.validate().unwrap_err().to_string().contains("formulas[3] `broken`: ROUND takes 2 arguments"));

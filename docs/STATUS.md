@@ -165,7 +165,9 @@
   `--max-memory`). A stopped command leaves the session as it was.
 - Formulas, Excel-style (`reportcraft-expr`): named formulas (`formulas: [{name, expression}]`) are
   fields of every row, usable in elements, groups, sort, totals, links and other formulas (in
-  dependency order; a circle is an error); `formula` elements compute over the current row and the
+  dependency order; a circle is an error), and may total the rows of their row's innermost group
+  (the whole report without groups): `[amount] / SUM([amount])` as a field, to sort, filter or
+  group on; `formula` elements compute over the current row and the
   rows their band summarises (`[amount] / SUM([amount])` is a share of the group in the detail
   band). Operators `+ - * / ^ % &` and comparisons with Excel's precedence; 65 functions: logical
   (`IF`, `IFS`, `SWITCH`, `AND`, `OR`, `NOT`, `IFERROR`, `IS…`), maths (`ROUND`, `ROUNDUP`,
@@ -305,7 +307,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 298 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 22 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 299 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 22 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

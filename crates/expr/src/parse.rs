@@ -105,6 +105,13 @@ impl Expr {
         found
     }
 
+    /// Whether the formula holds a running total (`RUNNINGSUM`, `RUNNINGCOUNT`).
+    pub fn uses_running(&self) -> bool {
+        let mut found = false;
+        self.visit(&mut |e| found |= matches!(e, Expr::Call { func: Func::RunningSum | Func::RunningCount, .. }));
+        found
+    }
+
     /// Whether the formula reads the page it is on (`PAGENUMBER()`, `TOTALPAGES()`).
     pub fn uses_pages(&self) -> bool {
         let mut found = false;
