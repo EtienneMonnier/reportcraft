@@ -105,7 +105,7 @@ pub fn detail_table(report: &Report, rows: &RowSet, datasets: &Datasets, params:
     let order = sorted_rows(report, rows, &group_cols)?;
     let sources = sources(report);
     let columns = sources.iter().map(|s| column(report, s)).collect();
-    let ctx = Context { datasets, params, cancel, files: &NoPictureFiles, depth: 0 };
+    let ctx = Context { datasets, params, cancel, files: &NoPictureFiles, depth: 0, filters: &[], all: None };
     let mut w = Writer::new(report, rows, &ctx);
     w.order.clone_from(&order);
     // A table is one sheet: page 1 of 1.

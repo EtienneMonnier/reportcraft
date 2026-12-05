@@ -6,7 +6,7 @@ use reportcraft_model::{AggregateFn, Color, Content, Element, Format, LocaleStyl
 
 use crate::{Item, Shape, aggregate, format, measure, row_of};
 
-const FRAME: &str = "#d0d4da";
+pub(crate) const FRAME: &str = "#d0d4da";
 pub(crate) const CAPTION_COLOR: Color = Color(0x55, 0x5b, 0x66);
 /// Reached (or, lower being better, not exceeded) and missed.
 pub(crate) const GOOD: Color = Color(0x2e, 0x7d, 0x32);

@@ -611,6 +611,16 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         lower_is_better: bool,
     },
+    /// A slicer, as dashboards have them: the values of `field` over all the data, one per line in
+    /// ascending order under its caption (`label`, else the field's name), each with a box ticked
+    /// when the viewer's filters keep it. A click on a value in the designer's preview filters the
+    /// report on it, as a click on a chart's bar does. Values that don't fit the element's height
+    /// are left out, with a last line saying how many.
+    Slicer {
+        field: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+    },
     /// A cross-tab of the rows the band summarises: one row per value of `rows`, one column per
     /// value of `columns` (both in ascending order), each cell `value` totalled by `function`,
     /// with totals on the right and at the bottom. Lines that don't fit the element's height are
@@ -970,6 +980,11 @@ impl Report {
                 if el.flow.is_some_and(|f| !(finite_pos(f.x_mm) && f.width_mm.is_finite() && f.width_mm > 0.0)) {
                     return Err(Error::Invalid(format!("{name}: an element's box must have a width and finite edges")));
                 }
+                if let Content::Slicer { label: Some(label), .. } = &el.content
+                    && label.chars().count() > MAX_KPI_LABEL
+                {
+                    return Err(Error::Invalid(format!("{name}: a slicer's caption is at most {MAX_KPI_LABEL} characters")));
+                }
                 if let Content::Kpi { target, label, .. } = &el.content {
                     if target.is_some_and(|t| !t.is_finite()) {
                         return Err(Error::Invalid(format!("{name}: a KPI tile's target must be a number")));
@@ -1294,6 +1309,7 @@ impl Report {
                     }
                     Content::Chart { category, value, .. } => out.extend(check_chart(&at, [category, value], columns, no_rows)),
                     Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
+                    Content::Slicer { field, .. } => out.extend(check_chart(&at, [field, field], columns, false).into_iter().take(1)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
                         out.extend(check_chart(&at, [rows, across], columns, no_rows));
                         out.extend(check_chart(&at, [value, value], columns, false).into_iter().take(1));
@@ -1388,7 +1404,10 @@ impl Report {
         let shows_data = |c: &Content| {
             matches!(c, Content::Field { .. } | Content::Formula { .. } | Content::Aggregate { .. } | Content::Parameter { .. })
                 || matches!(c, Content::Barcode { field: Some(_), .. } | Content::Image { field: Some(_), .. })
-                || matches!(c, Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. } | Content::Kpi { .. })
+                || matches!(
+                    c,
+                    Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. } | Content::Kpi { .. } | Content::Slicer { .. }
+                )
         };
         if band.hide_when_blank && !band.elements.iter().any(|e| shows_data(&e.content)) {
             out.push(Diagnostic::warning(
@@ -2419,6 +2438,42 @@ mod tests {
             target: None,
             lower_is_better: false,
         })];
+        assert!(r.validate().unwrap_err().to_string().contains("caption"));
+    }
+
+    #[test]
+    fn slicers_read_check_and_validate() {
+        let json = r#"{"kind": "slicer", "field": "branch"}"#;
+        let content: Content = serde_json::from_str(json).unwrap();
+        assert_eq!(content, Content::Slicer { field: "branch".into(), label: None });
+        assert_eq!(serde_json::to_value(&content).unwrap(), serde_json::json!({"kind": "slicer", "field": "branch"}));
+        let columns = [Column { name: "branch".into(), field_type: FieldType::Text }];
+        let mut r = Report::new("t");
+        let el = |content: Content| Element {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 40.0,
+            height_mm: 30.0,
+            style: TextStyle::default(),
+            content,
+            format: None,
+            visible_if: None,
+            color_formula: None,
+            background_formula: None,
+            can_grow: false,
+            flow: None,
+            bold_if: None,
+        };
+        r.report_header = Band { height_mm: 30.0, ..Band::default() };
+        r.page_header = Band { height_mm: 30.0, ..Band::default() };
+        r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: None })];
+        assert!(r.check(Some(&columns)).is_empty());
+        // In the page header too (it lists all the data, not the rows of the page).
+        r.page_header.elements = r.report_header.elements.clone();
+        assert!(r.check(Some(&columns)).is_empty());
+        r.report_header.elements = vec![el(Content::Slicer { field: "brnch".into(), label: None })];
+        assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Error && d.message.contains("brnch")));
+        r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: Some("x".repeat(MAX_KPI_LABEL + 1)) })];
         assert!(r.validate().unwrap_err().to_string().contains("caption"));
     }
 }

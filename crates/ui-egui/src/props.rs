@@ -12,7 +12,7 @@ pub(crate) fn finished(r: &Response) -> bool {
 
 /// The kinds of content the panel can switch between, with a starting value for each.
 const KINDS: &[&str] =
-    &["Text", "Field", "Formula", "Total", "Parameter", "Page number", "Line", "Box", "Image", "Chart", "KPI tile", "Cross-tab", "Barcode"];
+    &["Text", "Field", "Formula", "Total", "Parameter", "Page number", "Line", "Box", "Image", "Chart", "KPI tile", "Slicer", "Cross-tab", "Barcode"];
 
 pub(crate) fn kind_of(c: &Content) -> &'static str {
     match c {
@@ -31,6 +31,7 @@ pub(crate) fn kind_of(c: &Content) -> &'static str {
         Content::Subreport { .. } => "Subreport",
         Content::Chart { .. } => "Chart",
         Content::Kpi { .. } => "KPI tile",
+        Content::Slicer { .. } => "Slicer",
         Content::Crosstab { .. } => "Cross-tab",
     }
 }
@@ -74,6 +75,8 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             check: false,
         },
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
+        // A slicer lists categories: the first field, as a chart's category.
+        "Slicer" => Content::Slicer { field: first_field.to_owned(), label: None },
         "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,
@@ -317,6 +320,18 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 done |= field_combo(ui, "crosstab columns", columns);
                 done |= ui.checkbox(totals, tl!("totals")).changed();
             });
+        }
+        Content::Slicer { field, label } => {
+            ui.horizontal(|ui| {
+                ui.label(tl!("values of"));
+                done |= field_combo(ui, "slicer field", field);
+            });
+            let mut t = label.clone().unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label(tl!("Caption"));
+                done |= finished(&ui.text_edit_singleline(&mut t));
+            });
+            *label = (!t.is_empty()).then_some(t);
         }
         Content::Kpi { value, function, label, target, lower_is_better } => {
             ui.horizontal(|ui| {

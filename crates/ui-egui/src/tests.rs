@@ -841,6 +841,39 @@ fn clicking_a_chart_category_filters_the_preview() {
 }
 
 #[test]
+fn a_slicer_value_clicked_filters_the_report_and_stays_listed() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_header".into());
+    d.insert("Slicer");
+    let Some((band, index)) = d.selected.clone() else { panic!("nothing inserted") };
+    let bands = d.session().report.bands();
+    let Some(el) = bands.iter().find(|(n, _)| *n == band).and_then(|(_, b)| b.elements.get(index)) else { panic!("no element {band}/{index}") };
+    assert!(matches!(&el.content, reportcraft_model::Content::Slicer { field, .. } if field == "branch"), "{:?}", el.content);
+    let lines = |d: &Designer| -> Vec<reportcraft_layout::Item> {
+        let doc = d.preview.document.clone().unwrap_or_else(|| panic!("no preview: {:?}", d.preview.error));
+        doc.pages.iter().flat_map(|p| p.items.clone()).filter(|i| i.pick.as_ref().is_some_and(|p| p.field == "branch")).collect()
+    };
+    d.refresh_preview();
+    let before = lines(&d);
+    let Some(lyon) = before.iter().find(|i| i.text == "Lyon") else { panic!("Lyon not listed") };
+    let at = egui::pos2((lyon.x_mm + 1.0) as f32, (lyon.y_mm + lyon.height_mm / 2.0) as f32);
+    let Some(pick) = crate::preview::pick_at(&before, egui::Pos2::ZERO, at, 1.0).cloned() else { panic!("nothing picked") };
+    d.toggle_filter(&pick, false);
+    d.refresh_preview();
+    // Every branch still listed (the slicer reads all the rows), Lyon's box ticked.
+    let after = lines(&d);
+    let names = |items: &[reportcraft_layout::Item]| items.iter().filter(|i| !i.text.is_empty()).map(|i| i.text.clone()).collect::<Vec<_>>();
+    assert!(names(&after).len() >= 3 && names(&after) == names(&before)[..names(&after).len()], "{:?}", names(&after));
+    let ticked: Vec<&str> = after
+        .iter()
+        .filter(|i| matches!(&i.shape, Some(reportcraft_layout::Shape::Rect { fill: Some(_), .. })))
+        .filter_map(|i| i.pick.as_ref().map(|p| p.value.as_str()))
+        .collect();
+    assert_eq!(ticked, ["Lyon"]);
+}
+
+#[test]
 fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
     // A wedge from the centre (10, 10) to the right and down: its box covers the whole circle.
     let wedge = reportcraft_layout::Item {

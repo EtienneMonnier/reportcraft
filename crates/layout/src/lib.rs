@@ -12,6 +12,7 @@ mod kpi;
 pub mod measure;
 pub mod pixels;
 mod results;
+mod slicer;
 mod table;
 
 use std::cmp::Ordering;
@@ -75,6 +76,25 @@ pub struct Item {
 pub struct Pick {
     pub field: String,
     pub value: String,
+}
+
+/// A viewer's filter: the rows whose `field` reads one of `values` (as `Value::to_string` writes
+/// them, as `Pick::value` does).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Filter {
+    pub field: String,
+    pub values: Vec<String>,
+}
+
+/// The rows of `rows` every filter keeps; filters on fields `rows` doesn't have are ignored.
+/// `None` when no filter applies (all the rows are kept).
+pub fn filtered(rows: &RowSet, filters: &[Filter]) -> Option<RowSet> {
+    let active: Vec<(usize, &Filter)> = filters.iter().filter_map(|f| rows.column_index(&f.field).map(|c| (c, f))).collect();
+    if active.is_empty() {
+        return None;
+    }
+    let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| f.values.contains(&row.get(*c).map(ToString::to_string).unwrap_or_default()));
+    Some(RowSet { columns: rows.columns.clone(), rows: rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
 }
 
 /// A typed value and the format its text was written with.
@@ -187,10 +207,27 @@ pub fn render_with_files(
     cancel: &Cancel,
     files: &dyn PictureFiles,
 ) -> Result<Document> {
+    render_view(report, rows, datasets, params, cancel, files, &[])
+}
+
+/// `render_with_files`, showing only the rows `filters` keep: totals, groups, charts and KPI
+/// tiles over them, slicers over all the rows with the kept values ticked. Filters apply after
+/// named formulas and subreport results are computed, so they may name those too.
+pub fn render_view(
+    report: &Report,
+    rows: &RowSet,
+    datasets: &Datasets,
+    params: &Params,
+    cancel: &Cancel,
+    files: &dyn PictureFiles,
+    filters: &[Filter],
+) -> Result<Document> {
     report.validate()?;
-    let ctx = Context { datasets, params, cancel, files, depth: 0 };
     let computed = results::prepared(report, rows, datasets, params, cancel)?;
-    Ok(run_paged(report, computed.as_ref().unwrap_or(rows), &ctx)?.into_document())
+    let all = computed.as_ref().unwrap_or(rows);
+    let kept = filtered(all, filters);
+    let ctx = Context { datasets, params, cancel, files, depth: 0, filters, all: Some(all) };
+    Ok(run_paged(report, kept.as_ref().unwrap_or(all), &ctx)?.into_document())
 }
 
 /// Lays the report out; again, with the page counts the first layout found, when a formula
@@ -240,6 +277,19 @@ pub fn render_continuous_with_files(
     cancel: &Cancel,
     files: &dyn PictureFiles,
 ) -> Result<Document> {
+    render_continuous_view(report, rows, datasets, params, cancel, files, &[])
+}
+
+/// `render_continuous_with_files`, showing only the rows `filters` keep (as `render_view`).
+pub fn render_continuous_view(
+    report: &Report,
+    rows: &RowSet,
+    datasets: &Datasets,
+    params: &Params,
+    cancel: &Cancel,
+    files: &dyn PictureFiles,
+    filters: &[Filter],
+) -> Result<Document> {
     report.validate()?;
     let page = reportcraft_model::PageSetup {
         paper: None,
@@ -261,10 +311,12 @@ pub fn render_continuous_with_files(
     let mut params = params.clone();
     params.remove(SKIP_LABELS);
     let params = &params;
-    let ctx = Context { datasets, params, cancel, files, depth: 0 };
     let computed = results::prepared(&endless, rows, datasets, params, cancel)?;
+    let all = computed.as_ref().unwrap_or(rows);
+    let kept = filtered(all, filters);
+    let ctx = Context { datasets, params, cancel, files, depth: 0, filters, all: Some(all) };
     // One page: page 1 of 1.
-    let mut doc = run(&endless, computed.as_ref().unwrap_or(rows), &ctx, Some(vec![1]))?.into_document();
+    let mut doc = run(&endless, kept.as_ref().unwrap_or(all), &ctx, Some(vec![1]))?.into_document();
     // Nothing goes below the last item.
     doc.height_mm = doc.pages.iter().flat_map(|p| &p.items).map(|i| i.y_mm + i.height_mm).fold(0.0, f64::max);
     Ok(doc)
@@ -349,6 +401,9 @@ struct Context<'a> {
     files: &'a dyn PictureFiles,
     /// 0 for the main report, 1 for its subreports…
     depth: usize,
+    /// The viewer's filters, and the rows before them (what slicers list); none in subreports.
+    filters: &'a [Filter],
+    all: Option<&'a RowSet>,
 }
 
 /// Lays a (validated) report out and hands back the writer with every page; `page_totals` are
@@ -815,6 +870,9 @@ struct Writer<'a> {
     cancel: &'a Cancel,
     files: &'a dyn PictureFiles,
     depth: usize,
+    /// The viewer's filters, and the rows before them, for slicers.
+    filters: &'a [Filter],
+    all: Option<&'a RowSet>,
     /// Where each band or subreport block starts (what a parent cuts a subreport at).
     marks: Vec<Mark>,
     /// How many of `marks` the report header made (a subreport repeats them when asked).
@@ -851,6 +909,8 @@ impl<'a> Writer<'a> {
             cancel: ctx.cancel,
             files: ctx.files,
             depth: ctx.depth,
+            filters: ctx.filters,
+            all: ctx.all,
             marks: Vec::new(),
             header_marks: 0,
             link_index: HashMap::new(),
@@ -1164,7 +1224,15 @@ impl<'a> Writer<'a> {
         } else {
             let key = std::ptr::from_ref(el) as usize;
             let report = Arc::clone(self.child_reports.entry(key).or_insert_with(|| Arc::new(subreport_report(child, el.width_mm))));
-            let ctx = Context { datasets: self.datasets, params: self.params, cancel: self.cancel, files: self.files, depth: self.depth + 1 };
+            let ctx = Context {
+                datasets: self.datasets,
+                params: self.params,
+                cancel: self.cancel,
+                files: self.files,
+                depth: self.depth + 1,
+                filters: &[],
+                all: None,
+            };
             let (blocks, heads, warnings) = subreport_blocks(&report, &rows, &ctx)?;
             // Once per element, whichever of the subreport's runs met it first.
             let what = |w: &str| w.split(" has modules").next().unwrap_or_default().to_owned();
@@ -1452,6 +1520,11 @@ impl<'a> Writer<'a> {
                 self.page.items.extend(items);
                 continue;
             }
+            if let Content::Slicer { .. } = &el.content {
+                let items = slicer::draw(el, self.all.unwrap_or(self.rows), self.filters, (x, y, width), &self.locale);
+                self.page.items.extend(items);
+                continue;
+            }
             if let Content::Kpi { .. } = &el.content {
                 let items = kpi::draw(el, self.rows, scope.group.unwrap_or(scope.rows), (x, y, width), &self.locale);
                 self.page.items.extend(items);
@@ -1711,6 +1784,7 @@ impl<'a> Writer<'a> {
             | Content::Subreport { .. }
             | Content::Chart { .. }
             | Content::Kpi { .. }
+            | Content::Slicer { .. }
             | Content::Crosstab { .. } => none(),
         }
     }
@@ -3367,6 +3441,52 @@ mod tests {
         let table = items(&r);
         assert_eq!((picked(&table, "Lyon"), picked(&table, "Paris")), (2, 2), "line and column heading");
         assert!(table.iter().filter(|i| i.cell.is_some()).all(|i| i.pick.is_none()));
+    }
+
+    #[test]
+    fn filters_narrow_the_totals_and_slicers_list_every_value_with_the_kept_ones_ticked() {
+        let mut r = Report::new("t");
+        r.formulas = vec![reportcraft_model::FormulaField { name: "size".into(), expression: r#"IF([amount] > 4, "big", "small")"#.into() }];
+        let slicer = |field: &str| Element { width_mm: 50.0, height_mm: 40.0, ..el(Content::Slicer { field: field.into(), label: None }) };
+        let total = Element { y_mm: 45.0, ..el(Content::Aggregate { function: AggregateFn::Sum, field: "amount".into() }) };
+        r.report_footer = Band { height_mm: 60.0, elements: vec![slicer("branch"), total], ..Band::default() };
+        let view = |r: &Report, filters: &[Filter]| {
+            render_view(r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+                .unwrap()
+                .pages
+                .into_iter()
+                .flat_map(|p| p.items)
+                .collect::<Vec<_>>()
+        };
+        let filter = |field: &str, values: &[&str]| Filter { field: field.into(), values: values.iter().map(|v| (*v).to_owned()).collect() };
+        let ticked = |items: &[Item]| -> Vec<String> {
+            items
+                .iter()
+                .filter(|i| matches!(&i.shape, Some(Shape::Rect { fill: Some(_), .. })) && i.pick.is_some())
+                .filter_map(|i| i.pick.as_ref().map(|p| p.value.clone()))
+                .collect()
+        };
+        let text = |items: &[Item], t: &str| items.iter().any(|i| i.text == t);
+        // No filter: both branches listed, none ticked, every row totalled.
+        let all = view(&r, &[]);
+        assert!(text(&all, "branch") && text(&all, "Lyon") && text(&all, "Paris") && text(&all, "17.5"));
+        assert!(ticked(&all).is_empty());
+        // Paris kept: the total is Paris's, the slicer still lists Lyon, Paris ticked; each line picks.
+        let paris = view(&r, &[filter("branch", &["Paris"])]);
+        assert!(text(&paris, "5") && !text(&paris, "17.5") && text(&paris, "Lyon"), "{:?}", texts_of(&paris));
+        assert_eq!(ticked(&paris), ["Paris"]);
+        assert_eq!(paris.iter().filter(|i| i.pick.as_ref().is_some_and(|p| p.field == "branch" && p.value == "Lyon")).count(), 2, "box and text");
+        // A filter on a named formula, computed before filtering; one on an unknown field is ignored.
+        let big = view(&r, &[filter("size", &["big"]), filter("nothing", &["x"])]);
+        assert!(text(&big, "15"), "{:?}", texts_of(&big));
+        // More values than lines: the last line says how many are left out.
+        r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
+        let short = view(&r, &[]);
+        assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    fn texts_of(items: &[Item]) -> Vec<&str> {
+        items.iter().map(|i| i.text.as_str()).filter(|t| !t.is_empty()).collect()
     }
 
     #[test]

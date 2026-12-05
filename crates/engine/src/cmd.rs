@@ -1145,9 +1145,17 @@ fn report_evaluate_formula(s: &mut Session, params: &Json) -> EngineResult<Json>
 }
 
 /// Puts back the report as it was before the last change to it.
-/// The viewer's filters, the rows they keep and the fields they name that the data doesn't have.
+/// The viewer's filters, the rows of the data they keep, and the fields they name that neither
+/// the data nor the report (a named formula, a subreport's result) has.
 fn view_state(s: &Session) -> Json {
-    let ignored: Vec<&str> = s.filters.iter().filter(|f| s.rows.column_index(&f.field).is_none()).map(|f| f.field.as_str()).collect();
+    let computed = |name: &str| {
+        s.report.formulas.iter().any(|f| f.name.eq_ignore_ascii_case(name))
+            || s.report.bands().into_iter().flat_map(|(_, b)| &b.elements).any(|el| {
+                matches!(&el.content, reportcraft_model::Content::Subreport { results, .. } if results.iter().any(|r| r.name.eq_ignore_ascii_case(name)))
+            })
+    };
+    let ignored: Vec<&str> =
+        s.filters.iter().filter(|f| s.rows.column_index(&f.field).is_none() && !computed(&f.field)).map(|f| f.field.as_str()).collect();
     json!({"filters": s.filters, "rows": s.shown_rows().rows.len(), "of": s.rows.rows.len(), "ignored": ignored})
 }
 
@@ -1607,8 +1615,7 @@ fn file_print(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     skip_labels(CMD, params, &mut values)?;
     let files = picture_files(s);
-    let rows = s.shown_rows();
-    let mut doc = reportcraft_layout::render_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?;
+    let mut doc = reportcraft_layout::render_view(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref(), &s.filters)?;
     let total = doc.pages.len();
     if let Some(spec) = params.get("pages").and_then(Json::as_str) {
         doc = reportcraft_layout::select_pages(&doc, spec)?;
@@ -1675,11 +1682,10 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     // A spreadsheet isn't paginated: one continuous sheet, the page header once at the top.
     let files = picture_files(s);
-    let rows = s.shown_rows();
     let mut doc = if format == "xlsx" {
-        reportcraft_layout::render_continuous_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
+        reportcraft_layout::render_continuous_view(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref(), &s.filters)?
     } else {
-        reportcraft_layout::render_with_files(&s.report, &rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
+        reportcraft_layout::render_view(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref(), &s.filters)?
     };
     // Some pages only, numbered as in the whole report ("page 3 / 5" stays so).
     if let Some(spec) = pages {
