@@ -632,3 +632,41 @@ fn exports_keep_the_pages_asked_for() {
     assert_eq!(text.matches("class=\"page\"").count(), all, "all pages again");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_subreport_shows_its_dataset_links_and_options() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let csv = "branch,paid\nLyon,120\nGrenoble,80\n";
+    assert!(d.run("data.loadCsv", serde_json::json!({"csv": csv, "dataset": "payments"})).is_some(), "{}", d.status());
+    let sub = serde_json::json!({"band": "report_footer", "element": {"x_mm": 0, "y_mm": 0, "width_mm": 80, "height_mm": 5,
+        "content": {"kind": "subreport", "dataset": "payments", "links": [{"parent": "branch", "child": "branch"}],
+            "report": reportcraft_model::Report::new("payments")}}});
+    assert!(d.run("report.addElement", sub).is_some(), "{}", d.status());
+    let index = d.session().report.report_footer.elements.len() - 1;
+    d.selected = Some(("report_footer".into(), index));
+    d.sync_draft();
+    // The panel draws the dataset, the link's two fields and the options.
+    let ctx = egui::Context::default();
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
+    let mut out = ctx.run_ui(input, |ui| d.ui(ui));
+    out.textures_delta.clear();
+    let texts: Vec<String> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    for wanted in ["rows from", "payments", "where", "branch", "titles on each page", "hide when it has no rows"] {
+        assert!(texts.iter().any(|t| t == wanted), "{wanted} in {texts:?}");
+    }
+    // An edit made there is one command, as for the other elements.
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the subreport is selected") };
+    if let reportcraft_model::Content::Subreport { repeat_header, .. } = &mut el.content {
+        *repeat_header = true;
+    }
+    assert!(d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el})).is_some(), "{}", d.status());
+    assert!(matches!(&d.session().report.report_footer.elements[index].content, reportcraft_model::Content::Subreport { repeat_header: true, .. }));
+}

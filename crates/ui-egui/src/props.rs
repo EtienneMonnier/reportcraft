@@ -117,7 +117,10 @@ fn length(ui: &mut Ui, label: &str, value: &mut f64) -> bool {
 
 /// The element editor (`locale`: the report's, for the defaults a format shows); `true` when an
 /// edit is finished.
-pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], locale: &str) -> bool {
+/// The named datasets a subreport can read, with their columns.
+pub(crate) type DatasetColumns = [(String, Vec<String>)];
+
+pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], datasets: &DatasetColumns, locale: &str) -> bool {
     let mut done = false;
     egui::Grid::new("geometry").num_columns(8).show(ui, |ui| {
         done |= length(ui, "x", &mut el.x_mm);
@@ -126,7 +129,7 @@ pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], locale: 
         done |= length(ui, "height", &mut el.height_mm);
         ui.end_row();
     });
-    done |= content(ui, &mut el.content, fields);
+    done |= content(ui, &mut el.content, fields, datasets);
     if !matches!(el.content, Content::Line { .. } | Content::Rect { .. } | Content::Image { .. }) {
         done |= style(ui, el);
         done |= ui
@@ -142,7 +145,7 @@ pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], locale: 
     done
 }
 
-fn content(ui: &mut Ui, c: &mut Content, fields: &[String]) -> bool {
+fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetColumns) -> bool {
     let mut done = false;
     let current = kind_of(c);
     let first = fields.first().map_or("", String::as_str);
@@ -330,9 +333,69 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String]) -> bool {
                 *fill = filled.map(|c| c.to_string());
             });
         }
+        Content::Subreport { dataset, links, hide_when_empty, repeat_header, .. } => {
+            done |= subreport(ui, (dataset, links), (hide_when_empty, repeat_header), fields, datasets)
+        }
         _ => {}
     }
     done
+}
+
+/// A subreport's dataset, the links that pick its rows for the current row, and its options.
+fn subreport(
+    ui: &mut Ui,
+    (dataset, links): (&mut String, &mut Vec<reportcraft_model::SubreportLink>),
+    (hide_when_empty, repeat_header): (&mut bool, &mut bool),
+    fields: &[String],
+    datasets: &DatasetColumns,
+) -> bool {
+    let mut done = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("rows from"));
+        let names: Vec<String> = datasets.iter().map(|(n, _)| n.clone()).collect();
+        done |= pick(ui, "subreport dataset", dataset, &names);
+    });
+    let columns: &[String] = datasets.iter().find(|(n, _)| n == dataset).map_or(&[], |(_, c)| c.as_slice());
+    let mut remove = None;
+    for (i, link) in links.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(tl!("where"));
+            done |= pick(ui, &format!("link child {i}"), &mut link.child, columns);
+            ui.label("=");
+            done |= pick(ui, &format!("link parent {i}"), &mut link.parent, fields);
+            if ui.small_button("✕").on_hover_text(tl!("remove this link")).clicked() {
+                remove = Some(i);
+            }
+        });
+    }
+    if let Some(i) = remove {
+        links.remove(i);
+        done = true;
+    }
+    if ui.button(tl!("Add a link")).on_hover_text(tl!("keep only the rows matching the current row")).clicked() {
+        let first = |f: &[String]| f.first().cloned().unwrap_or_default();
+        links.push(reportcraft_model::SubreportLink { parent: first(fields), child: first(columns) });
+        done = true;
+    }
+    ui.horizontal(|ui| {
+        done |= ui.checkbox(hide_when_empty, tl!("hide when it has no rows")).changed();
+        done |= ui
+            .checkbox(repeat_header, tl!("titles on each page"))
+            .on_hover_text(tl!("its report header again on each page it continues on"))
+            .changed();
+    });
+    done
+}
+
+/// A combo box choosing `value` among `options`; the value stays when it isn't one of them.
+fn pick(ui: &mut Ui, id: &str, value: &mut String, options: &[String]) -> bool {
+    let mut chosen = false;
+    egui::ComboBox::from_id_salt(id.to_owned()).selected_text(value.clone()).show_ui(ui, |ui| {
+        for o in options {
+            chosen |= ui.selectable_value(value, o.clone(), o).clicked();
+        }
+    });
+    chosen
 }
 
 /// Where the image editor leaves its request for a picture file, which the designer answers
