@@ -117,7 +117,8 @@ Anything marked **decision** waits for a maintainer.
 - [x] R2.8 Printing through craft-libs `craft-print` (#14)
   - [x] A print window in the designer (printer, copies, pages, two-sided, black and white, shrink to fit; Check shows the job)
   - [ ] The printer's own options (tray, paper type: `craft_print::printer_options`)
-  - [ ] Page ranges for PDF, XLSX and DOCX exports too (`select_pages` exists)
+  - [x] Page ranges for PDF and DOCX exports too (`report.render` `pages`, `render --pages`) (#14)
+    - [ ] A page range in the designer's export (today from the CLI, MCP and `report.render`)
   - [x] Mark commands that act outside the app (print, later publish) in the MCP tool list, and ask the user before an agent prints
   - [ ] Print progress and cancellation once the spooler has the job (craft-print reports Windows progress only)
 - [x] R2.9 Paper sizes (A5, Letter, custom), landscape, multiple columns (§4 FR-PRINT-002) (#30)

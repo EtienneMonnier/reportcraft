@@ -15,6 +15,7 @@ cargo run -p reportcraft                                                # the de
 CRAFT_I18N_DIR=$PWD/../craft-i18n cargo run -p reportcraft -- --lang fr   # in French (craft-i18n checkout)
 cargo run -p reportcraft-cli -- render --sample rentals --param period="October 2026" --out rentals.html
 cargo run -p reportcraft-cli -- render --sample rentals --format pdf --out rentals.pdf
+cargo run -p reportcraft-cli -- render --sample rentals --format pdf --pages 2-3 --out part.pdf  # some pages only
 cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --out rentals.xlsx  # or docx
 cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --data-only --out rows.xlsx  # the detail rows as an Excel table
 cargo run -p reportcraft-cli -- sample rentals > rentals.rcr.json      # the report definition
