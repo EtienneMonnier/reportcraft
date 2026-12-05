@@ -36,6 +36,9 @@ pub struct Document {
     #[serde(default)]
     pub margin_mm: f64,
     pub pages: Vec<Page>,
+    /// What the layout noticed and readers should know (a barcode too fine to print), once each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -115,6 +118,9 @@ pub const PRINTED_AT: &str = "@printed_at";
 
 /// Height of the text under a linear barcode.
 const BARCODE_TEXT_MM: f64 = 3.5;
+/// The narrowest bar or square (millimetres) an ordinary printer renders and a scanner reads
+/// reliably; finer ones get a warning.
+pub const MIN_BARCODE_MODULE_MM: f64 = 0.25;
 
 /// Rows laid out between two looks at the cancel flag.
 const CANCEL_EVERY: usize = 256;
@@ -420,9 +426,10 @@ struct Block {
 
 /// Lays a subreport out over its rows on an endless page as wide as its element, and cuts it
 /// into the blocks the parent places one after another.
-fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<Vec<Block>> {
+fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<(Vec<Block>, Vec<String>)> {
     let computed = formula::with_formulas(child, rows, ctx.params, ctx.cancel)?;
     let w = run(child, computed.as_ref().unwrap_or(rows), ctx, None)?;
+    let warnings = w.warnings;
     let mut items: Vec<Item> = w.pages.into_iter().flat_map(|p| p.items).collect();
     let marks = w.marks;
     let mut blocks = Vec::with_capacity(marks.len());
@@ -434,7 +441,7 @@ fn subreport_blocks(child: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<
         blocks.push(Block { height: m.height, items: part, keep: m.keep });
     }
     blocks.reverse();
-    Ok(blocks)
+    Ok((blocks, warnings))
 }
 
 /// The report a subreport element lays out: its own bands on an endless page as wide as the
@@ -767,6 +774,9 @@ struct Writer<'a> {
     page_totals: Option<Vec<usize>>,
     /// The report's rows in the order they are laid out (what running totals over the report run over).
     order: Vec<usize>,
+    /// What readers should know (`Document::warnings`), and the barcode elements already warned about.
+    warnings: Vec<String>,
+    narrow_barcodes: std::collections::HashSet<usize>,
 }
 
 impl<'a> Writer<'a> {
@@ -806,6 +816,8 @@ impl<'a> Writer<'a> {
             next_row: None,
             last_row: None,
             order: Vec::new(),
+            warnings: Vec::new(),
+            narrow_barcodes: std::collections::HashSet::new(),
         }
     }
 
@@ -1007,7 +1019,15 @@ impl<'a> Writer<'a> {
             let key = std::ptr::from_ref(el) as usize;
             let report = Arc::clone(self.child_reports.entry(key).or_insert_with(|| Arc::new(subreport_report(child, el.width_mm))));
             let ctx = Context { datasets: self.datasets, params: self.params, cancel: self.cancel, files: self.files, depth: self.depth + 1 };
-            subreport_blocks(&report, &rows, &ctx)?
+            let (blocks, warnings) = subreport_blocks(&report, &rows, &ctx)?;
+            // Once per element, whichever of the subreport's runs met it first.
+            let what = |w: &str| w.split(" has modules").next().unwrap_or_default().to_owned();
+            for w in warnings {
+                if !self.warnings.iter().any(|seen| what(seen) == what(&w)) {
+                    self.warnings.push(w);
+                }
+            }
+            blocks
         };
         let cut = fit.y(index, el) + fit.h(index, el);
         let below = (fit.height - cut).max(0.0);
@@ -1287,6 +1307,7 @@ impl<'a> Writer<'a> {
         };
         let with_text = symbology.is_linear() && *show_text && el.height_mm >= 2.0 * BARCODE_TEXT_MM;
         let bars_height = if with_text { el.height_mm - BARCODE_TEXT_MM } else { el.height_mm };
+        self.check_module(el, &symbol, (width, bars_height));
         let modules = symbol.modules.iter().map(|&d| if d { '1' } else { '0' }).collect();
         let shape = Shape::Barcode { columns: symbol.columns, rows: symbol.rows, quiet: symbol.quiet, modules };
         self.page.items.push(item(y, bars_height, String::new(), Some(shape)));
@@ -1295,6 +1316,21 @@ impl<'a> Writer<'a> {
             under.style.size_pt = 8.0;
             under.style.align = reportcraft_model::Align::Center;
             self.page.items.push(under);
+        }
+    }
+
+    /// Warns, once per element, when a barcode's modules come out narrower than a printer renders
+    /// (as the writers draw them: a linear code across its width, a matrix code in a square).
+    fn check_module(&mut self, el: &Element, symbol: &reportcraft_barcode::Symbol, (width, height): (f64, f64)) {
+        let span = (symbol.columns + 2 * symbol.quiet) as f64;
+        let module = if symbol.rows <= 1 { width / span } else { width.min(height) / ((symbol.rows + 2 * symbol.quiet) as f64).max(span) };
+        let key = std::ptr::from_ref(el) as usize;
+        if module.is_finite() && module + EPSILON < MIN_BARCODE_MODULE_MM && self.narrow_barcodes.insert(key) {
+            let Content::Barcode { symbology, .. } = &el.content else { return };
+            self.warnings.push(format!(
+                "a {symbology:?} barcode at {:.0}, {:.0} mm in its band has modules {module:.2} mm wide (printers need about {MIN_BARCODE_MODULE_MM} mm): widen the element or shorten the value",
+                el.x_mm, el.y_mm
+            ));
         }
     }
 
@@ -1583,7 +1619,14 @@ impl<'a> Writer<'a> {
             }
         }
         let (width_mm, height_mm) = self.report.page.size();
-        Document { title: self.report.title.clone(), width_mm, height_mm, margin_mm: self.report.page.margin_mm, pages: self.pages }
+        Document {
+            title: self.report.title.clone(),
+            width_mm,
+            height_mm,
+            margin_mm: self.report.page.margin_mm,
+            pages: self.pages,
+            warnings: self.warnings,
+        }
     }
 }
 
@@ -2199,6 +2242,28 @@ mod tests {
     }
 
     #[test]
+    fn barcodes_too_fine_to_print_are_warned_about_once() {
+        let code = |width: f64| Element {
+            width_mm: width,
+            height_mm: 12.0,
+            ..el(Content::Barcode {
+                symbology: reportcraft_model::Symbology::Code128,
+                field: None,
+                text: Some("RENTAL-2026-000123456".into()),
+                show_text: false,
+                ec_level: reportcraft_model::EcLevel::M,
+            })
+        };
+        let mut r = Report::new("t");
+        r.detail = Band { height_mm: 14.0, elements: vec![code(30.0)], ..Band::default() };
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(doc.warnings.len(), 1, "three rows, one element: {:?}", doc.warnings);
+        assert!(doc.warnings[0].contains("Code128") && doc.warnings[0].contains("0.25 mm"), "{}", doc.warnings[0]);
+        r.detail.elements[0] = code(120.0);
+        assert!(layout(&r, &rows(), &Params::new()).unwrap().warnings.is_empty(), "0.4 mm modules print");
+    }
+
+    #[test]
     fn bands_hide_when_their_data_is_blank() {
         let col = |n: &str| Column { name: n.into(), field_type: FieldType::Text };
         let data = RowSet {
@@ -2756,6 +2821,7 @@ mod tests {
             height_mm: 10.0,
             margin_mm: 0.0,
             pages: (1..=6).map(|n| Page { items: vec![Item { text: n.to_string(), ..reportcraft_test_item() }] }).collect(),
+            warnings: Vec::new(),
         };
         let picked = |spec: &str| select_pages(&doc, spec).map(|d| texts(&d).join(","));
         assert_eq!(picked("1-3, 5").unwrap(), "1,2,3,5");

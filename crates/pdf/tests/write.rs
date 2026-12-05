@@ -48,7 +48,7 @@ fn doc(pages: usize) -> Document {
             shape(Shape::Barcode { columns: 3, rows: 1, quiet: 1, modules: "10".into() }),
         ],
     };
-    Document { title: "Test".into(), width_mm: 210.0, height_mm: 297.0, margin_mm: 15.0, pages: vec![page; pages] }
+    Document { title: "Test".into(), width_mm: 210.0, height_mm: 297.0, margin_mm: 15.0, pages: vec![page; pages], warnings: Vec::new() }
 }
 
 #[test]

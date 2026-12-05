@@ -1559,7 +1559,7 @@ fn file_print(s: &mut Session, params: &Json) -> EngineResult<Json> {
         "of": total,
         "copies": job.copies,
         "command": command,
-        "warnings": pdf.warnings,
+        "warnings": doc.warnings.iter().chain(&pdf.warnings).collect::<Vec<_>>(),
     }))
 }
 
@@ -1612,11 +1612,23 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
         doc = reportcraft_layout::select_pages(&doc, spec)?;
     }
     match format {
-        "html" => Ok(json!({"pages": doc.pages.len(), "html": to_html(&doc), "refreshedAt": s.refreshed_at})),
-        "pdf" => render_pdf(s, &doc, &render_limit(s, params)),
-        "xlsx" | "docx" => render_office(s, &doc, format, &render_limit(s, params)),
+        "html" => Ok(json!({"pages": doc.pages.len(), "html": to_html(&doc), "warnings": doc.warnings, "refreshedAt": s.refreshed_at})),
+        "pdf" => render_pdf(s, &doc, &render_limit(s, params)).map(|r| with_layout_warnings(r, &doc)),
+        "xlsx" | "docx" => render_office(s, &doc, format, &render_limit(s, params)).map(|r| with_layout_warnings(r, &doc)),
         _ => serde_json::to_value(&doc).map_err(|e| EngineError::Internal(e.to_string())),
     }
+}
+
+/// `result` with the layout's warnings before the writer's.
+fn with_layout_warnings(mut result: Json, doc: &reportcraft_layout::Document) -> Json {
+    if doc.warnings.is_empty() {
+        return result;
+    }
+    let writer = result.get("warnings").and_then(Json::as_array).cloned().unwrap_or_default();
+    if let Some(map) = result.as_object_mut() {
+        map.insert("warnings".to_owned(), Json::Array(doc.warnings.iter().map(|w| json!(w)).chain(writer).collect()));
+    }
+    result
 }
 
 /// The picture files image fields may name: the session's picture folder, if it has one that can

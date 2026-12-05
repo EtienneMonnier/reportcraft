@@ -158,7 +158,14 @@ fn elements_are_labelled_by_what_they_show() {
 
 #[test]
 fn the_preview_fits_the_page_to_the_panel() {
-    let doc = reportcraft_layout::Document { title: "t".into(), width_mm: 210.0, height_mm: 297.0, margin_mm: 15.0, pages: Vec::new() };
+    let doc = reportcraft_layout::Document {
+        title: "t".into(),
+        width_mm: 210.0,
+        height_mm: 297.0,
+        margin_mm: 15.0,
+        pages: Vec::new(),
+        warnings: Vec::new(),
+    };
     assert!((preview::scale_for(&doc, 420.0) - 2.0).abs() < 1e-6);
     let flat = reportcraft_layout::Document { width_mm: 0.0, ..doc };
     assert!((preview::scale_for(&flat, 420.0) - 1.0).abs() < 1e-6);
