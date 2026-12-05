@@ -78,7 +78,7 @@ pub fn stored_date(value: &Value, kind: DateNumber) -> Option<String> {
 }
 
 /// A value read as true or false: a boolean, 1 or 0, or the text `true`/`false` (any case).
-fn truth(value: &Value) -> Option<bool> {
+pub(crate) fn truth(value: &Value) -> Option<bool> {
     match value {
         Value::Bool(b) => Some(*b),
         Value::Int(1) => Some(true),

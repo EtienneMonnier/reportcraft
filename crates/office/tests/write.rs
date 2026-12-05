@@ -3,9 +3,9 @@
 use std::io::Read;
 
 use reportcraft_core::{Cancel, Column, FieldType, RowSet, Value};
-use reportcraft_layout::{Datasets, Params, layout, render_continuous};
+use reportcraft_layout::{Datasets, Params, detail_table, layout, render_continuous};
 use reportcraft_model::{Align, Band, Content, Element, Format, Report, TextStyle};
-use reportcraft_office::{to_docx, to_xlsx};
+use reportcraft_office::{table_to_xlsx, to_docx, to_xlsx};
 
 fn el(x: f64, w: f64, content: Content, format: Option<Format>, align: Align) -> Element {
     Element {
@@ -129,7 +129,7 @@ fn xlsx_keeps_numbers_and_dates_typed() {
 }
 
 #[test]
-fn xlsx_writes_yes_no_and_text_formats_as_the_report_shows_them() {
+fn xlsx_types_yes_no_and_writes_text_formats_as_the_report_shows_them() {
     let mut r = Report::new("Flags");
     r.locale = "fr".into();
     r.detail = Band {
@@ -155,8 +155,35 @@ fn xlsx_writes_yes_no_and_text_formats_as_the_report_shows_them() {
     let out = to_xlsx(&doc, &Cancel::default()).unwrap();
     let sheet = part(&out.bytes, "xl/worksheets/sheet1.xml");
     let strings = part(&out.bytes, "xl/sharedStrings.xml");
-    assert!(["Oui", "Non", "Ref. 1042", "Ref. 7"].iter().all(|s| strings.contains(s)), "{strings}");
-    assert!(!sheet.contains("t=\"b\"") && !sheet.contains("<v>1042</v>"), "words, not booleans or numbers: {sheet}");
+    let styles = part(&out.bytes, "xl/styles.xml");
+    // Yes/no: 1 and 0 under a format that shows the language's words, so the column filters and counts.
+    assert!(styles.contains("&quot;Oui&quot;;&quot;Oui&quot;;&quot;Non&quot;"), "{styles}");
+    assert!(sheet.contains("<v>1</v>") && sheet.contains("<v>0</v>") && !sheet.contains("t=\"b\""), "{sheet}");
+    assert!(!strings.contains("Oui") && !strings.contains("Non"), "{strings}");
+    // A text format: the words.
+    assert!(["Ref. 1042", "Ref. 7"].iter().all(|s| strings.contains(s)), "{strings}");
+    assert!(!sheet.contains("<v>1042</v>"), "{sheet}");
+}
+
+#[test]
+fn data_only_files_keep_yes_no_typed() {
+    let mut r = Report::new("Flags");
+    let ticks = Format::Boolean { true_text: Some("✓ \"paid\"".into()), false_text: Some(String::new()) };
+    r.detail =
+        Band { height_mm: 6.0, elements: vec![el(0.0, 30.0, Content::Field { field: "paid".into() }, Some(ticks), Align::Left)], ..Band::default() };
+    // 1 and 0 from a database without booleans read as yes and no; other text stays as it is.
+    let rows = RowSet {
+        columns: vec![Column { name: "paid".into(), field_type: FieldType::Integer }],
+        rows: vec![vec![Value::Int(1)], vec![Value::Int(0)], vec![Value::Text("maybe".into())]],
+    };
+    let table = detail_table(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    assert_eq!(table.to_csv(',').split("\r\n").skip(1).collect::<Vec<_>>(), ["TRUE", "FALSE", "maybe", ""], "raw values in CSV");
+    let out = table_to_xlsx(&table, &Cancel::default()).unwrap();
+    let sheet = part(&out.bytes, "xl/worksheets/sheet1.xml");
+    let styles = part(&out.bytes, "xl/styles.xml");
+    // The words' quotes can't be written inside an Excel format literal: they are left out.
+    assert!(styles.contains("&quot;✓ paid&quot;;&quot;✓ paid&quot;;&quot;&quot;"), "{styles}");
+    assert!(sheet.contains("<v>1</v>") && sheet.contains("<v>0</v>"), "{sheet}");
 }
 
 #[test]
