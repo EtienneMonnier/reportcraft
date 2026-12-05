@@ -1563,8 +1563,9 @@ impl<'a> Writer<'a> {
     }
 
     /// Whether every element of `band` showing data (a field, formula, total or parameter, a
-    /// barcode or picture read from a field) comes out blank or hidden, and there is one. Fixed
-    /// text, lines and boxes don't count; a chart, cross-tab or subreport always shows.
+    /// barcode or picture read from a field, a chart, cross-tab or subreport) comes out blank or
+    /// hidden, and there is one. Fixed text, lines and boxes don't count. A chart or cross-tab is
+    /// blank with no rows to sum up, a subreport with no rows (its titles alone are no data).
     fn band_blank(&mut self, band: &Band, scope: Scope<'_>) -> bool {
         let mut any = false;
         for el in &band.elements {
@@ -1575,7 +1576,14 @@ impl<'a> Writer<'a> {
                 Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } => {
                     !self.element_visible(el, scope) || self.field_blank(field, scope)
                 }
-                Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. } => return false,
+                Content::Chart { .. } => {
+                    !self.element_visible(el, scope) || chart::series(el, self.rows, scope.group.unwrap_or(scope.rows)).is_empty()
+                }
+                Content::Crosstab { rows, columns, value, .. } => {
+                    let known = [rows, columns, value].into_iter().all(|f| self.rows.column_index(f).is_some());
+                    !self.element_visible(el, scope) || !known || scope.group.unwrap_or(scope.rows).is_empty()
+                }
+                Content::Subreport { dataset, links, .. } => !self.element_visible(el, scope) || self.subreport_empty(el, dataset, links, scope),
                 _ => continue,
             };
             if !blank {
@@ -1584,6 +1592,15 @@ impl<'a> Writer<'a> {
             any = true;
         }
         any
+    }
+
+    /// Whether a subreport has no rows for the current row. A dataset or link that can't be found
+    /// is not blank: the render then says what is missing.
+    fn subreport_empty(&mut self, el: &Element, dataset: &str, links: &[SubreportLink], scope: Scope<'_>) -> bool {
+        if links.is_empty() {
+            return self.datasets.get(dataset).is_some_and(|d| d.rows.is_empty());
+        }
+        self.subreport_rows(el, dataset, links, scope).is_ok_and(|r| r.rows.is_empty())
     }
 
     /// Whether the current row has no value in `field` (or the field is unknown).
@@ -2387,6 +2404,65 @@ mod tests {
         assert!(lines(&r).is_empty());
         r.detail.elements.remove(1);
         assert_eq!(lines(&r).len(), 3);
+    }
+
+    #[test]
+    fn charts_cross_tabs_and_subreports_without_rows_are_blank() {
+        use reportcraft_model::{AggregateFn, ChartKind, SubreportLink};
+        let field = |f: &str| Content::Field { field: f.into() };
+        // A detail band with a label and the row's payments: hidden where there are none.
+        let mut child = Report::new("payments");
+        child.report_header = Band { height_mm: 4.0, elements: vec![el(Content::Text { text: "Paid".into() })], ..Band::default() };
+        child.detail = Band { height_mm: 4.0, elements: vec![el(field("amount"))], ..Band::default() };
+        let sub = Content::Subreport {
+            report: Box::new(child),
+            dataset: "payments".into(),
+            links: vec![SubreportLink { parent: "branch".into(), child: "branch".into() }],
+            hide_when_empty: false,
+        };
+        let mut r = Report::new("t");
+        r.detail = Band {
+            height_mm: 10.0,
+            elements: vec![el(Content::Text { text: "Payments".into() }), Element { x_mm: 40.0, ..el(sub) }],
+            hide_when_blank: true,
+            ..Band::default()
+        };
+        // Branch and payment amount: Lyon only.
+        let mut payments = rows();
+        payments.rows.retain(|row| row[0] == Value::Text("Lyon".into()));
+        let datasets = Datasets::from([("payments".to_owned(), Arc::new(payments))]);
+        let texts = |r: &Report, data: &RowSet, datasets: &Datasets| -> Vec<String> {
+            let doc = render(r, data, datasets, &Params::new(), &Cancel::default()).unwrap();
+            doc.pages.iter().flat_map(|p| &p.items).map(|i| i.text.clone()).filter(|t| !t.is_empty()).collect()
+        };
+        // Lyon, Paris, Lyon: Paris has no payments, so its band (label and subreport titles) goes.
+        let shown = texts(&r, &rows(), &datasets);
+        assert_eq!(shown, ["Payments", "Paid", "10", "2.5", "Payments", "Paid", "10", "2.5"]);
+        // A dataset that isn't there is not blank: the render says so.
+        assert!(render(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).is_err());
+
+        // A report footer with a chart or a cross-tab: hidden with no rows, shown with some.
+        let chart = Content::Chart {
+            chart: ChartKind::Bar,
+            category: "branch".into(),
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            title: Some("By branch".into()),
+        };
+        let crosstab =
+            Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
+        for content in [chart, crosstab] {
+            let mut r = Report::new("t");
+            r.report_footer = Band {
+                height_mm: 40.0,
+                elements: vec![el(Content::Text { text: "Summary".into() }), Element { y_mm: 5.0, height_mm: 30.0, ..el(content) }],
+                hide_when_blank: true,
+                ..Band::default()
+            };
+            let none = RowSet { columns: rows().columns, rows: Vec::new() };
+            assert!(texts(&r, &none, &Datasets::new()).is_empty(), "{:?}", r.report_footer.elements[1].content);
+            assert!(texts(&r, &rows(), &Datasets::new()).iter().any(|t| t == "Summary"));
+        }
     }
 
     #[test]

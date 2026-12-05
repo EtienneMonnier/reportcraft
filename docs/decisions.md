@@ -1225,8 +1225,13 @@ formula repeating its fields. `hide_when_blank` says it once.
   data.
 - A band without data elements is never blank (a band of fixed text is meant to show), and
   `report.validate` warns that the option does nothing there.
-- Charts, cross-tabs and subreports always count as shown for now: an empty chart still draws its
-  axes. Treating a chart with no rows as blank is on the roadmap.
+- Charts, cross-tabs and subreports count as data too (since the follow-up): a chart is blank
+  when it has no category to draw (no rows to sum up, or fields it can't find), a cross-tab when
+  it has no rows to sum up (or a field it can't find), a subreport when it has no rows for the
+  current row, even when it would print its titles (`hide_when_empty` off): titles over nothing
+  are no data. An empty chart would draw only its axes and title.
+- A subreport whose dataset or link field can't be found is not blank: the render goes on and
+  reports what is missing, rather than a band silently disappearing.
 - A total is not blank: `SUM` of nothing is 0. A formula returning `""` is (as in the golden
   report, `IF(SUM([amount]) > 1000, SUM([amount]), "")`).
 - It works with `visible_if` (both must let the band show) and takes no room when hidden, as a
