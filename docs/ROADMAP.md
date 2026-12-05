@@ -130,7 +130,7 @@ Anything marked **decision** waits for a maintainer.
     - [ ] Other margins on page one, and a page header and footer of its own
 - [x] R2.10 Conditional visibility and suppression of sections and elements, conditional page breaks (§4 FR-PRINT-004) — needs R2.2 (#31)
   - [x] Hide a band whose elements all come out blank (no formula needed): `hide_when_blank` (#31)
-    - [ ] Charts, cross-tabs and subreports with no rows counted as blank
+    - [x] Charts, cross-tabs and subreports with no rows counted as blank (#31)
   - [ ] `keep_together` and the space estimate of a group that count only the bands that will show
   - [x] Conditional colour and background on elements (`color_formula`, `background_formula`)
   - [x] Text that can grow (wraps onto more lines and pushes down what lies below) and bands that can shrink (undrawn elements give their room back): `can_grow`, `can_shrink`

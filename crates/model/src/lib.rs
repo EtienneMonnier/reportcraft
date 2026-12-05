@@ -352,8 +352,9 @@ pub struct Band {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_on_first_page: bool,
     /// Not printed, and taking no room, when every element showing data (fields, formulas,
-    /// totals, parameters, barcodes and pictures read from a field) comes out blank or hidden;
-    /// fixed text, lines and boxes don't count. A band without such elements always shows.
+    /// totals, parameters, barcodes and pictures read from a field; charts, cross-tabs and
+    /// subreports with no rows) comes out blank or hidden; fixed text, lines and boxes don't
+    /// count. A band without such elements always shows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_when_blank: bool,
 }
@@ -1219,11 +1220,12 @@ impl Report {
         let shows_data = |c: &Content| {
             matches!(c, Content::Field { .. } | Content::Formula { .. } | Content::Aggregate { .. } | Content::Parameter { .. })
                 || matches!(c, Content::Barcode { field: Some(_), .. } | Content::Image { field: Some(_), .. })
+                || matches!(c, Content::Chart { .. } | Content::Crosstab { .. } | Content::Subreport { .. })
         };
         if band.hide_when_blank && !band.elements.iter().any(|e| shows_data(&e.content)) {
             out.push(Diagnostic::warning(
                 format!("{band_name}.hide_when_blank"),
-                "the band shows no field, formula or total, so it is never blank: this is ignored",
+                "the band shows no field, formula, total, chart or subreport, so it is never blank: this is ignored",
             ));
         }
         if band.rows_per_page.is_some() && band_name != "detail" {
