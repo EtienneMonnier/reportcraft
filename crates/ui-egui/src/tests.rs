@@ -571,3 +571,24 @@ fn the_detail_band_panel_sets_page_breaks_and_rows_per_page() {
     assert!(frames(&mut d, 2) > 50, "{}", d.status());
     assert!(d.session().report.page_footer.hide_on_first_page);
 }
+
+#[test]
+fn the_preview_shows_what_the_layout_warns_about() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    assert!(d.preview().is_ok_and(|doc| doc.warnings.is_empty()));
+    let qr = serde_json::json!({"band": "detail", "element": {"x_mm": 150, "y_mm": 0, "width_mm": 4, "height_mm": 4,
+        "content": {"kind": "barcode", "symbology": "qr", "text": "https://example.com/rentals/2026/000123456"}}});
+    assert!(d.run("report.addElement", qr).is_some(), "{}", d.status());
+    assert!(d.preview().is_ok_and(|doc| doc.warnings.len() == 1));
+    // The warning is drawn above the pages.
+    let ctx = egui::Context::default();
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
+    let mut out = ctx.run_ui(input, |ui| d.ui(ui));
+    out.textures_delta.clear();
+    let shown = out.shapes.iter().any(|s| match &s.shape {
+        egui::Shape::Text(t) => t.galley.text().starts_with('⚠'),
+        _ => false,
+    });
+    assert!(shown, "the warning is in the preview panel");
+}

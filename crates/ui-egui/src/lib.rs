@@ -412,7 +412,13 @@ impl Designer {
                 (_, Some(e)) => {
                     ui.colored_label(egui::Color32::from_rgb(0xcc, 0, 0), e);
                 }
-                (Some(doc), None) => preview::show(ui, doc),
+                (Some(doc), None) => {
+                    // What the layout noticed (a barcode too fine to print), above the pages.
+                    for w in &doc.warnings {
+                        ui.colored_label(egui::Color32::from_rgb(0xb3, 0x6b, 0), format!("⚠ {w}"));
+                    }
+                    preview::show(ui, doc);
+                }
                 (None, None) => {}
             }
         });

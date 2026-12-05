@@ -144,7 +144,7 @@ Anything marked **decision** waits for a maintainer.
   - [ ] More symbologies on demand: Code 39, EAN-8, UPC-A, GS1-128 (FNC1), DataMatrix
   - [ ] QR numeric and alphanumeric modes (smaller symbols for digits and capitals)
   - [x] Warn when modules come out narrower than a printer can render (about 0.25 mm): `Document::warnings`, in every render's result (#32)
-    - [ ] Show the layout's warnings in the designer's preview (today on export and in the CLI)
+    - [x] Show the layout's warnings in the designer's preview, above the pages (#32)
     - [ ] Warn in `report.validate` for a fixed-text barcode, without rendering
 - [x] R2.12 Labels: detail repeated across a grid of labels per page (§18.5) (#33)
   - [x] Start printing at a given label (to reuse a partly used sheet): `skipLabels`, `--skip-labels`, the print window (#33)
