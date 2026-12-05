@@ -327,3 +327,16 @@ fn field_names_may_carry_their_table() {
     assert_eq!(crate::field_candidates("amount").count(), 1);
     assert_eq!(crate::field_candidates("odd.").count(), 1);
 }
+
+#[test]
+fn fields_used_where_a_number_is_needed() {
+    let uses = |f: &str| parse(f).unwrap().numeric_uses().into_iter().map(|(n, w)| format!("{n}:{w}")).collect::<Vec<_>>();
+    assert_eq!(uses("[a] * 2 + [b] - [c] / [d]"), ["a:*", "c:/", "d:/"]);
+    assert_eq!(uses("-[a] + [b]% + [c] ^ 2"), ["a:-", "b:%", "c:^"]);
+    assert_eq!(uses("SUM([a]) + AVERAGE([b], [c]) + MIN([d]) + COUNT([e])"), ["a:SUM", "b:AVERAGE", "c:AVERAGE"]);
+    assert_eq!(uses("ROUND([a], [b]) + ABS([c]) + MOD([d], [e])"), ["a:ROUND", "b:ROUND", "c:ABS", "d:MOD", "e:MOD"]);
+    // Each field once; only fields given directly; dates move with + and -.
+    assert_eq!(uses("[a] * [a] + -[a]"), ["a:*"]);
+    assert!(uses("VALUE([a]) * 2 + IF([b], [c], 0) * 2 + [d] + 1 - [e] & [f]").is_empty());
+    assert!(uses("LEFT([a], 2) & UPPER([b])").is_empty());
+}

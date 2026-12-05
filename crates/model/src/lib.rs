@@ -1377,11 +1377,19 @@ impl Report {
             Err(e) => return vec![Diagnostic::error(at, format!("formula: {e}"))],
         };
         if let Some(cols) = columns {
+            let column = |name: &str| reportcraft_expr::field_candidates(name).find_map(|n| cols.iter().find(|c| c.name.eq_ignore_ascii_case(n)));
             for name in expr.fields() {
-                let known = reportcraft_expr::field_candidates(name).any(|n| cols.iter().any(|c| c.name.eq_ignore_ascii_case(n)));
-                if !known {
+                if column(name).is_none() {
                     let names: Vec<&str> = cols.iter().map(|c| c.name.as_str()).collect();
                     out.push(Diagnostic::error(at, format!("formula: unknown field `{name}` (the data has: {})", names.join(", "))));
+                }
+            }
+            for (name, what) in expr.numeric_uses() {
+                if column(name).is_some_and(|c| c.field_type == FieldType::Text) {
+                    out.push(Diagnostic::warning(
+                        at,
+                        format!("formula: `{name}` is a text field, and `{what}` needs a number: words and dates there give #VALUE! (or nothing to total); numbers written as text are fine"),
+                    ));
                 }
             }
         }
@@ -1569,6 +1577,35 @@ mod tests {
         // Without data, only the definition itself is checked.
         assert!(!r.check(None).iter().any(|d| d.message.contains("unknown field")));
         assert!(Report::new("blank").check(None).iter().any(|d| d.message.contains("blank")));
+    }
+
+    #[test]
+    fn text_fields_used_as_numbers_are_flagged() {
+        let mut r = Report::new("t");
+        let formula = |name: &str, expression: &str| FormulaField { name: name.into(), expression: expression.into() };
+        r.formulas = vec![
+            formula("doubled", "[branch] * 2"),
+            formula("next_day", "[when] + 1"),
+            formula("total", "SUM([branch])"),
+            formula("rounded", "ROUND([amount], 1) * 2 + [doubled] * 2"),
+            formula("many", "-[branch] + ABS([branch]) * [branch]"),
+            formula("label", "[branch] & \" \" & UPPER([branch])"),
+        ];
+        let columns = [
+            Column { name: "branch".into(), field_type: FieldType::Text },
+            Column { name: "when".into(), field_type: FieldType::Text },
+            Column { name: "amount".into(), field_type: FieldType::Number },
+        ];
+        let found = r.check(Some(&columns));
+        let flagged: Vec<&str> = found
+            .iter()
+            .filter(|d| d.message.contains("needs a number"))
+            .map(|d| if d.severity == Severity::Warning { d.location.as_str() } else { "error" })
+            .collect();
+        // One warning per text field and formula; dates move with +; formulas and numbers are fine.
+        assert_eq!(flagged, ["formulas[0]", "formulas[2]", "formulas[4]"], "{found:?}");
+        assert!(found.iter().any(|d| d.message.contains("`branch` is a text field, and `SUM` needs a number")));
+        assert!(r.check(None).iter().all(|d| !d.message.contains("needs a number")), "only against the data");
     }
 
     #[test]
