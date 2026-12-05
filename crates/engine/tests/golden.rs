@@ -891,7 +891,7 @@ fn pictures() {
         height_mm: h,
         style: plain,
         format: None,
-        content: Content::Image { data: data.map(|d| ImageData(d.into())), field: field.map(str::to_owned), fit },
+        content: Content::Image { data: data.map(|d| ImageData(d.into())), field: field.map(str::to_owned), fit, anchor: None },
         visible_if: None,
         background_formula: None,
         color_formula: None,

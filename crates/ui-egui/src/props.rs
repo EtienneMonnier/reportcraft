@@ -70,7 +70,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             show_text: true,
             ec_level: reportcraft_model::EcLevel::M,
         },
-        "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain },
+        "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,
             category: first_field.to_owned(),
@@ -235,7 +235,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Image { data, field, fit } => {
+        Content::Image { data, field, fit, anchor } => {
             use reportcraft_model::ImageFit;
             ui.horizontal(|ui| {
                 let mut from_field = field.is_some();
@@ -272,10 +272,25 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                     }
                 });
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 done |= ui.radio_value(fit, ImageFit::Contain, tl!("keep proportions")).changed();
+                done |= ui.radio_value(fit, ImageFit::Cover, tl!("fill the box (cropped)")).changed();
                 done |= ui.radio_value(fit, ImageFit::Stretch, tl!("stretch to the box")).changed();
             });
+            if *fit != ImageFit::Stretch {
+                use reportcraft_model::ImageAnchor;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tl!("Position"));
+                    for (a, label) in
+                        [(ImageAnchor::Start, tl!("left or top")), (ImageAnchor::Center, tl!("centre")), (ImageAnchor::End, tl!("right or bottom"))]
+                    {
+                        if ui.radio(anchor.unwrap_or_default() == a, label).clicked() {
+                            *anchor = (a != ImageAnchor::Center).then_some(a);
+                            done = true;
+                        }
+                    }
+                });
+            }
         }
         Content::Crosstab { rows, columns, value, function, totals } => {
             ui.horizontal(|ui| {

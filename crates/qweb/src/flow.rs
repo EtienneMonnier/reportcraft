@@ -1315,7 +1315,7 @@ impl<'a, 'i> Builder<'a, 'i> {
         let width = style_mm(node, "width").or_else(|| style_mm(node, "max-width")).unwrap_or(height * 2.0).clamp(2.0, room.max(2.0));
         self.flush(scope);
         let y = self.bottom();
-        let picture = Content::Image { data: None, field: Some(field.to_owned()), fit: ImageFit::Contain };
+        let picture = Content::Image { data: None, field: Some(field.to_owned()), fit: ImageFit::Contain, anchor: None };
         self.push(element(x, y, width, height, scope.style.text(), picture, scope));
     }
 

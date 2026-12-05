@@ -308,13 +308,14 @@ fn picture_fits(
     rect: Rect,
     el: &Element,
     data: &reportcraft_model::ImageData,
-    fit: reportcraft_model::ImageFit,
+    (fit, anchor): (reportcraft_model::ImageFit, Option<reportcraft_model::ImageAnchor>),
     zoom: f32,
 ) -> bool {
     let Ok(p) = reportcraft_core::image::Picture::of(data) else { return false };
-    let (dx, dy, w, h) = reportcraft_layout::fitted(fit, el.width_mm, el.height_mm, p.width_px, p.height_px);
+    let (dx, dy, w, h) = reportcraft_layout::fitted(fit, anchor, el.width_mm, el.height_mm, p.width_px, p.height_px);
     let at = Rect::from_min_size(rect.min + Vec2::new(dx as f32 * zoom, dy as f32 * zoom), Vec2::new(w as f32 * zoom, h as f32 * zoom));
-    crate::pictures::paint(painter, at, data)
+    // A picture that covers its box overflows it on one side: the box cuts it, as the layout does.
+    crate::pictures::paint(&painter.with_clip_rect(rect.intersect(painter.clip_rect())), at, data)
 }
 
 pub(crate) fn element_rect(band_top_left: Pos2, el: &Element, zoom: f32) -> Rect {
@@ -336,7 +337,7 @@ fn draw_element(painter: &egui::Painter, el: &Element, rect: Rect, zoom: f32, se
             let fill = fill.as_deref().map_or(Color32::TRANSPARENT, colour);
             painter.rect(rect, CornerRadius::ZERO, fill, Stroke::new((*border_mm as f32 * zoom).max(1.0), colour(border_color)), StrokeKind::Middle);
         }
-        Content::Image { data: Some(data), fit, .. } if picture_fits(painter, rect, el, data, *fit, zoom) => {}
+        Content::Image { data: Some(data), fit, anchor, .. } if picture_fits(painter, rect, el, data, (*fit, *anchor), zoom) => {}
         content => {
             let bg = el.style.background.map_or(Color32::from_rgb(0xf4, 0xf7, 0xfb), |c| Color32::from_rgb(c.0, c.1, c.2));
             painter.rect_filled(rect, CornerRadius::ZERO, bg);

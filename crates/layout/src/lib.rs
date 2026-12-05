@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use reportcraft_core::image::Picture;
 use reportcraft_core::{Cancel, Error, Result, RowSet, Value, limits};
-use reportcraft_model::{AggregateFn, Band, Content, Element, ImageFit, Report, SubreportLink, TextStyle};
+use reportcraft_model::{AggregateFn, Band, Content, Element, ImageAnchor, ImageFit, Report, SubreportLink, TextStyle};
 use serde::{Deserialize, Serialize};
 
 pub use format::write as format_value;
@@ -484,20 +484,63 @@ fn link_key(v: &Value) -> String {
 }
 
 /// Where a `px_w` × `px_h` picture goes in a `w` × `h` box: offset and size, in millimetres.
-pub fn fitted(fit: ImageFit, w: f64, h: f64, px_w: u32, px_h: u32) -> (f64, f64, f64, f64) {
+/// With `Cover` the picture is larger than the box on one side (a negative offset): what lies
+/// outside the box is cut off (`cover_crop`).
+pub fn fitted(fit: ImageFit, anchor: Option<ImageAnchor>, w: f64, h: f64, px_w: u32, px_h: u32) -> (f64, f64, f64, f64) {
     let ratio = f64::from(px_w) / f64::from(px_h.max(1));
-    match fit {
-        ImageFit::Stretch => (0.0, 0.0, w, h),
-        ImageFit::Contain if w <= 0.0 || h <= 0.0 || !ratio.is_finite() || ratio <= 0.0 => (0.0, 0.0, w, h),
-        ImageFit::Contain if w / h > ratio => {
-            let width = h * ratio;
-            ((w - width) / 2.0, 0.0, width, h)
-        }
-        ImageFit::Contain => {
-            let height = w / ratio;
-            (0.0, (h - height) / 2.0, w, height)
-        }
+    if fit == ImageFit::Stretch || w <= 0.0 || h <= 0.0 || !ratio.is_finite() || ratio <= 0.0 {
+        return (0.0, 0.0, w, h);
     }
+    // The picture is fitted to the box's height when it is the wider of the two (contain), or
+    // the narrower (cover).
+    let by_height = (w / h > ratio) == (fit == ImageFit::Contain);
+    let share = match anchor.unwrap_or_default() {
+        ImageAnchor::Start => 0.0,
+        ImageAnchor::Center => 0.5,
+        ImageAnchor::End => 1.0,
+    };
+    if by_height {
+        let width = h * ratio;
+        ((w - width) * share, 0.0, width, h)
+    } else {
+        let height = w / ratio;
+        (0.0, (h - height) * share, w, height)
+    }
+}
+
+/// The part of a `px_w` × `px_h` picture a `w` × `h` box shows when it covers the box: `(x, y,
+/// width, height)` in pixels, at least one pixel a side.
+pub fn cover_crop(anchor: Option<ImageAnchor>, w: f64, h: f64, px_w: u32, px_h: u32) -> (u32, u32, u32, u32) {
+    let (dx, dy, pw, ph) = fitted(ImageFit::Cover, anchor, w, h, px_w, px_h);
+    let part = |offset: f64, size: f64, total: f64, px: u32| {
+        if total <= 0.0 || !total.is_finite() {
+            return (0, px);
+        }
+        let len = ((size / total * f64::from(px)).round() as u32).clamp(1, px.max(1));
+        let start = ((-offset / total * f64::from(px)).round().max(0.0) as u32).min(px.saturating_sub(len));
+        (start, len)
+    };
+    let (x, cw) = part(dx, w, pw, px_w);
+    let (y, ch) = part(dy, h, ph, px_h);
+    (x, y, cw, ch)
+}
+
+/// The part of `p` a `width_mm` × `height_mm` box shows when it covers it, as a PNG sampled down
+/// to print resolution; `p` itself when it fits already, `None` when it can't be decoded.
+fn covered(p: Picture, anchor: Option<ImageAnchor>, width_mm: f64, height_mm: f64) -> Option<Picture> {
+    let rect = cover_crop(anchor, width_mm, height_mm, p.width_px, p.height_px);
+    if rect == (0, 0, p.width_px, p.height_px) {
+        return Some(p);
+    }
+    let part = pixels::crop(&pixels::decode(&p)?, rect)?;
+    let part = pixels::reduce(&part, pixels::print_pixels(width_mm, height_mm)).unwrap_or(part);
+    let png = pixels::encode_png(&part)?;
+    Some(Picture {
+        format: reportcraft_core::image::ImageFormat::Png,
+        width_px: part.width,
+        height_px: part.height,
+        data: reportcraft_core::image::ImageData(png.into()),
+    })
 }
 
 pub(crate) fn row_of(rows: &RowSet, i: usize) -> &[reportcraft_core::Value] {
@@ -770,6 +813,9 @@ struct Writer<'a> {
     /// What readers should know (`Document::warnings`), and the barcode elements already warned about.
     warnings: Vec<String>,
     narrow_barcodes: std::collections::HashSet<usize>,
+    /// Embedded pictures cut to their box (`ImageFit::Cover`), by element and box width: cut once
+    /// per render, not once per row.
+    covers: HashMap<(usize, u64), Option<Picture>>,
 }
 
 impl<'a> Writer<'a> {
@@ -812,6 +858,7 @@ impl<'a> Writer<'a> {
             order: Vec::new(),
             warnings: Vec::new(),
             narrow_barcodes: std::collections::HashSet::new(),
+            covers: HashMap::new(),
         }
     }
 
@@ -1452,7 +1499,7 @@ impl<'a> Writer<'a> {
     /// An image element: its picture, fitted to the element's box; nothing when the value is
     /// blank or not a picture.
     fn image(&mut self, el: &Element, scope: Scope<'_>, (x, y, width): (f64, f64, f64)) {
-        let Content::Image { data, field, fit } = &el.content else { return };
+        let Content::Image { data, field, fit, anchor } = &el.content else { return };
         let picture = match (data, field) {
             (Some(d), _) => Picture::of(d).ok(),
             (None, Some(f)) => match (self.rows.column_index(f), scope.current) {
@@ -1465,11 +1512,38 @@ impl<'a> Writer<'a> {
             },
             (None, None) => None,
         };
-        let Some(p) = picture else { return };
-        let (dx, dy, width_mm, height_mm) = fitted(*fit, width, el.height_mm, p.width_px, p.height_px);
+        let Some(mut p) = picture else { return };
+        if *fit == ImageFit::Cover {
+            // A picture read from a field is new each row: only embedded ones are kept.
+            let cut = match data {
+                Some(_) => self
+                    .covers
+                    .entry((std::ptr::from_ref(el) as usize, width.to_bits()))
+                    .or_insert_with(|| covered(p.clone(), *anchor, width, el.height_mm))
+                    .clone(),
+                None => covered(p.clone(), *anchor, width, el.height_mm),
+            };
+            // A picture that can't be decoded goes as it is, kept in proportion: the writers
+            // say it is damaged.
+            match cut {
+                Some(cut) => p = cut,
+                None => {
+                    let (dx, dy, w, h) = fitted(ImageFit::Contain, *anchor, width, el.height_mm, p.width_px, p.height_px);
+                    return self.push_picture(el, p, (x + dx, y + dy, w, h));
+                }
+            }
+        }
+        let (dx, dy, width_mm, height_mm) = match fit {
+            ImageFit::Cover => (0.0, 0.0, width, el.height_mm),
+            _ => fitted(*fit, *anchor, width, el.height_mm, p.width_px, p.height_px),
+        };
+        self.push_picture(el, p, (x + dx, y + dy, width_mm, height_mm));
+    }
+
+    fn push_picture(&mut self, el: &Element, p: Picture, (x_mm, y_mm, width_mm, height_mm): (f64, f64, f64, f64)) {
         self.page.items.push(Item {
-            x_mm: x + dx,
-            y_mm: y + dy,
+            x_mm,
+            y_mm,
             width_mm,
             height_mm,
             style: el.style,
@@ -3351,7 +3425,7 @@ mod tests {
         let image = |data: Option<&reportcraft_core::image::ImageData>, field: Option<&str>, fit| Element {
             width_mm: 40.0,
             height_mm: 20.0,
-            ..el(Content::Image { data: data.cloned(), field: field.map(str::to_owned), fit })
+            ..el(Content::Image { data: data.cloned(), field: field.map(str::to_owned), fit, anchor: None })
         };
         r.page_header = Band { height_mm: 20.0, elements: vec![image(Some(&logo), None, ImageFit::Contain)], ..Band::default() };
         r.detail = Band { height_mm: 10.0, elements: vec![image(None, Some("pic"), ImageFit::Stretch)], ..Band::default() };
@@ -3394,10 +3468,73 @@ mod tests {
 
     #[test]
     fn pictures_keep_their_proportions_in_any_box() {
-        assert_eq!(fitted(ImageFit::Contain, 40.0, 20.0, 400, 100), (0.0, 5.0, 40.0, 10.0));
-        assert_eq!(fitted(ImageFit::Contain, 40.0, 20.0, 100, 400), (17.5, 0.0, 5.0, 20.0));
-        assert_eq!(fitted(ImageFit::Stretch, 40.0, 20.0, 100, 400), (0.0, 0.0, 40.0, 20.0));
-        assert_eq!(fitted(ImageFit::Contain, 0.0, 20.0, 1, 1), (0.0, 0.0, 0.0, 20.0));
-        assert_eq!(fitted(ImageFit::Contain, 10.0, 10.0, 0, 5), (0.0, 0.0, 10.0, 10.0));
+        assert_eq!(fitted(ImageFit::Contain, None, 40.0, 20.0, 400, 100), (0.0, 5.0, 40.0, 10.0));
+        assert_eq!(fitted(ImageFit::Contain, None, 40.0, 20.0, 100, 400), (17.5, 0.0, 5.0, 20.0));
+        assert_eq!(fitted(ImageFit::Stretch, None, 40.0, 20.0, 100, 400), (0.0, 0.0, 40.0, 20.0));
+        assert_eq!(fitted(ImageFit::Contain, None, 0.0, 20.0, 1, 1), (0.0, 0.0, 0.0, 20.0));
+        assert_eq!(fitted(ImageFit::Contain, None, 10.0, 10.0, 0, 5), (0.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn pictures_go_where_their_anchor_says_and_can_cover_their_box() {
+        let (start, end) = (Some(ImageAnchor::Start), Some(ImageAnchor::End));
+        // Kept in proportion: the room left goes after, before or around the picture.
+        assert_eq!(fitted(ImageFit::Contain, start, 40.0, 20.0, 100, 400), (0.0, 0.0, 5.0, 20.0));
+        assert_eq!(fitted(ImageFit::Contain, end, 40.0, 20.0, 100, 400), (35.0, 0.0, 5.0, 20.0));
+        assert_eq!(fitted(ImageFit::Contain, end, 40.0, 20.0, 400, 100), (0.0, 10.0, 40.0, 10.0));
+        // Covering a 40 × 20 box, a square picture is 40 × 40: 20 mm overflow, top and bottom.
+        assert_eq!(fitted(ImageFit::Cover, None, 40.0, 20.0, 10, 10), (0.0, -10.0, 40.0, 40.0));
+        assert_eq!(fitted(ImageFit::Cover, start, 40.0, 20.0, 10, 10), (0.0, 0.0, 40.0, 40.0));
+        assert_eq!(fitted(ImageFit::Cover, end, 20.0, 20.0, 40, 10), (-60.0, 0.0, 80.0, 20.0));
+        // In pixels: the half of the square the box shows, the quarter of the wide picture.
+        assert_eq!(cover_crop(None, 40.0, 20.0, 10, 10), (0, 3, 10, 5));
+        assert_eq!(cover_crop(start, 40.0, 20.0, 10, 10), (0, 0, 10, 5));
+        assert_eq!(cover_crop(end, 20.0, 20.0, 40, 10), (30, 0, 10, 10));
+        assert_eq!(cover_crop(None, 20.0, 10.0, 2, 1), (0, 0, 2, 1), "already the box's shape");
+        assert_eq!(cover_crop(None, 0.0, 10.0, 8, 8), (0, 0, 8, 8), "no box: the whole picture");
+        assert_eq!(fitted(ImageFit::Cover, None, 0.0, 10.0, 8, 8), (0.0, 0.0, 0.0, 10.0));
+    }
+
+    #[test]
+    fn a_covering_picture_is_cut_to_the_part_its_anchor_keeps() {
+        // 40 × 10 pixels: red, green then blue columns (10, 20 and 10 wide).
+        let mut px = Vec::new();
+        for _ in 0..10 {
+            for x in 0..40 {
+                px.extend(match x {
+                    0..10 => [255, 0, 0, 255],
+                    10..30 => [0, 255, 0, 255],
+                    _ => [0, 0, 255, 255],
+                });
+            }
+        }
+        let stripes = reportcraft_core::image::ImageData(pixels::encode_png(&pixels::Rgba { width: 40, height: 10, pixels: px }).unwrap().into());
+        let shown = |anchor| {
+            let mut r = Report::new("t");
+            r.page.height_mm = 60.0;
+            r.page.margin_mm = 5.0;
+            let square = Element {
+                x_mm: 3.0,
+                width_mm: 20.0,
+                height_mm: 20.0,
+                ..el(Content::Image { data: Some(stripes.clone()), field: None, fit: ImageFit::Cover, anchor })
+            };
+            r.detail = Band { height_mm: 20.0, elements: vec![square], ..Band::default() };
+            let doc = layout(&r, &rows(), &Params::new()).unwrap();
+            let items: Vec<&Item> = doc.pages.iter().flat_map(|p| &p.items).filter(|i| matches!(i.shape, Some(Shape::Image { .. }))).collect();
+            assert_eq!(items.len(), rows().rows.len());
+            let Some(Shape::Image { format, width_px, height_px, data }) = &items[0].shape else { panic!("not an image") };
+            assert_eq!([items[0].x_mm, items[0].y_mm, items[0].width_mm, items[0].height_mm], [8.0, 5.0, 20.0, 20.0], "the box, not the picture");
+            let Some(Shape::Image { data: other, .. }) = &items[1].shape else { panic!("not an image") };
+            assert!(Arc::ptr_eq(&data.0, &other.0), "cut once, shared by every row");
+            let picture = Picture { format: *format, width_px: *width_px, height_px: *height_px, data: data.clone() };
+            let cut = pixels::decode(&picture).unwrap();
+            assert_eq!((cut.width, cut.height), (10, 10));
+            let colours: std::collections::BTreeSet<&[u8]> = cut.pixels.chunks(4).collect();
+            colours.into_iter().map(<[u8]>::to_vec).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(Some(ImageAnchor::Start)), [vec![255, 0, 0, 255]]);
+        assert_eq!(shown(None), [vec![0, 255, 0, 255]]);
+        assert_eq!(shown(Some(ImageAnchor::End)), [vec![0, 0, 255, 255]]);
     }
 }

@@ -92,7 +92,8 @@ Anything marked **decision** waits for a maintainer.
     - [ ] A picture folder for the session in the designer (today with a saved connection, or from the CLI)
     - [x] Pictures in XLSX (anchored over the cells), with barcodes
     - [ ] More formats: GIF, SVG (vector logos)
-    - [ ] Crop to fill the box ("cover") and alignment inside it
+    - [x] Crop to fill the box ("cover") and position inside it (`anchor`: start, centre, end) (#10)
+      - [ ] Free crop and zoom (a chosen part of the picture), and the position on both sides for a stretched picture
   - [x] Text colour and background on text elements, fixed or from a formula
   - [x] DOCX: fill an element's whole box with its background
 - [x] R2.5 Sub-reports (#11)
