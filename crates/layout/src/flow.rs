@@ -131,6 +131,7 @@ mod tests {
             background_formula: None,
             can_grow: false,
             flow,
+            bold_if: None,
         }
     }
 

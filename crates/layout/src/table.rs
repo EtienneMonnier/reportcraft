@@ -218,6 +218,7 @@ mod tests {
             background_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         }
     }
 

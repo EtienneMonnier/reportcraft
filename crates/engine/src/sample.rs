@@ -37,6 +37,7 @@ fn text(x: f64, w: f64, content: Content, style: TextStyle) -> Element {
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     }
 }
 

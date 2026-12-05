@@ -206,7 +206,7 @@ fn uses_total_pages(report: &Report) -> bool {
         [&band.visible_if, &band.page_break_before_if, &band.page_break_after_if].into_iter().flatten().any(uses)
             || band.elements.iter().any(|el| {
                 matches!(&el.content, Content::Formula { expression } if uses(expression))
-                    || [&el.visible_if, &el.color_formula, &el.background_formula].into_iter().flatten().any(uses)
+                    || [&el.visible_if, &el.color_formula, &el.background_formula, &el.bold_if].into_iter().flatten().any(uses)
             })
     })
 }
@@ -1514,7 +1514,7 @@ impl<'a> Writer<'a> {
     }
 
     /// The style an element is drawn with: its own, with the colours its formulas give for
-    /// `scope` (a result that isn't a colour keeps the style's).
+    /// `scope` (a result that isn't a colour keeps the style's) and the weight `bold_if` decides.
     fn style_of(&mut self, el: &Element, scope: Scope<'_>) -> TextStyle {
         let mut style = el.style;
         let mut colour = |formula: &Option<String>| match formula {
@@ -1529,6 +1529,10 @@ impl<'a> Writer<'a> {
         }
         if let Some(c) = colour(&el.background_formula) {
             style.background = Some(c);
+        }
+        // Bold decides the text's width too: grown text is measured with this style.
+        if let Some(bold) = el.bold_if.as_ref().and_then(|f| self.holds(f, scope)) {
+            style.bold = bold;
         }
         style
     }
@@ -1721,6 +1725,7 @@ mod tests {
             color_formula: None,
             can_grow: false,
             flow: None,
+            bold_if: None,
         }
     }
 
@@ -2679,6 +2684,62 @@ mod tests {
         let colours: Vec<_> = doc.pages.iter().flat_map(|p| &p.items).map(|i| (i.text.clone(), i.style.color, i.style.background)).collect();
         let grey = style.background;
         assert_eq!(colours, [("10".into(), None, grey), ("5".into(), None, grey), ("2.5".into(), Some(red), grey)]);
+    }
+
+    #[test]
+    fn bold_if_decides_the_weight_of_each_row() {
+        let mut r = Report::new("t");
+        let bold = TextStyle { bold: true, ..TextStyle::default() };
+        r.detail = Band {
+            height_mm: 5.0,
+            elements: vec![
+                Element { bold_if: Some("[amount] >= 5".into()), ..el(Content::Field { field: "amount".into() }) },
+                // Bold by its style, plain where the formula says so; a text result keeps the style.
+                Element {
+                    style: bold,
+                    bold_if: Some("IF([amount] = 5, FALSE, \"keep\")".into()),
+                    x_mm: 40.0,
+                    ..el(Content::Field { field: "branch".into() })
+                },
+            ],
+            ..Band::default()
+        };
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        let weights: Vec<(f64, bool)> = doc.pages.iter().flat_map(|p| &p.items).map(|i| (i.x_mm, i.style.bold)).collect();
+        let left = weights.iter().filter(|w| w.0 < 40.0).map(|w| w.1).collect::<Vec<_>>();
+        let right = weights.iter().filter(|w| w.0 >= 40.0).map(|w| w.1).collect::<Vec<_>>();
+        assert_eq!(left, [true, true, false]);
+        assert_eq!(right, [true, false, true]);
+        let texts: Vec<&str> = doc.pages.iter().flat_map(|p| &p.items).filter(|i| i.x_mm >= 40.0).map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, ["Lyon", "Paris", "Lyon"]);
+    }
+
+    #[test]
+    fn grown_text_is_measured_with_the_weight_bold_if_gives() {
+        let text = "Scaffold tower with outriggers";
+        // A box the plain text just fits and the bold text doesn't.
+        let width = measure::width_mm(text, 10.0, false) * 1.06;
+        assert!(measure::width_mm(text, 10.0, true) > width, "bold is wider");
+        let mut r = Report::new("t");
+        r.detail = Band {
+            height_mm: 5.0,
+            elements: vec![Element {
+                width_mm: width,
+                can_grow: true,
+                bold_if: Some("[n] = 1".into()),
+                ..el(Content::Field { field: "note".into() })
+            }],
+            ..Band::default()
+        };
+        let rows = RowSet {
+            columns: vec![Column { name: "n".into(), field_type: FieldType::Integer }, Column { name: "note".into(), field_type: FieldType::Text }],
+            rows: vec![vec![Value::Int(1), Value::Text(text.into())], vec![Value::Int(2), Value::Text(text.into())]],
+        };
+        let doc = layout(&r, &rows, &Params::new()).unwrap();
+        let lines: Vec<(bool, String)> = doc.pages[0].items.iter().map(|i| (i.style.bold, i.text.clone())).collect();
+        assert_eq!(lines.len(), 3, "two bold lines, then one plain: {lines:?}");
+        assert!(lines[..2].iter().all(|l| l.0) && !lines[2].0, "{lines:?}");
+        assert_eq!(lines[2].1, text);
     }
 
     #[test]

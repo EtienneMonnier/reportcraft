@@ -2018,6 +2018,7 @@ fn element(x: f64, y: f64, width: f64, height: f64, style: TextStyle, content: C
         background_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     }
 }
 

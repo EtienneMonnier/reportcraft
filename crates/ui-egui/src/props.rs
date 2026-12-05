@@ -136,6 +136,7 @@ pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], locale: 
         done |= format(ui, &mut el.format, locale);
         done |= optional_formula(ui, "Colour formula", &mut el.color_formula);
         done |= optional_formula(ui, "Background formula", &mut el.background_formula);
+        done |= optional_formula(ui, "Bold if", &mut el.bold_if);
     }
     done |= optional_formula(ui, "Show only if", &mut el.visible_if);
     done

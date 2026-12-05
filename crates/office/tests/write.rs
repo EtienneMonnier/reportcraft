@@ -21,6 +21,7 @@ fn el(x: f64, w: f64, content: Content, format: Option<Format>, align: Align) ->
         color_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     }
 }
 
@@ -236,6 +237,7 @@ fn docx_draws_backgrounds_lines_boxes_and_barcodes_behind_the_text() {
         background_formula: None,
         can_grow: false,
         flow: None,
+        bold_if: None,
     };
     let mut r = Report::new("Shapes");
     r.report_header = Band {

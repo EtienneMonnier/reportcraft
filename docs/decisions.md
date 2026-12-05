@@ -403,6 +403,21 @@ the style's colour. HTML writes CSS, PDF fills the glyphs and a rectangle behind
 sets the run's colour and shading, XLSX the cell's font and fill. Golden snapshots print colours
 only when set, so reports without them keep their snapshots.
 
+## Conditional bold is a condition, not a style formula (R2.10)
+
+Bold for the rows that matter (a large amount, an overdue date) follows the conditional colours,
+but a weight has two values, so `bold_if` is a condition like `visible_if` rather than a formula
+returning a style.
+
+- TRUE (or a non-zero number) makes the text bold, FALSE, 0 or a blank plain, whatever the style
+  says: a bold column can be made plain on some rows too. Text or an error keeps the style's
+  weight, as a colour formula keeps the colour.
+- It is part of the element's style for the row (`style_of`), which the layout also uses to
+  measure grown text: bold text is wider, so a `can_grow` box may wrap on the bold rows only.
+- Every writer already draws `style.bold` per item, so nothing changed in them.
+- A conditional number format waits: it would need a format per row in the XLSX column and in the
+  designer a list of formats; on the roadmap.
+
 ## A band kept with the next one asks for the room of what follows (R2.3)
 
 `keep_with_next` on a band means it is never printed alone at the bottom of a page or column.
