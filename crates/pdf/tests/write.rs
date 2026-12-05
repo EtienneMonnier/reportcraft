@@ -28,11 +28,22 @@ fn text(x: f64, y: f64, text: &str, align: Align, bold: bool) -> Item {
         text: text.into(),
         shape: None,
         cell: None,
+        pick: None,
     }
 }
 
 fn shape(shape: Shape) -> Item {
-    Item { x_mm: 10.0, y_mm: 50.0, width_mm: 40.0, height_mm: 10.0, style: TextStyle::default(), text: String::new(), shape: Some(shape), cell: None }
+    Item {
+        x_mm: 10.0,
+        y_mm: 50.0,
+        width_mm: 40.0,
+        height_mm: 10.0,
+        style: TextStyle::default(),
+        text: String::new(),
+        shape: Some(shape),
+        cell: None,
+        pick: None,
+    }
 }
 
 fn doc(pages: usize) -> Document {

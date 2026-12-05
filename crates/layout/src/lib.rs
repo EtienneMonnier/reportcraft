@@ -64,6 +64,17 @@ pub struct Item {
     /// values typed (a spreadsheet cell). `None` for fixed text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell: Option<Cell>,
+    /// What clicking the item picks, for a viewer's filters: a chart's bar, wedge or category
+    /// name, a cross-tab's line or column heading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<Pick>,
+}
+
+/// The rows a click on an item stands for: those whose `field` reads `value`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pick {
+    pub field: String,
+    pub value: String,
 }
 
 /// A typed value and the format its text was written with.
@@ -1467,6 +1478,7 @@ impl<'a> Writer<'a> {
                             style,
                             text: line,
                             cell: None,
+                            pick: None,
                         });
                     }
                     continue;
@@ -1479,7 +1491,7 @@ impl<'a> Writer<'a> {
                 }
                 _ => None,
             };
-            self.page.items.push(Item { shape, x_mm: x, y_mm: y, width_mm: width, height_mm: height, style, text, cell });
+            self.page.items.push(Item { shape, x_mm: x, y_mm: y, width_mm: width, height_mm: height, style, text, cell, pick: None });
         }
     }
 
@@ -1504,6 +1516,7 @@ impl<'a> Writer<'a> {
             text,
             shape,
             cell: None,
+            pick: None,
         };
         if value.trim().is_empty() {
             return;
@@ -1597,6 +1610,7 @@ impl<'a> Writer<'a> {
             text: String::new(),
             shape: Some(Shape::Image { format: p.format, width_px: p.width_px, height_px: p.height_px, data: p.data }),
             cell: None,
+            pick: None,
         });
     }
 
@@ -3306,6 +3320,56 @@ mod tests {
     }
 
     #[test]
+    fn chart_and_crosstab_items_pick_the_category_they_stand_for() {
+        use reportcraft_model::ChartKind;
+        let chart = |kind| Element {
+            width_mm: 100.0,
+            height_mm: 40.0,
+            ..el(Content::Chart {
+                chart: kind,
+                category: "branch".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                title: Some("T".into()),
+            })
+        };
+        let mut r = Report::new("t");
+        let items = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
+        let picked =
+            |items: &[Item], value: &str| items.iter().filter(|i| i.pick.as_ref().is_some_and(|p| p.field == "branch" && p.value == value)).count();
+        // Bars: the bar, its value and its name; the title and the axis pick nothing.
+        r.report_footer = Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() };
+        let bars = items(&r);
+        assert_eq!((picked(&bars, "Lyon"), picked(&bars, "Paris")), (3, 3));
+        assert!(bars.iter().filter(|i| i.text == "T" || matches!(i.shape, Some(Shape::Line { .. }))).all(|i| i.pick.is_none()));
+        // A line: the marker, the value and the name, not the segment between two categories.
+        r.report_footer.elements = vec![chart(ChartKind::Line)];
+        let line = items(&r);
+        assert_eq!((picked(&line, "Lyon"), picked(&line, "Paris")), (3, 3));
+        assert!(line.iter().filter(|i| matches!(i.shape, Some(Shape::Line { thickness_mm, .. }) if thickness_mm > 0.3)).all(|i| i.pick.is_none()));
+        // A pie: the wedge, the legend's swatch and text.
+        r.report_footer.elements = vec![chart(ChartKind::Pie)];
+        let pie = items(&r);
+        assert!(pie.iter().any(|i| matches!(i.shape, Some(Shape::Polygon { .. })) && i.pick.as_ref().is_some_and(|p| p.value == "Paris")));
+        assert_eq!(picked(&pie, "Lyon"), 3);
+        // A cross-tab: its line headings (and column headings) pick; the numbers don't.
+        r.report_footer.elements = vec![Element {
+            width_mm: 100.0,
+            height_mm: 30.0,
+            ..el(Content::Crosstab {
+                rows: "branch".into(),
+                columns: "branch".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                totals: true,
+            })
+        }];
+        let table = items(&r);
+        assert_eq!((picked(&table, "Lyon"), picked(&table, "Paris")), (2, 2), "line and column heading");
+        assert!(table.iter().filter(|i| i.cell.is_some()).all(|i| i.pick.is_none()));
+    }
+
+    #[test]
     fn crosstabs_total_each_cell_line_and_column() {
         let col = |n: &str, t| reportcraft_core::Column { name: n.into(), field_type: t };
         let data = RowSet {
@@ -3661,7 +3725,17 @@ mod tests {
     }
 
     fn reportcraft_test_item() -> Item {
-        Item { x_mm: 0.0, y_mm: 0.0, width_mm: 1.0, height_mm: 1.0, style: TextStyle::default(), text: String::new(), shape: None, cell: None }
+        Item {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 1.0,
+            height_mm: 1.0,
+            style: TextStyle::default(),
+            text: String::new(),
+            shape: None,
+            cell: None,
+            pick: None,
+        }
     }
 
     #[test]

@@ -194,6 +194,7 @@ mod tests {
                         text: "a<b&\"".into(),
                         shape: None,
                         cell: None,
+                        pick: None,
                     },
                     Item {
                         x_mm: 0.0,
@@ -204,6 +205,7 @@ mod tests {
                         text: String::new(),
                         shape: Some(Shape::Line { thickness_mm: 0.3, color: "red\"/><script>".into() }),
                         cell: None,
+                        pick: None,
                     },
                     Item {
                         x_mm: 1.0,
@@ -214,6 +216,7 @@ mod tests {
                         text: String::new(),
                         shape: Some(Shape::Rect { border_mm: 0.5, border_color: "#123".into(), fill: Some("#abcdef".into()) }),
                         cell: None,
+                        pick: None,
                     },
                 ],
             }],

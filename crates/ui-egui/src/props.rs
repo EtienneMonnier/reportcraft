@@ -422,7 +422,7 @@ fn subreport(
             done |= pick(ui, &format!("link child {i}"), &mut link.child, columns);
             ui.label("=");
             done |= pick(ui, &format!("link parent {i}"), &mut link.parent, fields);
-            if ui.small_button("✕").on_hover_text(tl!("remove this link")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("remove this link")).clicked() {
                 remove = Some(i);
             }
         });
@@ -475,7 +475,7 @@ fn subreport_results(
             });
             ui.label(tl!("of"));
             done |= pick(ui, &format!("result field {i}"), &mut r.field, &columns);
-            if ui.small_button("✕").on_hover_text(tl!("remove this result")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("remove this result")).clicked() {
                 remove = Some(i);
             }
         });

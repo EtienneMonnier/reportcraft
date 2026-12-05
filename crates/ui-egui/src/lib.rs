@@ -438,6 +438,46 @@ impl Designer {
         }
     }
 
+    /// A click on a chart's bar or a cross-tab's heading filters the preview on it: alone, or
+    /// added to the field's other values with `add` (Ctrl); clicking the only value kept again
+    /// removes the filter, as clicking a selected value again does in a dashboard.
+    pub(crate) fn toggle_filter(&mut self, pick: &reportcraft_layout::Pick, add: bool) {
+        let current: Vec<String> =
+            self.session.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&pick.field)).map(|f| f.values.clone()).unwrap_or_default();
+        let values: Vec<String> = match (add, current.contains(&pick.value)) {
+            (true, true) => current.into_iter().filter(|v| *v != pick.value).collect(),
+            (true, false) => current.into_iter().chain(std::iter::once(pick.value.clone())).collect(),
+            (false, true) if current.len() == 1 => Vec::new(),
+            (false, _) => vec![pick.value.clone()],
+        };
+        self.run("view.setFilter", json!({"field": pick.field, "values": values}));
+    }
+
+    /// The viewer's filters above the preview: each with a button that removes it, and one that
+    /// clears them all.
+    fn filter_bar(&mut self, ui: &mut egui::Ui) {
+        if self.session.filters.is_empty() {
+            return;
+        }
+        let mut remove = None;
+        let mut clear = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tl!("Filtered:"));
+            for f in &self.session.filters {
+                if ui.button(format!("{} = {}  ×", f.field, f.values.join(", "))).on_hover_text(tl!("Remove")).clicked() {
+                    remove = Some(f.field.clone());
+                }
+            }
+            clear = ui.button(tl!("Clear filters")).clicked();
+        });
+        if let Some(field) = remove {
+            self.run("view.setFilter", json!({"field": field, "values": []}));
+        }
+        if clear {
+            self.run("view.clearFilters", json!({}));
+        }
+    }
+
     fn refresh_preview(&mut self) {
         if self.preview.revision == Some(self.revision) {
             return;
@@ -459,8 +499,10 @@ impl Designer {
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        let mut picked = None;
         egui::Panel::right("preview").resizable(true).default_size(420.0).show(ui, |ui| {
             ui.heading(tl!("Preview"));
+            self.filter_bar(ui);
             self.refresh_preview();
             match (&self.preview.document, &self.preview.error) {
                 (_, Some(e)) => {
@@ -471,11 +513,16 @@ impl Designer {
                     for w in &doc.warnings {
                         ui.colored_label(egui::Color32::from_rgb(0xb3, 0x6b, 0), format!("⚠ {w}"));
                     }
-                    preview::show(ui, doc);
+                    if let Some((pick, add)) = preview::show(ui, doc) {
+                        picked = Some((pick, add));
+                    }
                 }
                 (None, None) => {}
             }
         });
+        if let Some((pick, add)) = picked {
+            self.toggle_filter(&pick, add);
+        }
         egui::Panel::bottom("properties").resizable(true).default_size(190.0).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.properties(ui));
         });
