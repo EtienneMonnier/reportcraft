@@ -287,7 +287,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.render",
         label: "Render",
         menu: "Report",
-        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
+        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
         access: Access::Read,
         run: report_render,
     },
@@ -1560,6 +1560,10 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     if !["html", "pdf", "json", "xlsx", "docx"].contains(&format) {
         return Err(bad("report.render", format!("unknown format `{format}` (html, pdf, xlsx, docx or json)")));
     }
+    let pages = params.get("pages").and_then(Json::as_str).map(str::trim).filter(|p| !p.is_empty());
+    if pages.is_some() && format == "xlsx" {
+        return Err(bad("report.render", "an xlsx file is one continuous sheet: `pages` is for html, pdf, docx and json"));
+    }
     if params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false) {
         if format != "xlsx" {
             return Err(bad("report.render", "`dataOnly` is for the xlsx format"));
@@ -1569,11 +1573,15 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     // A spreadsheet isn't paginated: one continuous sheet, the page header once at the top.
     let files = picture_files(s);
-    let doc = if format == "xlsx" {
+    let mut doc = if format == "xlsx" {
         reportcraft_layout::render_continuous_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
     } else {
         reportcraft_layout::render_with_files(&s.report, &s.rows, &s.datasets, &values, &render_limit(s, params), files.as_ref())?
     };
+    // Some pages only, numbered as in the whole report ("page 3 / 5" stays so).
+    if let Some(spec) = pages {
+        doc = reportcraft_layout::select_pages(&doc, spec)?;
+    }
     match format {
         "html" => Ok(json!({"pages": doc.pages.len(), "html": to_html(&doc), "refreshedAt": s.refreshed_at})),
         "pdf" => render_pdf(s, &doc, &render_limit(s, params)),

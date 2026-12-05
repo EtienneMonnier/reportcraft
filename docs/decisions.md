@@ -1218,3 +1218,17 @@ formula repeating its fields. `hide_when_blank` says it once.
 - It works with `visible_if` (both must let the band show) and takes no room when hidden, as a
   band hidden by `visible_if` does; a page footer hidden this way keeps its room, as the body ends
   at the same place on every page.
+
+## Page ranges in exports (R2.8)
+
+Printing could pick pages (`"1-3,5"`); exports couldn't, so sending the last page of a long
+statement meant printing to a PDF printer. `report.render` now takes the same `pages` text and
+cuts the laid-out document with the same `select_pages`, so a range means the same thing printed
+or exported.
+
+- The pages keep their numbers and the report's page count: page 3 of 5 still says "3 / 5", as a
+  printed page would. A file that renumbers its pages would say something the report didn't.
+- HTML, PDF, DOCX and JSON (the laid-out pages) take it. An XLSX is one continuous sheet without
+  pages, so a range is refused with a message rather than ignored; the data-only XLSX has no pages
+  either.
+- A blank range is no range (every page); one that names no page is an error, as for printing.

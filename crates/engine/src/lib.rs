@@ -525,6 +525,28 @@ mod tests {
     }
 
     #[test]
+    fn exports_take_some_pages_only() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        // Two rows a page: four pages from the sample's seven rows.
+        s.execute("report.setBand", &json!({"band": "detail", "rows_per_page": 2})).unwrap();
+        let all = s.execute("report.render", &json!({"format": "json"})).unwrap();
+        let count = all["pages"].as_array().map_or(0, Vec::len);
+        assert!(count >= 3, "{count} pages");
+        let some = s.execute("report.render", &json!({"format": "json", "pages": "2-3"})).unwrap();
+        assert_eq!(some["pages"].as_array().map(Vec::len), Some(2));
+        assert_eq!(some["pages"][0], all["pages"][1], "the second page, as in the whole report");
+        let docx = s.execute("report.render", &json!({"format": "docx", "pages": "1, 3-"})).unwrap();
+        assert_eq!(docx["pages"], json!(count - 1));
+        let html = s.execute("report.render", &json!({"pages": "2"})).unwrap();
+        assert_eq!(html["pages"], json!(1));
+        // An empty range means every page; a spreadsheet has none to pick; a page past the end names none.
+        assert_eq!(s.execute("report.render", &json!({"format": "docx", "pages": " "})).unwrap()["pages"], json!(count));
+        assert!(s.execute("report.render", &json!({"format": "xlsx", "pages": "1"})).unwrap_err().to_string().contains("continuous"));
+        assert!(s.execute("report.render", &json!({"pages": "99"})).unwrap_err().to_string().contains("names none"));
+    }
+
+    #[test]
     fn renders_the_detail_rows_as_an_xlsx_table() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
