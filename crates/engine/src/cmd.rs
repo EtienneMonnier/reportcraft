@@ -1133,15 +1133,17 @@ fn report_evaluate_formula(s: &mut Session, params: &Json) -> EngineResult<Json>
 /// Puts back the report as it was before the last change to it.
 fn edit_undo(s: &mut Session, _: &Json) -> EngineResult<Json> {
     let previous = s.undo.pop().ok_or_else(|| bad("edit.undo", "nothing to undo"))?;
-    s.redo.push(std::mem::replace(&mut s.report, previous));
-    Ok(json!({"undo": s.undo.len(), "redo": s.redo.len()}))
+    let name = previous.name.clone();
+    s.redo.push(crate::Step { report: std::mem::replace(&mut s.report, previous.report), name: previous.name });
+    Ok(json!({"undo": s.undo.len(), "redo": s.redo.len(), "step": name}))
 }
 
 /// Does again the last change undone.
 fn edit_redo(s: &mut Session, _: &Json) -> EngineResult<Json> {
     let next = s.redo.pop().ok_or_else(|| bad("edit.redo", "nothing to redo"))?;
-    s.undo.push(std::mem::replace(&mut s.report, next));
-    Ok(json!({"undo": s.undo.len(), "redo": s.redo.len()}))
+    let name = next.name.clone();
+    s.undo.push(crate::Step { report: std::mem::replace(&mut s.report, next.report), name: next.name });
+    Ok(json!({"undo": s.undo.len(), "redo": s.redo.len(), "step": name}))
 }
 
 /// Applies `f` to a copy of the report and keeps it only if it is still a valid report.

@@ -82,7 +82,6 @@
 	opened {file}	{file} ouvert
 	percent	pourcentage
 	plain	brut
-	redone	rétabli
 	right	droite
 	saved {file}	{file} enregistré
 	size	taille
@@ -92,7 +91,6 @@
 	Unix milliseconds	millisecondes Unix
 	Excel serial	numéro de série Excel
 	thickness	épaisseur
-	undone	annulé
 	unsaved report	rapport non enregistré
 	width	largeur
 	x	x
@@ -227,3 +225,19 @@
 	New page after if	Nouvelle page après si
 	rows per page	lignes par page
 	not on the first page	pas sur la première page
+	Undo	Annuler
+	Redo	Rétablir
+	Undo {step}	Annuler : {step}
+	Redo {step}	Rétablir : {step}
+	undone: {step}	annulé : {step}
+	redone: {step}	rétabli : {step}
+	Move element	Déplacer l'élément
+	Resize element	Redimensionner l'élément
+	Change picture	Changer l'image
+	Add element	Ajouter un élément
+	Element properties	Propriétés de l'élément
+	Band properties	Propriétés de la bande
+	Report properties	Propriétés du rapport
+	Report data	Données du rapport
+	Load report definition	Charger une définition de rapport
+	Import Odoo QWeb template	Importer un modèle QWeb d'Odoo

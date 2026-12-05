@@ -747,3 +747,30 @@ fn exports_of_a_label_sheet_skip_the_labels_already_used() {
     assert!(d.status().starts_with("exported"), "{}", d.status());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_edit_menu_names_the_step_it_undoes() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    assert_eq!(d.menu_steps(), (Some("Undo Open sample".to_owned()), None), "the command's label by default");
+    d.insert("Text");
+    assert_eq!(d.menu_steps(), (Some("Undo Add element".to_owned()), None));
+    let index = d.session().report.detail.elements.len() - 1;
+    d.apply(crate::canvas::Event::Move { band: "detail".into(), index, to: "detail".into(), x_mm: 30.0, y_mm: 0.0 });
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Move element"));
+    d.apply(crate::canvas::Event::Resize { band: "detail".into(), index, width_mm: 40.0, height_mm: 5.0 });
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Resize element"));
+    // A move that changes nothing makes no step, and doesn't rename the last one.
+    d.apply(crate::canvas::Event::Move { band: "detail".into(), index, to: "detail".into(), x_mm: 30.0, y_mm: 0.0 });
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Resize element"));
+    d.undo();
+    assert_eq!(d.status(), "undone: Resize element");
+    assert_eq!(d.menu_steps(), (Some("Undo Move element".to_owned()), Some("Redo Resize element".to_owned())));
+    // In French, from the catalog (the default build embeds none).
+    static FR: &craft_i18n::Embedded = &[("fr", "", include_str!("../../../i18n/fr.tsv"))];
+    let (i18n, _) = craft_i18n::I18n::new(FR, &["fr"]);
+    let fr = i18n.from_code("fr").unwrap_or(craft_i18n::Lang::EN);
+    let entry = |menu: &str, step: &str| craft_i18n::fmt(i18n.t(fr, menu), &[("step", i18n.t(fr, step))]);
+    assert_eq!(entry("Undo {step}", "Move element"), "Annuler : Déplacer l'élément");
+    assert_eq!(entry("Redo {step}", "Element properties"), "Rétablir : Propriétés de l'élément");
+}
