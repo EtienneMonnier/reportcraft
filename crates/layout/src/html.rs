@@ -217,6 +217,7 @@ mod tests {
                     },
                 ],
             }],
+            warnings: Vec::new(),
         };
         let html = to_html(&doc);
         assert!(html.contains("a&lt;b&amp;&quot;"));

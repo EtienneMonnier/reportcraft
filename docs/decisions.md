@@ -1252,3 +1252,22 @@ the browser too.
 - The separator is `,` by default, `;`, tab or `|` on request (a French Excel opens `;` files
   directly, though it still reads `1234.5` as text: the XLSX is the better file for it).
 - `csv` without `dataOnly` is refused rather than guessed: a report's layout has no CSV form.
+
+## Barcodes too fine to print (R2.11)
+
+A barcode fits its box whatever its value: a long Code 128 in a narrow box gets bars a tenth of a
+millimetre wide, which a 300 dpi office printer smudges and a scanner can't read. The report looks
+right on screen, so the problem shows only at the warehouse.
+
+- The layout measures each barcode's module (bar or square) as the writers draw it: a linear code
+  spreads its modules and quiet zone across the element's width, a matrix code fits a square.
+  Under 0.25 mm (the usual floor for thermal and laser printers at 203–300 dpi, about 3 dots),
+  it warns.
+- Once per element, not per row: a label sheet of 500 codes gives one line. In a subreport, the
+  element is warned about once whichever parent row met it first.
+- The layout had no way to say anything: `Document` gains `warnings` (left out of JSON when
+  empty, so documents read before still read). `report.render` puts them before the writer's own
+  (missing glyphs, pictures left out), in every format; `file.print` too. The CLI prints them, the
+  designer shows them in its status line after an export.
+- Not in `report.validate`: the module width depends on the value, which for a field is known only
+  when the rows are laid out. A fixed-text barcode could be checked there; on the roadmap.

@@ -547,6 +547,23 @@ mod tests {
     }
 
     #[test]
+    fn renders_say_when_a_barcode_is_too_fine_to_print() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let qr = json!({"band": "detail", "element": {"x_mm": 150, "y_mm": 0, "width_mm": 4, "height_mm": 4,
+            "content": {"kind": "barcode", "symbology": "qr", "text": "https://example.com/rentals/2026/000123456"}}});
+        s.execute("report.addElement", &qr).unwrap();
+        let html = s.execute("report.render", &json!({})).unwrap();
+        let warnings = html["warnings"].as_array().cloned().unwrap_or_default();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].as_str().is_some_and(|w| w.contains("Qr barcode")));
+        let doc = s.execute("report.render", &json!({"format": "json"})).unwrap();
+        assert_eq!(doc["warnings"], json!(warnings));
+        let docx = s.execute("report.render", &json!({"format": "docx"})).unwrap();
+        assert_eq!(docx["warnings"].get(0), warnings.first());
+    }
+
+    #[test]
     fn renders_the_detail_rows_as_csv() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
