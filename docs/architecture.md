@@ -12,7 +12,7 @@ An engine-first Cargo workspace (edition 2024, resolver 3), laid out like the ot
 | Layer | Crate | Job |
 |---|---|---|
 | L0 | `core` | `Value`, `FieldType`, `Column`, `RowSet`, the shared `Error`, input caps (`limits`), base64, PNG/JPEG recognition (`image`) |
-| L0 | `barcode` | Code 128, EAN-13 and QR code encoders (module grids), written from the public standards |
+| L0 | `barcode` | Code 128, Code 39, EAN-13, EAN-8, UPC-A and QR code encoders (module grids), written from the public standards |
 | L0 | `expr` | Excel-style formulas: parser (length and depth bounded), function catalogue, deterministic evaluator over an `Env` the caller provides |
 | L1 | `model` | The report definition (`*.rcr.json`, `format_version`): page setup, parameters, sort, groups, bands, elements |
 | L2 | `qweb` | Odoo QWeb report templates (read with `roxmltree`) converted to a report: document loop to a group, line loop to the detail band, HTML flow to positioned elements; sample rows to preview; diagnostics by template line |

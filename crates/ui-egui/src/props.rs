@@ -189,8 +189,15 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
         Content::Parameter { name } => done |= finished(&ui.text_edit_singleline(name)),
         Content::Barcode { symbology, field, text, show_text, ec_level } => {
             use reportcraft_model::{EcLevel, Symbology};
-            ui.horizontal(|ui| {
-                for (s, label) in [(Symbology::Code128, "Code 128"), (Symbology::Ean13, "EAN-13"), (Symbology::Qr, "QR code")] {
+            ui.horizontal_wrapped(|ui| {
+                for (s, label) in [
+                    (Symbology::Code128, "Code 128"),
+                    (Symbology::Code39, "Code 39"),
+                    (Symbology::Ean13, "EAN-13"),
+                    (Symbology::Ean8, "EAN-8"),
+                    (Symbology::UpcA, "UPC-A"),
+                    (Symbology::Qr, "QR code"),
+                ] {
                     done |= ui.radio_value(symbology, s, label).changed();
                 }
             });
