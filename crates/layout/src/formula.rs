@@ -76,11 +76,16 @@ pub(crate) fn now(params: &Params) -> Option<NaiveDateTime> {
     params.get(PRINTED_AT).and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|dt| dt.naive_local())
 }
 
-/// What a named formula reads: one row being computed.
+/// What a named formula reads: one row being computed, and the rows of its group (the
+/// innermost group it falls in, or the whole report), which its totals summarise.
 struct RowEnv<'a> {
     report: &'a Report,
     rows: &'a RowSet,
     row: &'a [Value],
+    group: &'a [usize],
+    /// The group's number, and the totals already computed for it by the call's identity.
+    memo: &'a RefCell<(usize, HashMap<usize, Val>)>,
+    group_number: usize,
     params: &'a Params,
     now: Option<NaiveDateTime>,
     locale: reportcraft_expr::Locale,
@@ -91,8 +96,9 @@ impl Env for RowEnv<'_> {
         resolve(self.rows, name).map_or(Val::Error(ExprError::Name), |c| from_value(self.rows.value(self.row, c)))
     }
 
-    fn range(&self, _: &str) -> std::result::Result<Vec<Val>, ExprError> {
-        Err(ExprError::Value)
+    fn range(&self, name: &str) -> std::result::Result<Vec<Val>, ExprError> {
+        let c = resolve(self.rows, name).ok_or(ExprError::Name)?;
+        Ok(self.group.iter().map(|&r| from_value(self.rows.value(self.rows.rows.get(r).map_or(&[], Vec::as_slice), c))).collect())
     }
 
     fn param(&self, name: &str) -> Val {
@@ -106,9 +112,55 @@ impl Env for RowEnv<'_> {
     fn locale(&self) -> reportcraft_expr::Locale {
         self.locale
     }
+
+    fn memo(&self, key: usize, compute: &mut dyn FnMut() -> Val) -> Val {
+        if let Ok(mut m) = self.memo.try_borrow_mut() {
+            if m.0 != self.group_number {
+                *m = (self.group_number, HashMap::new());
+            }
+            if let Some(v) = m.1.get(&key) {
+                return v.clone();
+            }
+        }
+        let v = compute();
+        if let Ok(mut m) = self.memo.try_borrow_mut()
+            && m.0 == self.group_number
+        {
+            m.1.insert(key, v.clone());
+        }
+        v
+    }
+}
+
+/// The rows of each innermost group (rows with the same values in every group field), and each
+/// row's group; one group of every row without groups. Group fields are read from `rows`, so a
+/// group on a named formula reads it once computed.
+fn groups_of(report: &Report, rows: &RowSet) -> Result<(Vec<Vec<usize>>, Vec<usize>)> {
+    let cols = report
+        .groups
+        .iter()
+        .map(|g| resolve(rows, &g.field).ok_or_else(|| Error::NotFound(format!("group field `{}`", g.field))))
+        .collect::<Result<Vec<_>>>()?;
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    let (mut groups, mut of): (Vec<Vec<usize>>, Vec<usize>) = (Vec::new(), Vec::with_capacity(rows.rows.len()));
+    for (n, row) in rows.rows.iter().enumerate() {
+        // Values as the layout compares them to start a new group.
+        let key: Vec<String> = cols.iter().map(|&c| format!("{:?}", rows.value(row, c))).collect();
+        let g = *index.entry(key).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        if let Some(members) = groups.get_mut(g) {
+            members.push(n);
+        }
+        of.push(g);
+    }
+    Ok((groups, of))
 }
 
 /// The rows with one more column per named formula, or `None` when the report has none.
+/// Formulas are computed one column at a time, each after those it reads: a total reads its
+/// group's values of a column already complete.
 pub(crate) fn with_formulas(report: &Report, rows: &RowSet, params: &Params, cancel: &Cancel) -> Result<Option<RowSet>> {
     if report.formulas.is_empty() {
         return Ok(None);
@@ -120,6 +172,7 @@ pub(crate) fn with_formulas(report: &Report, rows: &RowSet, params: &Params, can
         .map(|f| parse(&f.expression).map_err(|e| Error::Invalid(format!("formula `{}`: {e}", f.name))))
         .collect::<Result<Vec<Expr>>>()?;
     let base = rows.columns.len();
+    let width = base + report.formulas.len();
     let mut out = RowSet {
         columns: rows
             .columns
@@ -127,27 +180,47 @@ pub(crate) fn with_formulas(report: &Report, rows: &RowSet, params: &Params, can
             .cloned()
             .chain(report.formulas.iter().map(|f| Column { name: f.name.clone(), field_type: FieldType::Text }))
             .collect(),
-        rows: Vec::with_capacity(rows.rows.len()),
+        rows: rows
+            .rows
+            .iter()
+            .map(|row| {
+                let mut values = Vec::with_capacity(width);
+                values.extend(row.iter().take(base).cloned());
+                values.resize(width, Value::Null);
+                values
+            })
+            .collect(),
     };
     let now = now(params);
     let locale = locale_of(report);
-    for (n, row) in rows.rows.iter().enumerate() {
-        if n % CANCEL_EVERY == 0 {
-            cancel.check("the render")?;
-        }
-        let mut values = Vec::with_capacity(out.columns.len());
-        values.extend(row.iter().take(base).cloned());
-        values.resize(out.columns.len(), Value::Null);
-        for &i in &order {
-            let v = match exprs.get(i) {
-                Some(e) => evaluate(e, &RowEnv { report, rows: &out, row: &values, params, now, locale }),
-                None => Val::Blank,
+    let all: Vec<usize> = (0..out.rows.len()).collect();
+    for &i in &order {
+        let Some(expr) = exprs.get(i) else { continue };
+        // Groups are found once a formula needs them, when the formulas they are on are computed.
+        let grouping = if expr.uses_ranges() { Some(groups_of(report, &out)?) } else { None };
+        // Boxed: its address keys the totals' memo.
+        let expr = Box::new(expr.clone());
+        let memo = RefCell::new((usize::MAX, HashMap::new()));
+        let mut column = Vec::with_capacity(out.rows.len());
+        for (n, row) in out.rows.iter().enumerate() {
+            if n % CANCEL_EVERY == 0 {
+                cancel.check("the render")?;
+            }
+            let (group, group_number) = match &grouping {
+                Some((groups, of)) => {
+                    let g = of.get(n).copied().unwrap_or(0);
+                    (groups.get(g).map_or(&[][..], Vec::as_slice), g)
+                }
+                None => (&all[..], 0),
             };
-            if let Some(slot) = values.get_mut(base + i) {
-                *slot = to_value(v);
+            let env = RowEnv { report, rows: &out, row, group, memo: &memo, group_number, params, now, locale };
+            column.push(to_value(evaluate(&expr, &env)));
+        }
+        for (row, v) in out.rows.iter_mut().zip(column) {
+            if let Some(slot) = row.get_mut(base + i) {
+                *slot = v;
             }
         }
-        out.rows.push(values);
     }
     // A column's type is what its values turned out to be.
     for (i, col) in out.columns.iter_mut().enumerate().skip(base) {

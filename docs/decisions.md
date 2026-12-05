@@ -271,6 +271,7 @@ Named formulas are computed once per row before sorting and grouping, as extra c
 work wherever a field does (groups, sort, totals, subreport links); they are evaluated in
 dependency order and a circle is a validation error. They may not summarise rows (that would make
 a row's value depend on its group, which depends on the sort); totals go in formula elements.
+(Since lifted for totals over a row's group: see "Totals in named formulas" below.)
 Aggregates that don't read the current row are remembered for the rows being summarised, so a
 share-of-group in the detail band costs one sum per group, not one per row. Hostile input is
 bounded: formulas are at most 8 KiB and 100 levels deep (checked while parsing, so evaluation
@@ -1030,8 +1031,8 @@ and SSRS a `RunningValue` function; ReportCraft's formulas are Excel-style, so t
   the group (`formula::Memo`), so a group of a million rows costs a million steps, not a million
   squared. A running total depends on the current row, so an aggregate around it isn't
   remembered as one that doesn't.
-- A named formula can't hold one: named formulas are computed per row before grouping, and are
-  already refused when they summarise rows.
+- A named formula can't hold one: named formulas are computed before the layout, whose order
+  running totals follow (totals over a group are allowed since; see below).
 
 ## A "data only" XLSX (R2.7)
 
@@ -1172,3 +1173,27 @@ call the in-between "widow and orphan control"; report tools let a group keep a 
   `MAX_ROWS_PER_PAGE` are refused.
 - A report without groups and the rows of a subreport aren't covered yet (on the roadmap): there is
   no group to put the setting on.
+
+## Totals in named formulas (R2.2)
+
+A share of the group (`[amount] / SUM([amount])`) worked in a formula element, but not as a named
+formula, so it couldn't be sorted on, grouped on, filtered with `visible_if` in another band, or
+exported as a column of the data-only XLSX. Named formulas were refused when they summarised rows
+because a row's group depended on the sort.
+
+- It doesn't: a group is the rows with the same values in the group fields, whatever the order.
+  So a total in a named formula summarises the rows of its row's innermost group (all group
+  fields equal), or every row in a report without groups. Values are compared as the layout
+  compares them to start a group.
+- Formulas are now computed one column at a time, each after the formulas it reads, so a total
+  reads a column that is complete. A formula that totals also comes after the named formulas the
+  groups are on; a group on a formula that totals over its own groups is a circle, refused with
+  the others.
+- Each group's total is computed once (the aggregate memo, keyed by group), so a share over a
+  million rows costs one sum per group.
+- Totals count every row of the group, including rows a band's `visible_if` hides (hiding is a
+  layout matter). Totals over an outer group (Crystal's `Sum({amount}, {region})`) need a second
+  argument SUM doesn't have room for, as it takes several ranges: on the roadmap, perhaps as a
+  function of its own.
+- Running totals stay refused in named formulas: they follow the layout's order, which isn't
+  known yet.

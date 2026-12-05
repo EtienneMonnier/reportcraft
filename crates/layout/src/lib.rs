@@ -2155,6 +2155,45 @@ mod tests {
     }
 
     #[test]
+    fn named_formulas_total_the_rows_of_their_group() {
+        let formula = |name: &str, expression: &str| reportcraft_model::FormulaField { name: name.into(), expression: expression.into() };
+        let group = |field: &str| Group {
+            field: field.into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: None,
+            header: Band::default(),
+            footer: Band::default(),
+        };
+        let column = |r: &Report, name: &str| -> Vec<Value> {
+            let out = formula::with_formulas(r, &rows(), &Params::new(), &Cancel::default()).unwrap().unwrap();
+            let c = out.column_index(name).unwrap();
+            out.rows.iter().map(|row| row[c].clone()).collect()
+        };
+        let mut r = Report::new("t");
+        // Without groups, a total is the whole report's (numbers kept to 15 significant digits).
+        r.formulas = vec![formula("share", "[amount] / SUM([amount])"), formula("lines", "COUNT([amount])")];
+        assert_eq!(column(&r, "share"), [Value::Number(0.571428571428571), Value::Number(0.285714285714286), Value::Number(0.142857142857143)]);
+        assert_eq!(column(&r, "lines"), vec![Value::Number(3.0); 3]);
+        // With a group, each row's group (Lyon: 10 and 2.5); a formula reads another's total.
+        r.groups.push(group("branch"));
+        r.formulas.push(formula("top", "[share] = MAX([share])"));
+        assert_eq!(column(&r, "share"), [Value::Number(0.8), Value::Number(1.0), Value::Number(0.2)]);
+        assert_eq!(column(&r, "top"), [Value::Bool(true), Value::Bool(true), Value::Bool(false)]);
+        // Groups on a named formula: computed first, then totalled over.
+        r.groups = vec![group("size")];
+        r.formulas = vec![formula("share", "[amount] / SUM([amount])"), formula("size", "IF([amount] >= 5, \"big\", \"small\")")];
+        assert_eq!(column(&r, "share"), [Value::Number(0.666666666666667), Value::Number(0.333333333333333), Value::Number(1.0)]);
+        // The layout shows them as any field.
+        r.detail = Band { height_mm: 5.0, elements: vec![el(Content::Field { field: "share".into() })], ..Band::default() };
+        r.detail.elements[0].format = Some(reportcraft_model::Format::Number { decimals: 2, grouping: false });
+        let doc = render(&r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+        assert_eq!(texts(&doc), ["0.67", "0.33", "1.00"]);
+    }
+
+    #[test]
     fn named_formulas_are_fields_and_formula_elements_summarise_their_band() {
         let f = |e: &str| el(Content::Formula { expression: e.into() });
         let mut r = Report::new("t");
