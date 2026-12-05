@@ -120,10 +120,10 @@ pub const PRINTED_AT: &str = "@printed_at";
 pub const SKIP_LABELS: &str = "@skip_labels";
 
 /// Height of the text under a linear barcode.
-const BARCODE_TEXT_MM: f64 = 3.5;
+const BARCODE_TEXT_MM: f64 = reportcraft_barcode::TEXT_MM;
 /// The narrowest bar or square (millimetres) an ordinary printer renders and a scanner reads
 /// reliably; finer ones get a warning.
-pub const MIN_BARCODE_MODULE_MM: f64 = 0.25;
+pub const MIN_BARCODE_MODULE_MM: f64 = reportcraft_barcode::MIN_MODULE_MM;
 
 /// Rows laid out between two looks at the cancel flag.
 const CANCEL_EVERY: usize = 256;
@@ -1421,8 +1421,8 @@ impl<'a> Writer<'a> {
                 return;
             }
         };
-        let with_text = symbology.is_linear() && *show_text && el.height_mm >= 2.0 * BARCODE_TEXT_MM;
-        let bars_height = if with_text { el.height_mm - BARCODE_TEXT_MM } else { el.height_mm };
+        let bars_height = reportcraft_barcode::bars_height(symbology.is_linear(), *show_text, el.height_mm);
+        let with_text = bars_height < el.height_mm;
         self.check_module(el, &symbol, (width, bars_height));
         let modules = symbol.modules.iter().map(|&d| if d { '1' } else { '0' }).collect();
         let shape = Shape::Barcode { columns: symbol.columns, rows: symbol.rows, quiet: symbol.quiet, modules };
@@ -1438,8 +1438,7 @@ impl<'a> Writer<'a> {
     /// Warns, once per element, when a barcode's modules come out narrower than a printer renders
     /// (as the writers draw them: a linear code across its width, a matrix code in a square).
     fn check_module(&mut self, el: &Element, symbol: &reportcraft_barcode::Symbol, (width, height): (f64, f64)) {
-        let span = (symbol.columns + 2 * symbol.quiet) as f64;
-        let module = if symbol.rows <= 1 { width / span } else { width.min(height) / ((symbol.rows + 2 * symbol.quiet) as f64).max(span) };
+        let module = symbol.module_mm(width, height);
         let key = std::ptr::from_ref(el) as usize;
         if module.is_finite() && module + EPSILON < MIN_BARCODE_MODULE_MM && self.narrow_barcodes.insert(key) {
             let Content::Barcode { symbology, .. } = &el.content else { return };

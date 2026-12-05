@@ -110,7 +110,8 @@
   symbology can't hold is written as text. Every symbology was checked with an independent decoder
   (zxing-cpp), from the encoder and from a rendered page. A barcode whose bars or squares come out
   narrower than 0.25 mm (too fine for most printers and scanners) gets a warning, once per element,
-  in every render's `warnings` (and the laid-out document's), and above the designer's preview.
+  in every render's `warnings` (and the laid-out document's), and above the designer's preview;
+  `report.validate` warns about a fixed-text one without rendering.
 - Images (`"kind": "image"`): a PNG, JPEG or WebP picture embedded in the report (`data`, base64
   in the file) or read from a field of the current row: base64 text, a `data:` URI, a SQLite,
   PostgreSQL or SQL Server blob holding a picture (handed over as a `data:` URI), or a path
