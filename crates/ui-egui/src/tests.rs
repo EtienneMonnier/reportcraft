@@ -825,9 +825,19 @@ fn clicking_a_chart_category_filters_the_preview() {
     assert_eq!(d.session().filters, [reportcraft_engine::ViewFilter { field: "branch".into(), values: vec!["Grenoble".into()] }]);
     assert_eq!(d.session().history(), history);
     d.refresh_preview();
-    let texts: Vec<String> =
-        d.preview.document.iter().flat_map(|doc| doc.pages.iter().flat_map(|p| p.items.iter().map(|i| i.text.clone()))).collect();
-    assert!(texts.iter().any(|t| t == "Grenoble") && !texts.iter().any(|t| t == "Lyon" || t == "Annecy"), "{texts:?}");
+    let shown: Vec<reportcraft_layout::Item> = d.preview.document.iter().flat_map(|doc| doc.pages.iter().flat_map(|p| p.items.clone())).collect();
+    let texts: Vec<&str> = shown.iter().map(|i| i.text.as_str()).collect();
+    // Grenoble's rentals only (Lyon's excavator and Annecy's lift are gone)…
+    assert!(texts.contains(&"Generator 6 kVA") && !texts.contains(&"Mini excavator") && !texts.contains(&"Scissor lift"), "{texts:?}");
+    // …while the chart it was picked from keeps every branch, the others faded.
+    let bar = |branch: &str| {
+        shown.iter().find_map(|i| match &i.shape {
+            Some(reportcraft_layout::Shape::Rect { fill: Some(f), .. }) if i.pick.as_ref().is_some_and(|p| p.value == branch) => Some(f.clone()),
+            _ => None,
+        })
+    };
+    let (Some(grenoble), Some(lyon)) = (bar("Grenoble"), bar("Lyon")) else { panic!("bars missing: {texts:?}") };
+    assert_ne!(grenoble, lyon, "Lyon faded, Grenoble not");
     // Ctrl adds another value; a click on the only value kept removes the filter.
     let lyon = reportcraft_layout::Pick { field: "branch".into(), value: "Lyon".into() };
     d.toggle_filter(&lyon, true);

@@ -422,7 +422,9 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
     w.next_row = order.first().copied();
     // Page one: the report header comes first, then the page header.
     w.start_page(false, &order)?;
+    w.whole_report = true;
     w.full_band(&report.report_header, Scope::new(&order, order.first().copied()), &order)?;
+    w.whole_report = false;
     w.header_marks = w.marks.len();
     w.page_header();
     if ctx.depth == 0 {
@@ -489,7 +491,9 @@ fn run<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>, page_totals:
         }
         w.close_groups(&order, order.len(), 0)?;
     }
+    w.whole_report = true;
     w.full_band(&report.report_footer, Scope::new(&order, order.last().copied()), &order)?;
+    w.whole_report = false;
     w.finish_page()?;
     Ok(w)
 }
@@ -873,6 +877,8 @@ struct Writer<'a> {
     /// The viewer's filters, and the rows before them, for slicers.
     filters: &'a [Filter],
     all: Option<&'a RowSet>,
+    /// Placing the report header or footer, whose charts summarise the whole report.
+    whole_report: bool,
     /// Where each band or subreport block starts (what a parent cuts a subreport at).
     marks: Vec<Mark>,
     /// How many of `marks` the report header made (a subreport repeats them when asked).
@@ -911,6 +917,7 @@ impl<'a> Writer<'a> {
             depth: ctx.depth,
             filters: ctx.filters,
             all: ctx.all,
+            whole_report: false,
             marks: Vec::new(),
             header_marks: 0,
             link_index: HashMap::new(),
@@ -1531,7 +1538,7 @@ impl<'a> Writer<'a> {
                 continue;
             }
             if let Content::Chart { .. } = &el.content {
-                let items = chart::draw(el, self.rows, scope.group.unwrap_or(scope.rows), (x, y, width), &self.locale);
+                let items = self.chart(el, scope.group.unwrap_or(scope.rows), (x, y, width));
                 self.page.items.extend(items);
                 continue;
             }
@@ -1725,6 +1732,24 @@ impl<'a> Writer<'a> {
             spans.push(span);
         }
         Fit { across, ..Fit::of(band, &spans) }
+    }
+
+    /// A chart over `summary`. A chart of the report header or footer whose category the viewer
+    /// filters on shows every category, over the rows the other filters keep, and fades those its
+    /// filter leaves out: the chart a filter was picked from stays readable, as in dashboards.
+    fn chart(&self, el: &Element, summary: &[usize], area: (f64, f64, f64)) -> Vec<Item> {
+        let highlight = match (&el.content, self.all) {
+            (Content::Chart { category, .. }, Some(all)) if self.whole_report && all.column_index(category).is_some() => {
+                self.filters.iter().find(|f| f.field.eq_ignore_ascii_case(category)).map(|f| (all, f))
+            }
+            _ => None,
+        };
+        let Some((all, filter)) = highlight else { return chart::draw(el, self.rows, summary, area, &self.locale, None) };
+        let others: Vec<Filter> = self.filters.iter().filter(|f| !f.field.eq_ignore_ascii_case(&filter.field)).cloned().collect();
+        let base = filtered(all, &others);
+        let set = base.as_ref().unwrap_or(all);
+        let every: Vec<usize> = (0..set.rows.len()).collect();
+        chart::draw(el, set, &every, area, &self.locale, Some(&filter.values))
     }
 
     /// The text an element shows, and the typed value behind it when there is one.
@@ -3483,6 +3508,64 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn the_report_chart_a_filter_is_picked_from_fades_the_other_categories() {
+        use reportcraft_model::ChartKind;
+        let chart = |kind| Element {
+            width_mm: 100.0,
+            height_mm: 40.0,
+            ..el(Content::Chart { chart: kind, category: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, title: None })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() };
+        let paris = [Filter { field: "branch".into(), values: vec!["Paris".into()] }];
+        let view = |r: &Report, filters: &[Filter]| {
+            render_view(r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+                .unwrap()
+                .pages
+                .into_iter()
+                .flat_map(|p| p.items)
+                .collect::<Vec<_>>()
+        };
+        let fill = |items: &[Item], branch: &str| {
+            items.iter().find_map(|i| match &i.shape {
+                Some(Shape::Rect { fill: Some(f), .. } | Shape::Polygon { fill: f, .. }) if i.pick.as_ref().is_some_and(|p| p.value == branch) => {
+                    Some(f.clone())
+                }
+                _ => None,
+            })
+        };
+        // Both bars, Lyon's total as without the filter (12.5), its colour washed out.
+        let bars = view(&r, &paris);
+        assert!(texts_of(&bars).contains(&"12.5") && texts_of(&bars).contains(&"5"), "{:?}", texts_of(&bars));
+        assert_eq!(fill(&bars, "Paris").as_deref(), Some(chart::PALETTE[0]));
+        assert_eq!(fill(&bars, "Lyon").as_deref(), Some("#c4d4e5"));
+        // A pie fades its wedge (and legend swatch) the same way.
+        r.report_footer.elements = vec![chart(ChartKind::Pie)];
+        let pie = view(&r, &paris);
+        assert!(fill(&pie, "Lyon").is_some_and(|f| f != chart::PALETTE[0]), "{:?}", fill(&pie, "Lyon"));
+        // A filter on another field narrows the chart's rows as before, nothing faded.
+        let small = [Filter { field: "amount".into(), values: vec!["10".into(), "5".into()] }];
+        r.report_footer.elements = vec![chart(ChartKind::Bar)];
+        let narrowed = view(&r, &small);
+        assert!(texts_of(&narrowed).contains(&"10") && !texts_of(&narrowed).contains(&"12.5"));
+        assert_eq!(fill(&narrowed, "Lyon").as_deref(), Some(chart::PALETTE[0]));
+        // A chart in a group footer charts its group's rows: Paris only, not highlighted.
+        r.report_footer = Band::default();
+        r.groups.push(reportcraft_model::Group {
+            field: "branch".into(),
+            footer: Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() },
+            header: Band::default(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            restart_page_numbers: false,
+            min_rows: None,
+        });
+        let grouped = view(&r, &paris);
+        assert!(fill(&grouped, "Lyon").is_none() && fill(&grouped, "Paris").is_some());
     }
 
     fn texts_of(items: &[Item]) -> Vec<&str> {
