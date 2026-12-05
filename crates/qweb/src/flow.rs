@@ -1166,6 +1166,17 @@ impl<'a, 'i> Builder<'a, 'i> {
         };
         let path = path.map(|p| self.resolve(&p)).filter(|p| self.known(p, scope));
         if let Some(p) = &path
+            && let Some(options) = node.attribute("t-options").filter(|o| expr::option(o, "widget") == Some("barcode"))
+        {
+            let style = expr::option(options, "img_style").unwrap_or("");
+            let px = |key: &str| expr::option(options, key).and_then(|v| v.parse::<f64>().ok()).map(|n| n * 25.4 / 96.0);
+            let size = (css_mm(style, "width").or_else(|| px("width")), css_mm(style, "height").or_else(|| px("height")));
+            let kind = expr::option(options, "symbology").unwrap_or("Code128");
+            let human = expr::option(options, "humanreadable").is_some_and(|v| v == "1" || v == "True");
+            self.barcode(p, (kind, None), size, human, scope);
+            return;
+        }
+        if let Some(p) = &path
             && node.attribute("t-options").is_some_and(|o| o.contains("contact"))
         {
             self.contact(p, node, scope);
@@ -1300,8 +1311,70 @@ impl<'a, 'i> Builder<'a, 'i> {
         }
     }
 
+    /// A barcode Odoo draws as a picture (`kind` its symbology as Odoo names it, and the QR
+    /// level), of `field`, `size` in millimetres where the template gives it.
+    fn barcode(&mut self, field: &str, (kind, level): (&str, Option<&str>), size: (Option<f64>, Option<f64>), human: bool, scope: &Scope) {
+        use reportcraft_model::{EcLevel, Symbology};
+        let symbology = match kind.to_ascii_lowercase().as_str() {
+            // Odoo's `auto` picks EAN when the value is one; Code 128 reads any value.
+            "code128" | "auto" => Symbology::Code128,
+            "ean13" => Symbology::Ean13,
+            "ean8" => Symbology::Ean8,
+            "upca" => Symbology::UpcA,
+            "qr" => Symbology::Qr,
+            "standard39" | "extended39" | "code39" => Symbology::Code39,
+            _ => {
+                self.warn(format!("a {kind} barcode of `{field}` is left out: only Code 128, Code 39, EAN-13, EAN-8, UPC-A and QR are drawn"));
+                return;
+            }
+        };
+        if self.cell.is_some() {
+            self.warn(format!("a barcode of `{field}` in a table cell is left out"));
+            return;
+        }
+        self.field(field, scope);
+        let (x, room) = self.area();
+        let room = room.max(2.0);
+        let (width, height) = match (symbology, size) {
+            (Symbology::Qr, (w, h)) => {
+                let side = w.or(h).unwrap_or(25.0).clamp(5.0, room.min(100.0));
+                (side, side)
+            }
+            (_, (w, h)) => (w.unwrap_or(60.0).clamp(10.0, room), h.unwrap_or(12.0).clamp(4.0, 100.0)),
+        };
+        let ec_level = match level.map(str::to_ascii_uppercase).as_deref() {
+            Some("M") => EcLevel::M,
+            Some("Q") => EcLevel::Q,
+            Some("H") => EcLevel::H,
+            // Odoo's default.
+            _ => EcLevel::L,
+        };
+        self.flush(scope);
+        let y = self.bottom();
+        let content = Content::Barcode { symbology, field: Some(field.to_owned()), text: None, show_text: human, ec_level };
+        self.push(element(x, y, width, height, scope.style.text(), content, scope));
+    }
+
     fn image(&mut self, node: Node<'a, 'i>, scope: &Scope) {
+        let formatted = node.attribute("t-att-src").is_none() && node.attribute("t-attf-src").is_some();
         let src = node.attribute("t-att-src").or_else(|| node.attribute("t-attf-src"));
+        if let Some(src) = src.filter(|s| s.contains("/report/barcode")) {
+            let Some(expr::BarcodeSrc { symbology: kind, field, query }) = expr::barcode_src(src, formatted) else {
+                self.warn("a barcode picture is left out: only `/report/barcode/TYPE/` or `?barcode_type=…&value=…` of one field is read");
+                return;
+            };
+            let field = self.resolve(field);
+            if !self.known(&field, scope) {
+                self.warn(format!("a barcode of `{field}` is left out: it isn't a field of the documents or their lines"));
+                return;
+            }
+            let param = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+            let px = |key: &str| param(key).and_then(|v| v.parse::<f64>().ok()).map(|n| n * 25.4 / 96.0);
+            let size = (style_mm(node, "width").or_else(|| px("width")), style_mm(node, "height").or_else(|| px("height")));
+            let human = param("humanreadable").is_some_and(|v| v == "1");
+            self.barcode(&field, (&kind, param("barLevel")), size, human, scope);
+            return;
+        }
         let Some(field) = src.and_then(expr::image_field) else {
             self.warn("a picture is left out: only `t-att-src=\"image_data_uri(field)\"` is read");
             return;
@@ -1906,7 +1979,11 @@ fn span(cell: Node<'_, '_>) -> usize {
 
 /// A length from an element's `style` (`height: 40px`, `width: 3cm`), in millimetres.
 fn style_mm(node: Node<'_, '_>, property: &str) -> Option<f64> {
-    let style = node.attribute("style")?;
+    css_mm(node.attribute("style")?, property)
+}
+
+/// A length of a CSS declaration list (`width: 50px; height: 2cm`) in millimetres.
+fn css_mm(style: &str, property: &str) -> Option<f64> {
     let value = style.split(';').find_map(|d| d.split_once(':').filter(|(k, _)| k.trim() == property).map(|(_, v)| v.trim()))?;
     let (number, unit): (String, String) = value.chars().partition(|c| c.is_ascii_digit() || *c == '.');
     let n: f64 = number.parse().ok().filter(|n: &f64| n.is_finite())?;

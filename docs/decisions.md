@@ -1502,3 +1502,26 @@ the totals sit below it at the same place on every page, however many lines the 
 - While at it: a page that held exactly `rows_per_page` rows when a group ended left the next
   group's header alone at its bottom (the row count only broke the page before the next row). A
   group starting on a full page now starts on the next one. No golden report changed.
+
+## Odoo's barcodes in QWeb imports (R2.11, R4.1)
+
+Odoo draws barcodes as pictures its server makes: the `barcode` widget on a field
+(`t-options="{'widget': 'barcode', 'symbology': 'EAN13', …}"`) and `<img>` pointing at
+`/report/barcode/`. An import left them out as unread pictures; labels, badges and delivery
+notes lost their barcode.
+
+- Both become barcode elements of the field, so they print sharp in every format and scan.
+  The URL is read in the forms Odoo's own templates use (surveyed in its addons): `TYPE/VALUE`
+  and `?barcode_type=TYPE&value=VALUE`, written as a `t-attf-src` with `{{ }}`, or a `t-att-src`
+  joining quoted text with `+` or filling `%s` from a tuple; `quote_plus()` and `str()` around
+  the field are dropped. A value built from several fields, or anything else, is left out with a
+  note, as before.
+- Symbologies by Odoo's (reportlab's) names: Code128, EAN13, EAN8, UPCA, QR, Standard39 and
+  Extended39 (as Code 39). Odoo's `auto` picks EAN when the value is one: it becomes Code 128,
+  which reads any value; the user can switch it. Others (PDF417, DataMatrix…) are left out with
+  a note.
+- Size: the picture's CSS (`img_style`, or the `<img>` style) in millimetres, else the pixel
+  size asked of Odoo at 96 per inch, as a browser shows it; a QR code stays square. The text
+  under a linear code follows `humanreadable` (off by default, as in Odoo), the QR level
+  `barLevel` (L by default).
+- Not in table cells yet, like pictures: a cell holds one line of text in the import.
