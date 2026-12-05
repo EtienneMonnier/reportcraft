@@ -102,6 +102,11 @@ fn reports_are_saved_opened_and_exported() {
     assert!(d.status().starts_with("exported"), "{}", d.status());
     let text = std::fs::read_to_string(&csv).unwrap_or_default();
     assert!(text.lines().count() > 1 && text.ends_with("\r\n"), "a header and rows: {text}");
+    d.export_csv(";", &csv);
+    let semi = std::fs::read_to_string(&csv).unwrap_or_default();
+    assert!(semi.lines().next().is_some_and(|h| h.contains(';') && !h.contains(',')), "a semicolon header: {semi}");
+    d.export_csv("tab", &csv);
+    assert!(std::fs::read_to_string(&csv).is_ok_and(|t| t.lines().next().is_some_and(|h| h.contains('\t'))), "{}", d.status());
     d.open_report(&dir.join("missing.json"));
     assert!(d.status().contains("missing.json"));
     let _ = std::fs::remove_dir_all(&dir);

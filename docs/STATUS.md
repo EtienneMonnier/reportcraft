@@ -74,7 +74,7 @@
   header (else the field's name or the formula); values typed with their number format, rows in
   the report's order, rows the detail band hides left out, elements it hides blank.
   The same rows as CSV (`"format": "csv"` with `dataOnly`, `render --format csv --data-only
-  [--separator ";"]`, File ▸ Export CSV (data only)…): RFC 4180, numbers, booleans and dates raw
+  [--separator ";"]`, File ▸ Export CSV (data only) ▸ comma, semicolon, tab or vertical bar): RFC 4180, numbers, booleans and dates raw
   (`1234.5`, `TRUE`, `2026-12-05`) for other tools, text that a spreadsheet would run as a formula
   (`=…`, `+…`, `-…`, `@…`) made plain with a leading `'`.
 - Some pages only in an export: `"pages": "1-3,5"` with `report.render` (HTML, PDF, DOCX and JSON;
