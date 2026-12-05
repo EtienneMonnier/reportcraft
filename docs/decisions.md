@@ -1324,8 +1324,10 @@ right on screen, so the problem shows only at the warehouse.
   empty, so documents read before still read). `report.render` puts them before the writer's own
   (missing glyphs, pictures left out), in every format; `file.print` too. The CLI prints them, the
   designer shows them in its status line after an export.
-- Not in `report.validate`: the module width depends on the value, which for a field is known only
-  when the rows are laid out. A fixed-text barcode could be checked there; on the roadmap.
+- A barcode of a field is checked only when the rows are laid out: its module width depends on
+  the value. A fixed-text barcode is checked by `report.validate` too (a warning at the element),
+  with the same computation, which moved to the barcode crate (`Symbol::module_mm`,
+  `bars_height`, `MIN_MODULE_MM`) so the check and the render can't disagree.
 - The designer's preview lists them above the pages, in orange with a ⚠, as soon as the preview
   is laid out: the warning is seen while the box is being sized, not after the export. It is the
   same document the export would lay out, so the two never disagree.

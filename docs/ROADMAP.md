@@ -149,7 +149,7 @@ Anything marked **decision** waits for a maintainer.
   - [ ] QR numeric and alphanumeric modes (smaller symbols for digits and capitals)
   - [x] Warn when modules come out narrower than a printer can render (about 0.25 mm): `Document::warnings`, in every render's result (#32)
     - [x] Show the layout's warnings in the designer's preview, above the pages (#32)
-    - [ ] Warn in `report.validate` for a fixed-text barcode, without rendering
+    - [x] Warn in `report.validate` for a fixed-text barcode, without rendering (#32)
 - [x] R2.12 Labels: detail repeated across a grid of labels per page (§18.5) (#33)
   - [x] Start printing at a given label (to reuse a partly used sheet): `skipLabels`, `--skip-labels`, the print window (#33)
     - [ ] The same in the designer's PDF export (today in printing, the CLI and `report.render`)

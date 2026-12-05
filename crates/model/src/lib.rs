@@ -1022,6 +1022,23 @@ pub enum Severity {
     Warning,
 }
 
+/// A fixed-text barcode whose modules come out narrower than a printer renders, known without
+/// rendering (a barcode of a field is checked by the layout, row by row).
+fn narrow_barcode(at: &str, el: &Element) -> Option<Diagnostic> {
+    let Content::Barcode { symbology, text: Some(text), show_text, ec_level, .. } = &el.content else { return None };
+    let symbol = reportcraft_barcode::encode(*symbology, text, *ec_level).ok()?;
+    let module = symbol.module_mm(el.width_mm, reportcraft_barcode::bars_height(symbology.is_linear(), *show_text, el.height_mm));
+    (module.is_finite() && module + 1e-6 < reportcraft_barcode::MIN_MODULE_MM).then(|| {
+        Diagnostic::warning(
+            at,
+            format!(
+                "the barcode's modules come out {module:.2} mm wide (printers need about {} mm): widen the element or shorten the text",
+                reportcraft_barcode::MIN_MODULE_MM
+            ),
+        )
+    })
+}
+
 /// One finding of `Report::check`, with where it is (`detail.elements[2]`, `groups[0]`…).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
@@ -1246,6 +1263,7 @@ impl Report {
                     out.extend(self.check_formula(&format!("{band_name}.elements[{i}].{what}"), c, columns, no_rows));
                 }
             }
+            out.extend(narrow_barcode(&format!("{band_name}.elements[{i}]"), el));
         }
         out
     }
@@ -1987,6 +2005,21 @@ mod tests {
             ec_level: EcLevel::M,
         };
         assert!(with(fixed("400638133393")).validate().is_ok());
+        // A fixed text is known before rendering: an EAN-13 in 60 mm is wide enough, a long
+        // Code 128 there is not.
+        let narrow = |r: &Report| r.check(None).into_iter().filter(|d| d.message.contains("modules come out")).collect::<Vec<_>>();
+        assert!(narrow(&with(fixed("400638133393"))).is_empty());
+        let long = Content::Barcode {
+            symbology: Symbology::Code128,
+            field: None,
+            text: Some("ORDER-2026-000123456-LYON-WAREHOUSE-B".into()),
+            show_text: true,
+            ec_level: EcLevel::M,
+        };
+        let found = narrow(&with(long));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].location, "detail.elements[0]");
+        assert_eq!(found[0].severity, Severity::Warning);
         assert!(with(fixed("4006381333932")).validate().unwrap_err().to_string().contains("check digit"));
         let neither = Content::Barcode { symbology: Symbology::Qr, field: None, text: None, show_text: true, ec_level: EcLevel::M };
         assert!(with(neither).validate().is_err());

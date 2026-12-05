@@ -53,7 +53,28 @@ pub struct Symbol {
     pub text: String,
 }
 
+/// The narrowest module (bar or square) most printers and scanners handle, in millimetres:
+/// about 3 dots of a 203–300 dpi thermal or laser printer.
+pub const MIN_MODULE_MM: f64 = 0.25;
+
+/// The height of the text printed under a linear barcode, in millimetres.
+pub const TEXT_MM: f64 = 3.5;
+
+/// The height the bars of a barcode `height` mm tall take: less the text under a linear code
+/// that shows it, when there is room for both.
+pub fn bars_height(linear: bool, show_text: bool, height: f64) -> f64 {
+    if linear && show_text && height >= 2.0 * TEXT_MM { height - TEXT_MM } else { height }
+}
+
 impl Symbol {
+    /// The width of one module when the symbol is drawn in a `width` × `height` mm box, as the
+    /// writers draw it: a linear code spreads its modules and quiet zone across the width, a
+    /// matrix code fits a square.
+    pub fn module_mm(&self, width: f64, height: f64) -> f64 {
+        let span = (self.columns + 2 * self.quiet) as f64;
+        if self.rows <= 1 { width / span } else { width.min(height) / ((self.rows + 2 * self.quiet) as f64).max(span) }
+    }
+
     pub fn is_dark(&self, row: usize, column: usize) -> bool {
         column < self.columns && self.modules.get(row * self.columns + column).copied().unwrap_or(false)
     }
