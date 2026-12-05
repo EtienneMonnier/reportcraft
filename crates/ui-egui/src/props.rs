@@ -11,9 +11,10 @@ pub(crate) fn finished(r: &Response) -> bool {
 }
 
 /// The kinds of content the panel can switch between, with a starting value for each.
-const KINDS: &[&str] = &["Text", "Field", "Formula", "Total", "Parameter", "Page number", "Line", "Box", "Image", "Chart", "Cross-tab", "Barcode"];
+const KINDS: &[&str] =
+    &["Text", "Field", "Formula", "Total", "Parameter", "Page number", "Line", "Box", "Image", "Chart", "KPI tile", "Cross-tab", "Barcode"];
 
-fn kind_of(c: &Content) -> &'static str {
+pub(crate) fn kind_of(c: &Content) -> &'static str {
     match c {
         Content::Text { .. } => "Text",
         Content::Field { .. } => "Field",
@@ -29,6 +30,7 @@ fn kind_of(c: &Content) -> &'static str {
         Content::Image { .. } => "Image",
         Content::Subreport { .. } => "Subreport",
         Content::Chart { .. } => "Chart",
+        Content::Kpi { .. } => "KPI tile",
         Content::Crosstab { .. } => "Cross-tab",
     }
 }
@@ -72,6 +74,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             check: false,
         },
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
+        "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,
             category: first_field.to_owned(),
@@ -313,6 +316,34 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 ui.label(tl!("columns"));
                 done |= field_combo(ui, "crosstab columns", columns);
                 done |= ui.checkbox(totals, tl!("totals")).changed();
+            });
+        }
+        Content::Kpi { value, function, label, target, lower_is_better } => {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("kpi function").selected_text(crate::canvas::aggregate_name(*function)).show_ui(ui, |ui| {
+                    for f in [AggregateFn::Sum, AggregateFn::Count, AggregateFn::Avg, AggregateFn::Min, AggregateFn::Max] {
+                        done |= ui.selectable_value(function, f, crate::canvas::aggregate_name(f)).clicked();
+                    }
+                });
+                ui.label(tl!("of"));
+                done |= field_combo(ui, "kpi value", value);
+            });
+            let mut t = label.clone().unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label(tl!("Caption"));
+                done |= finished(&ui.text_edit_singleline(&mut t));
+            });
+            *label = (!t.is_empty()).then_some(t);
+            ui.horizontal(|ui| {
+                let mut has = target.is_some();
+                if ui.checkbox(&mut has, tl!("target")).changed() {
+                    *target = has.then_some(0.0);
+                    done = true;
+                }
+                if let Some(t) = target.as_mut() {
+                    done |= finished(&ui.add(egui::DragValue::new(t).speed(1.0)));
+                    done |= ui.checkbox(lower_is_better, tl!("lower is better")).changed();
+                }
             });
         }
         Content::Chart { chart, category, value, function, title } => {
