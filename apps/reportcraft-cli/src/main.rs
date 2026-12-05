@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|json] [--data-only (xlsx: the detail rows as a table)] [--pages 1-3,5 (some pages only; not xlsx)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--param NAME=VALUE]... (repeat a name for several values) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -281,12 +281,13 @@ fn query_log_text(log: &Json) -> String {
 }
 
 fn render(args: &[String]) -> Result<(), String> {
-    let (mut format, mut out, mut data_only, mut pages) = ("html".to_owned(), None, false, None);
+    let (mut format, mut out, mut data_only, mut pages, mut separator) = ("html".to_owned(), None, false, None, None);
     let (mut s, params, timeout) = load_inputs(args, false, |a, it| {
         match a {
             "--format" => format = flag_value(it, a)?.to_owned(),
             "--data-only" => data_only = true,
             "--pages" => pages = Some(flag_value(it, a)?.to_owned()),
+            "--separator" => separator = Some(flag_value(it, a)?.to_owned()),
             "--out" => out = Some(flag_value(it, a)?.to_owned()),
             other => return Err(format!("unknown option `{other}`")),
         }
@@ -299,6 +300,9 @@ fn render(args: &[String]) -> Result<(), String> {
     if let (Some(p), Some(map)) = (pages, render.as_object_mut()) {
         map.insert("pages".to_owned(), json!(p));
     }
+    if let (Some(sep), Some(map)) = (separator, render.as_object_mut()) {
+        map.insert("separator".to_owned(), json!(sep));
+    }
     if let (Some(t), Some(map)) = (timeout, render.as_object_mut()) {
         map.insert("timeoutSeconds".to_owned(), json!(t));
     }
@@ -307,8 +311,9 @@ fn render(args: &[String]) -> Result<(), String> {
         eprintln!("warning: {w}");
     }
     let file = ["pdf", "xlsx", "docx"].into_iter().find_map(|f| result.get(format!("{f}Base64")).and_then(Json::as_str).map(|b| (f, b)));
-    let body = match (result.get("html").and_then(Json::as_str), file) {
-        (Some(html), _) => html.as_bytes().to_vec(),
+    let text = result.get("html").or_else(|| result.get("csv")).and_then(Json::as_str);
+    let body = match (text, file) {
+        (Some(text), _) => text.as_bytes().to_vec(),
         (_, Some((kind, encoded))) => {
             if out.is_none() && std::io::stdout().is_terminal() {
                 return Err(format!("a {} file isn't printed to a terminal: add `--out FILE.{kind}`", kind.to_uppercase()));

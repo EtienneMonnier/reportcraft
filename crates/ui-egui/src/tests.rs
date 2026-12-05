@@ -93,10 +93,15 @@ fn reports_are_saved_opened_and_exported() {
         assert!(std::fs::metadata(&out).is_ok_and(|m| m.len() > 100), "{format}: {}", d.status());
     }
     let rows = dir.join("rows.xlsx");
-    d.export_rows(&rows);
+    d.export_rows("xlsx", &rows);
     assert!(d.status().starts_with("exported"), "{}", d.status());
     let bytes = std::fs::read(&rows).unwrap_or_default();
     assert!(bytes.starts_with(b"PK") && bytes.windows(13).any(|w| w == b"tables/table1"), "an Excel table inside");
+    let csv = dir.join("rows.csv");
+    d.export_rows("csv", &csv);
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    let text = std::fs::read_to_string(&csv).unwrap_or_default();
+    assert!(text.lines().count() > 1 && text.ends_with("\r\n"), "a header and rows: {text}");
     d.open_report(&dir.join("missing.json"));
     assert!(d.status().contains("missing.json"));
     let _ = std::fs::remove_dir_all(&dir);
