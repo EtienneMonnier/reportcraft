@@ -60,7 +60,13 @@ fn report() -> (Report, RowSet) {
         height_mm: 6.0,
         elements: vec![
             el(0.0, 60.0, Content::Field { field: "item".into() }, None, Align::Left),
-            el(60.0, 30.0, Content::Field { field: "since".into() }, Some(Format::Date { pattern: Some("%d/%m/%Y".into()) }), Align::Left),
+            el(
+                60.0,
+                30.0,
+                Content::Field { field: "since".into() },
+                Some(Format::Date { pattern: Some("%d/%m/%Y".into()), from: None }),
+                Align::Left,
+            ),
             Element {
                 color_formula: Some("IF([amount] < 1240, \"#c00\", \"\")".into()),
                 ..el(90.0, 40.0, Content::Field { field: "amount".into() }, Some(money), Align::Right)

@@ -299,7 +299,7 @@ pub(crate) fn excel_format(format: &Format) -> Option<String> {
             if *symbol_after { format!("#,##0{} \"{symbol}\"", decimals(*d)) } else { format!("\"{symbol}\"#,##0{}", decimals(*d)) }
         }
         Format::Percent { decimals: d } => format!("0{}%", decimals(*d)),
-        Format::Date { pattern } => excel_date(pattern.as_deref().unwrap_or("%Y-%m-%d"))?,
+        Format::Date { pattern, .. } => excel_date(pattern.as_deref().unwrap_or("%Y-%m-%d"))?,
         // Written as the words the report shows.
         Format::Boolean { .. } | Format::Text { .. } => return None,
     })
@@ -364,12 +364,12 @@ mod tests {
         assert_eq!(f(Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true }), "#,##0.00 \"€\"");
         assert_eq!(f(Format::Currency { symbol: "$\"".into(), decimals: 0, symbol_after: false }), "\"$\"#,##0");
         assert_eq!(f(Format::Percent { decimals: 1 }), "0.0%");
-        assert_eq!(f(Format::Date { pattern: Some("%d/%m/%Y %H:%M".into()) }), "dd/mm/yyyy hh:mm");
-        assert_eq!(f(Format::Date { pattern: Some("%-d %B %Y".into()) }), "d mmmm yyyy");
-        assert_eq!(f(Format::Date { pattern: Some("Le %d".into()) }), "\"L\"\"e\" dd");
-        assert_eq!(f(Format::Date { pattern: None }), "yyyy-mm-dd");
-        assert!(excel_format(&Format::Date { pattern: Some("%j".into()) }).is_none(), "day of year: no Excel code");
-        assert!(excel_format(&Format::Date { pattern: Some("%".into()) }).is_none());
+        assert_eq!(f(Format::Date { pattern: Some("%d/%m/%Y %H:%M".into()), from: None }), "dd/mm/yyyy hh:mm");
+        assert_eq!(f(Format::Date { pattern: Some("%-d %B %Y".into()), from: None }), "d mmmm yyyy");
+        assert_eq!(f(Format::Date { pattern: Some("Le %d".into()), from: None }), "\"L\"\"e\" dd");
+        assert_eq!(f(Format::Date { pattern: None, from: None }), "yyyy-mm-dd");
+        assert!(excel_format(&Format::Date { pattern: Some("%j".into()), from: None }).is_none(), "day of year: no Excel code");
+        assert!(excel_format(&Format::Date { pattern: Some("%".into()), from: None }).is_none());
     }
 
     #[test]

@@ -58,7 +58,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] Day and month names in the report's language (`%A`, `%B`, `%a`, `%b`, `%p`)
   - [x] Boolean format (`Yes`/`No`, `Oui`/`Non`) and a text format (upper case, prefix/suffix) (#7)
     - [ ] Typed booleans in XLSX under a yes/no format (today the words, as the report shows them)
-  - [ ] Dates stored as numbers (Unix time, Excel serials) read by the date format
+  - [x] Dates stored as numbers (Unix time, Excel serials) read by the date format: `from` (`unix`, `unix_ms`, `excel`) (#7)
+    - [ ] Time zones: Unix times are shown in UTC (a report time zone, or the viewer's)
 - [x] R2.2 Formula fields (expression language: arithmetic, text, dates, `if`) — decided: Excel-style formulas (`IF`, `SUM`, `ROUND`…, fields as `[table.field]`), the syntax most report users already know; no embedded scripting language (a shared report must not run code) (#8)
   - [x] `TEXT(value, format)` and numbers turned into text in the report's locale (`10,8` in French)
   - [x] Running totals: `RUNNINGSUM([field])` and `RUNNINGCOUNT([field])` over the rows a band summarises, up to the current row (#8)

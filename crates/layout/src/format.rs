@@ -3,7 +3,7 @@
 use chrono::format::{Item, StrftimeItems};
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use reportcraft_core::Value;
-use reportcraft_model::{Format, LocaleStyle, MAX_DECIMALS, TextCase};
+use reportcraft_model::{DateNumber, Format, LocaleStyle, MAX_DECIMALS, TextCase};
 
 /// The text shown for `value`. Without a format, or when the format doesn't apply to the value,
 /// the value is written as it is.
@@ -25,7 +25,7 @@ pub fn write(value: &Value, format: Option<&Format>, locale: &LocaleStyle) -> St
             Some(n) => format!("{}{}%", number(n, *decimals, true, locale), locale.unit_space),
             None => value.to_string(),
         },
-        Format::Date { pattern } => match value {
+        Format::Date { pattern, from } => match from.and_then(|kind| stored_date(value, kind)).map(Value::Text).as_ref().unwrap_or(value) {
             Value::Text(t) => {
                 let pattern = pattern.as_deref().unwrap_or(locale.date_pattern);
                 // A date range parameter (`from..to`) writes both ends.
@@ -54,6 +54,27 @@ pub fn write(value: &Value, format: Option<&Format>, locale: &LocaleStyle) -> St
             format!("{prefix}{text}{suffix}")
         }
     }
+}
+
+/// A date stored as a number (`kind` says how it counts) as ISO text (`2026-12-05`, or with the
+/// time when it has one), in UTC; `None` for a value that isn't a number or a date out of range.
+pub fn stored_date(value: &Value, kind: DateNumber) -> Option<String> {
+    let n = value.as_f64().filter(|n| n.is_finite())?;
+    if matches!(value, Value::Text(_)) {
+        return None;
+    }
+    let at = match kind {
+        DateNumber::Unix => DateTime::from_timestamp_millis((n * 1000.0).round() as i64)?.naive_utc(),
+        DateNumber::UnixMs => DateTime::from_timestamp_millis(n.round() as i64)?.naive_utc(),
+        DateNumber::Excel => {
+            // Day 60 is Excel's 29 February 1900, a day that never was: before it, days count
+            // from 1899-12-31.
+            let base = if n < 61.0 { NaiveDate::from_ymd_opt(1899, 12, 31)? } else { NaiveDate::from_ymd_opt(1899, 12, 30)? };
+            let millis = (n * 86_400_000.0).round() as i64;
+            base.and_hms_opt(0, 0, 0)?.checked_add_signed(chrono::TimeDelta::try_milliseconds(millis)?)?
+        }
+    };
+    Some(if at.time() == chrono::NaiveTime::MIN { at.date().to_string() } else { at.format("%Y-%m-%d %H:%M:%S").to_string() })
 }
 
 /// A value read as true or false: a boolean, 1 or 0, or the text `true`/`false` (any case).
@@ -181,7 +202,7 @@ mod tests {
     #[test]
     fn dates_from_iso_sql_and_rfc3339() {
         let d = |text: &str, pattern: Option<&str>, tag: &str| {
-            write(&Value::Text(text.into()), Some(&Format::Date { pattern: pattern.map(str::to_owned) }), &locale_or_default(tag))
+            write(&Value::Text(text.into()), Some(&Format::Date { pattern: pattern.map(str::to_owned), from: None }), &locale_or_default(tag))
         };
         assert_eq!(d("2026-10-01", None, "fr"), "01/10/2026");
         assert_eq!(d("2026-10-01", None, "en-US"), "10/01/2026");
@@ -196,7 +217,11 @@ mod tests {
     #[test]
     fn day_and_month_names_follow_the_report_language() {
         let d = |pattern: &str, tag: &str| {
-            write(&Value::Text("2026-11-11 15:30:00".into()), Some(&Format::Date { pattern: Some(pattern.into()) }), &locale_or_default(tag))
+            write(
+                &Value::Text("2026-11-11 15:30:00".into()),
+                Some(&Format::Date { pattern: Some(pattern.into()), from: None }),
+                &locale_or_default(tag),
+            )
         };
         let long = "%A %-d %B %Y";
         assert_eq!(d(long, "en"), "Wednesday 11 November 2026");
@@ -210,6 +235,28 @@ mod tests {
         assert_eq!(d("%a %b", "de"), "Mi Nov");
         assert_eq!(d("%B", "xx-YY"), "November", "an unknown locale writes English");
         assert_eq!(d("%I:%M %p", "en-US"), "03:30 PM");
+    }
+
+    #[test]
+    fn dates_stored_as_numbers_are_read_as_they_count() {
+        let date = |from, pattern: &str| Format::Date { pattern: Some(pattern.into()), from: Some(from) };
+        let w = |v: Value, f: &Format| write(&v, Some(f), &locale_or_default("fr"));
+        // 2026-12-05 14:30 UTC, counted three ways.
+        assert_eq!(w(Value::Int(1_796_481_000), &date(DateNumber::Unix, "%d/%m/%Y %H:%M")), "05/12/2026 14:30");
+        assert_eq!(w(Value::Number(1_796_481_000_000.0), &date(DateNumber::UnixMs, "%d/%m/%Y %H:%M")), "05/12/2026 14:30");
+        assert_eq!(w(Value::Number(46361.0 + 14.5 / 24.0), &date(DateNumber::Excel, "%d/%m/%Y %H:%M")), "05/12/2026 14:30");
+        assert_eq!(w(Value::Int(46361), &date(DateNumber::Excel, "%A %-d %B %Y")), "samedi 5 décembre 2026");
+        // Excel's 1900 calendar: day 1 is 1 January 1900, day 59 the 28th of February.
+        assert_eq!(stored_date(&Value::Int(1), DateNumber::Excel).as_deref(), Some("1900-01-01"));
+        assert_eq!(stored_date(&Value::Int(59), DateNumber::Excel).as_deref(), Some("1900-02-28"));
+        assert_eq!(stored_date(&Value::Int(46361), DateNumber::Excel).as_deref(), Some("2026-12-05"), "no time: the date alone");
+        // Text dates still read as dates; text and out-of-range numbers stay as they are.
+        assert_eq!(w(Value::Text("2026-12-05".into()), &date(DateNumber::Unix, "%d/%m/%Y")), "05/12/2026");
+        assert_eq!(w(Value::Text("1796481000".into()), &date(DateNumber::Unix, "%d/%m/%Y")), "1796481000");
+        assert_eq!(w(Value::Number(1e300), &date(DateNumber::Unix, "%d/%m/%Y")), Value::Number(1e300).to_string());
+        assert_eq!(stored_date(&Value::Number(-1e300), DateNumber::Excel), None);
+        // Without `from`, a number is a number.
+        assert_eq!(write(&Value::Int(46361), Some(&Format::Date { pattern: None, from: None }), &locale_or_default("en")), "46361");
     }
 
     #[test]
@@ -248,7 +295,7 @@ mod tests {
         let en = locale_or_default("en");
         assert_eq!(write(&Value::Text("n/a".into()), Some(&n), &en), "n/a");
         assert_eq!(write(&Value::Null, Some(&n), &en), "");
-        assert_eq!(write(&Value::Int(3), Some(&Format::Date { pattern: None }), &en), "3");
+        assert_eq!(write(&Value::Int(3), Some(&Format::Date { pattern: None, from: None }), &en), "3");
         assert_eq!(write(&Value::Number(2.5), None, &en), "2.5");
     }
 }

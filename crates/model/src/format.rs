@@ -33,9 +33,12 @@ pub enum Format {
         decimals: u8,
     },
     /// A date or date-time, with a `strftime`-style pattern (`%d/%m/%Y`), or the locale's date.
+    /// Dates come as ISO text; with `from`, a number is read as a date stored that way.
     Date {
         #[serde(default)]
         pattern: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<DateNumber>,
     },
     /// `Yes` or `No` in the report's language (`Oui`/`Non` in French), or the texts given, for a
     /// true or false value: a boolean, 1 or 0, `true` or `false`.
@@ -55,6 +58,18 @@ pub enum Format {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         suffix: String,
     },
+}
+
+/// How a date stored as a number counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DateNumber {
+    /// Seconds since 1970-01-01 00:00 UTC (Unix time).
+    Unix,
+    /// Milliseconds since 1970-01-01 00:00 UTC (JavaScript, Java).
+    UnixMs,
+    /// Days since 1899-12-30, the fraction being the time of day (Excel, LibreOffice, OLE dates).
+    Excel,
 }
 
 /// The case a text format writes letters in.

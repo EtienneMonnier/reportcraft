@@ -8,7 +8,7 @@
 mod format;
 mod params;
 
-pub use format::{Format, LOCALES, LocaleStyle, MAX_DECIMALS, MAX_FORMAT_TEXT, TextCase, locale_or_default, locale_style};
+pub use format::{DateNumber, Format, LOCALES, LocaleStyle, MAX_DECIMALS, MAX_FORMAT_TEXT, TextCase, locale_or_default, locale_style};
 pub use params::{MAX_VALUES, ParamType, ParamValue, Parameter, resolve as resolve_parameters};
 
 pub use reportcraft_barcode::{EcLevel, Symbology};
@@ -881,7 +881,7 @@ impl Report {
                 if el.format.as_ref().is_some_and(|f| !f.texts_are_valid()) {
                     return Err(Error::Invalid(format!("{name}: a format's texts are at most {MAX_FORMAT_TEXT} characters")));
                 }
-                if let Some(Format::Date { pattern: Some(p) }) = &el.format
+                if let Some(Format::Date { pattern: Some(p), .. }) = &el.format
                     && !date_pattern_is_valid(p)
                 {
                     return Err(Error::Invalid(format!("{name}: date pattern `{p}` is not valid")));
@@ -909,7 +909,16 @@ fn format_misfit(format: &Format, column: &Column) -> Option<String> {
     if matches!(format, Format::Boolean { .. }) && column.field_type == FieldType::Number {
         return Some(format!("`{field}` is not true or false: the yes/no format won't apply"));
     }
-    None
+    let numeric = matches!(column.field_type, FieldType::Number | FieldType::Integer);
+    match format {
+        Format::Date { from: None, .. } if numeric => {
+            Some(format!("`{field}` is a number: say how it stores dates (`from`: unix, unix_ms or excel), or the date format won't apply"))
+        }
+        Format::Date { from: Some(_), .. } if column.field_type == FieldType::Text => {
+            Some(format!("`{field}` holds text: `from` reads dates stored as numbers, text dates are read as they are"))
+        }
+        _ => None,
+    }
 }
 
 impl Report {
@@ -1452,7 +1461,7 @@ mod tests {
         let found = r.check(Some(&columns));
         assert!(found.iter().any(|d| d.location == "locale" && d.severity == Severity::Warning));
         assert!(found.iter().any(|d| d.message.contains("number format won't apply")));
-        r.detail.elements = vec![el(Content::Text { text: "x".into() }, Format::Date { pattern: Some("%Q".into()) })];
+        r.detail.elements = vec![el(Content::Text { text: "x".into() }, Format::Date { pattern: Some("%Q".into()), from: None })];
         assert!(r.validate().is_err(), "unknown strftime directive");
         r.detail.elements = vec![el(Content::Text { text: "x".into() }, Format::Percent { decimals: 11 })];
         assert!(r.validate().is_err(), "too many decimals");
@@ -1463,6 +1472,15 @@ mod tests {
         let found = r.check(Some(&[Column { name: "rate".into(), field_type: FieldType::Number }]));
         assert!(found.iter().any(|d| d.message.contains("yes/no format won't apply")), "{found:?}");
         assert!(r.check(Some(&[Column { name: "rate".into(), field_type: FieldType::Bool }])).iter().all(|d| !d.message.contains("yes/no")));
+        // Dates stored as numbers need `from`; text dates don't.
+        r.detail.elements = vec![el(Content::Field { field: "at".into() }, Format::Date { pattern: None, from: None })];
+        let at = |t| [Column { name: "at".into(), field_type: t }];
+        assert!(r.check(Some(&at(FieldType::Integer))).iter().any(|d| d.message.contains("`from`: unix")));
+        assert!(r.check(Some(&at(FieldType::Text))).iter().all(|d| !d.message.contains("`from`")));
+        r.detail.elements = vec![el(Content::Field { field: "at".into() }, Format::Date { pattern: None, from: Some(DateNumber::Unix) })];
+        assert!(r.check(Some(&at(FieldType::Integer))).iter().all(|d| !d.message.contains("`from`")));
+        assert!(r.check(Some(&at(FieldType::Text))).iter().any(|d| d.message.contains("holds text")));
+        assert_eq!(serde_json::to_value(&r.detail.elements[0].format).unwrap()["from"], "unix");
         let read: Format = serde_json::from_str(r#"{"kind": "text", "case": "title", "suffix": " kg"}"#).unwrap();
         assert_eq!(read, Format::Text { case: Some(TextCase::Title), prefix: String::new(), suffix: " kg".into() });
         assert_eq!(serde_json::to_string(&Format::Boolean { true_text: None, false_text: None }).unwrap(), r#"{"kind":"boolean"}"#);

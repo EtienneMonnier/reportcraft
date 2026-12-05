@@ -1290,3 +1290,23 @@ today's must start at the fourth, or the sheet is wasted.
   always a typo (a sheet of 24 asked to skip 42).
 - In a single-column report it leaves N rows' room at the top: harmless, and right for a roll of
   label sheets one label wide.
+
+## Dates stored as numbers (R2.1)
+
+Many databases keep dates as numbers: SQLite applications and logs as Unix seconds, JavaScript
+and Java as milliseconds, spreadsheets imported into a database as Excel serials. The date format
+read only ISO text, so those columns printed as `1796481000`.
+
+- How a number counts can't be guessed (46361 is a plausible Unix time and an Excel date 1970 and
+  2026 apart), so the date format says it: `from: "unix" | "unix_ms" | "excel"`. Without it a
+  number stays a number, as before, and `report.validate` warns on a numeric column; with it on a
+  text column, it warns that text dates are read as they are.
+- The number becomes the ISO date it stands for before anything else, so the pattern, the
+  language's names and the writers all see an ordinary date: XLSX gets a real date cell, the
+  data-only CSV the ISO text. A time of exactly midnight gives the date alone.
+- Unix times are in UTC. A report time zone (or the viewer's) is on the roadmap; until then an
+  Odoo-style UTC datetime and a Unix time print the same way.
+- Excel's 1900 calendar has a 29 February 1900 (day 60) that never was: days before it count
+  from 1899-12-31, days after from 1899-12-30, so both 1 January 1900 and today come out right;
+  day 60 itself prints as 1 March.
+- Values out of chrono's range (1e300) stay as they are rather than failing the render.
