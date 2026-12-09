@@ -255,7 +255,8 @@ Anything marked **decision** waits for a maintainer.
     - [x] Slicers: an element listing a field's values over all the data, the kept ones ticked; filters applied after named formulas, `--filter` in the CLI (#23)
     - [x] DOCX: texts the line flow would push down (dashboards: tiles, slicers, legends side by side) placed as frames (`w:framePr`) (#23)
     - [ ] Slicers as a drop-down or a date range; a "(blank)" line for empty values
-    - [ ] A dashboard page: one page fitted to its content, no paper size
+    - [x] A dashboard page: one page fitted to its content, no paper size (#23)
+      - [ ] A width fitted to the content too, and a designer canvas that shows the page's height
     - [x] Highlighting: a report-level chart whose category is filtered shows every category, the left-out ones faded (#23)
     - [ ] Filters saved with a view (bookmarks), and interactive in HTML exports
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)

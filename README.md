@@ -6,8 +6,8 @@ in the spirit of Crystal Reports and Power BI.** Built to sit beside the ArtCraf
 
 > Status: **pre-alpha**. Paginated reports from CSV, SQLite, PostgreSQL or SQL Server data, with Excel-style
 > formulas, to HTML, PDF, XLSX and DOCX work today. The designer edits and previews them, and
-> dashboards are taking shape: charts, cross-tabs, KPI tiles and slicers, filtered by a click in the
-> preview (next steps on the [roadmap](docs/ROADMAP.md)).
+> dashboards are taking shape: charts, cross-tabs, KPI tiles and slicers on a page fitted to its
+> content, filtered by a click in the preview (next steps on the [roadmap](docs/ROADMAP.md)).
 
 ## Try it
 
