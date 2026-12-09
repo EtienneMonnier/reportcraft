@@ -1676,3 +1676,56 @@ fn filtered_dashboard() {
     .unwrap();
     check_doc("filtered_dashboard", &doc);
 }
+
+/// A dashboard on a page fitted to its content (R5.1): A4 landscape wide, as tall as its title,
+/// its tiles and chart, and the page footer right below them.
+#[test]
+fn fitted_dashboard() {
+    let block = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        ..el(0.0, 0.0, content, TextStyle::default())
+    };
+    let kpi = |value: &str, function, label: &str| Content::Kpi {
+        value: value.into(),
+        function,
+        label: Some(label.into()),
+        target: None,
+        lower_is_better: false,
+    };
+    let mut r = Report::new("Fitted dashboard");
+    r.page = reportcraft_model::PageSetup {
+        fit_to_content: true,
+        margin_mm: 10.0,
+        ..reportcraft_model::PageSetup::paper(reportcraft_model::Paper::A4, reportcraft_model::Orientation::Landscape)
+    };
+    r.report_header = Band {
+        height_mm: 72.0,
+        elements: vec![
+            block(0.0, 0.0, 120.0, 8.0, Content::Text { text: "Rentals".into() }),
+            block(0.0, 11.0, 60.0, 24.0, kpi("amount", AggregateFn::Sum, "Revenue")),
+            block(0.0, 40.0, 60.0, 24.0, kpi("item", AggregateFn::Count, "Rentals")),
+            block(
+                66.0,
+                11.0,
+                211.0,
+                60.0,
+                Content::Chart {
+                    chart: reportcraft_model::ChartKind::Bar,
+                    category: "branch".into(),
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    title: None,
+                },
+            ),
+        ],
+        ..Band::default()
+    };
+    if let Some(title) = r.report_header.elements.first_mut() {
+        title.style = TextStyle { size_pt: 16.0, bold: true, ..TextStyle::default() };
+    }
+    r.page_footer = Band { height_mm: 6.0, elements: vec![block(0.0, 1.0, 40.0, 5.0, Content::PageNumber)], ..Band::default() };
+    check("fitted_dashboard", &r, &rentals(24), &Params::new());
+}

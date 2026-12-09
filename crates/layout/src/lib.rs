@@ -227,7 +227,53 @@ pub fn render_view(
     let all = computed.as_ref().unwrap_or(rows);
     let kept = filtered(all, filters);
     let ctx = Context { datasets, params, cancel, files, depth: 0, filters, all: Some(all) };
-    Ok(run_paged(report, kept.as_ref().unwrap_or(all), &ctx)?.into_document())
+    let rows = kept.as_ref().unwrap_or(all);
+    if report.page.fit_to_content {
+        return fitted_page(report, rows, &ctx);
+    }
+    Ok(run_paged(report, rows, &ctx)?.into_document())
+}
+
+/// Tallest page a page fitted to its content grows to: the largest page `Report::validate` allows.
+const FITTED_PAGE_MAX_MM: f64 = 5_000.0;
+
+/// Lays out a report whose page fits its content (a dashboard): one page as wide as the report's,
+/// without page breaks, as tall as its bands with the page footer right below the last one.
+/// Content taller than 5 m is cut into pages of 5 m, with a warning.
+fn fitted_page(report: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<Document> {
+    let (width_mm, _) = report.page.size();
+    let page = reportcraft_model::PageSetup {
+        paper: None,
+        orientation: reportcraft_model::Orientation::Portrait,
+        width_mm,
+        height_mm: FITTED_PAGE_MAX_MM,
+        ..report.page
+    };
+    let groups = report.groups.iter().map(|g| reportcraft_model::Group { page_break_before: false, ..g.clone() }).collect();
+    let mut tall = Report { page, groups, ..report.clone() };
+    for (name, _) in report.bands() {
+        if let Some(band) = tall.band_mut(&name) {
+            band.page_break_before_if = None;
+            band.page_break_after_if = None;
+            band.rows_per_page = None;
+        }
+    }
+    // Measured without the page footer, which then goes right below the content.
+    let bare = Report { page_footer: Band::default(), ..tall.clone() };
+    let measured = run(&bare, rows, ctx, Some(vec![1]))?;
+    if measured.pages.len() > 1 {
+        let mut w = run_paged(&tall, rows, ctx)?;
+        w.warnings.push(format!("The content is taller than {} m: it is cut into pages of that height.", FITTED_PAGE_MAX_MM / 1000.0));
+        return Ok(w.into_document());
+    }
+    let height_mm = measured.content_bottom + tall.page_footer.height_mm + tall.page.margin_mm;
+    let short = Report { page: reportcraft_model::PageSetup { height_mm, ..tall.page }, ..tall };
+    if short.page_footer.is_empty() {
+        let mut doc = measured.into_document();
+        doc.height_mm = height_mm;
+        return Ok(doc);
+    }
+    Ok(run(&short, rows, ctx, Some(vec![1]))?.into_document())
 }
 
 /// Lays the report out; again, with the page counts the first layout found, when a formula
@@ -300,6 +346,7 @@ pub fn render_continuous_view(
         columns: 1,
         column_gap_mm: 0.0,
         column_order: reportcraft_model::ColumnOrder::Down,
+        fit_to_content: false,
     };
     let groups = report
         .groups
@@ -555,6 +602,7 @@ fn subreport_report(child: &Report, width_mm: f64) -> Report {
         columns: 1,
         column_gap_mm: 0.0,
         column_order: reportcraft_model::ColumnOrder::Down,
+        fit_to_content: false,
     };
     Report { page, page_header: Band::default(), page_footer: Band::default(), ..child.clone() }
 }
@@ -902,6 +950,8 @@ struct Writer<'a> {
     /// Embedded pictures cut to their box (`ImageFit::Cover`), by element and box width: cut once
     /// per render, not once per row.
     covers: HashMap<(usize, u64), Option<Picture>>,
+    /// The lowest point the bands reached on the page last finished, above its page footer.
+    content_bottom: f64,
 }
 
 impl<'a> Writer<'a> {
@@ -948,6 +998,7 @@ impl<'a> Writer<'a> {
             warnings: Vec::new(),
             narrow_barcodes: std::collections::HashSet::new(),
             covers: HashMap::new(),
+            content_bottom: 0.0,
         }
     }
 
@@ -1022,6 +1073,7 @@ impl<'a> Writer<'a> {
     }
 
     fn finish_page(&mut self) -> Result<()> {
+        self.content_bottom = self.y.max(self.column_bottom);
         self.y = self.body_bottom();
         let report = self.report;
         // The page footer reads the last row drawn on the page (or before it, on a page that
@@ -2222,6 +2274,57 @@ mod tests {
         r.page_header.visible_if = Some("[branch] = \"Paris\"".into());
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(texts(&doc).iter().filter(|t| *t == "Paris").count(), 3, "Paris's pages only: two headers and the group footer");
+    }
+
+    #[test]
+    fn a_fitted_page_is_as_tall_as_its_content() {
+        let band = |h: f64, content: Content| Band { height_mm: h, elements: vec![el(content)], ..Band::default() };
+        let mut r = Report::new("t");
+        r.page = reportcraft_model::PageSetup {
+            fit_to_content: true,
+            margin_mm: 10.0,
+            ..reportcraft_model::PageSetup::paper(reportcraft_model::Paper::A4, reportcraft_model::Orientation::Landscape)
+        };
+        r.page_header = band(10.0, Content::Text { text: "Sales".into() });
+        r.detail = band(20.0, Content::Field { field: "amount".into() });
+        // Page breaks of every kind are ignored: one page.
+        r.detail.page_break_after_if = Some("TRUE".into());
+        r.detail.rows_per_page = Some(1);
+        r.report_footer = band(15.0, Content::Text { text: "End".into() });
+        r.report_footer.page_break_before_if = Some("TRUE".into());
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: true,
+            header: Band::default(),
+            footer: Band::default(),
+            restart_page_numbers: false,
+            min_rows: None,
+        });
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(doc.pages.len(), 1);
+        assert_eq!(doc.width_mm, 297.0, "the paper's width");
+        // Margin, header, three rows, report footer, margin.
+        assert!((doc.height_mm - (10.0 + 10.0 + 60.0 + 15.0 + 10.0)).abs() < 1e-9, "{}", doc.height_mm);
+        assert_eq!(texts(&doc), ["Sales", "10", "2.5", "5", "End"]);
+
+        // The page footer goes right below the last band.
+        r.page_footer = band(5.0, Content::PageNumber);
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(doc.pages.len(), 1);
+        assert!((doc.height_mm - 110.0).abs() < 1e-9, "{}", doc.height_mm);
+        let footer = doc.pages.iter().flat_map(|p| &p.items).last().unwrap();
+        assert!((footer.y_mm - 95.0).abs() < 1e-9, "{}", footer.y_mm);
+        assert!(footer.text.starts_with('1'), "{}", footer.text);
+        assert!(doc.warnings.is_empty());
+
+        // Taller than 5 m: cut into pages of 5 m.
+        let many = RowSet { rows: (0..300).map(|i| vec![Value::Text("Lyon".into()), Value::Number(f64::from(i))]).collect(), ..rows() };
+        let doc = layout(&r, &many, &Params::new()).unwrap();
+        assert_eq!(doc.pages.len(), 2);
+        assert_eq!(doc.height_mm, FITTED_PAGE_MAX_MM);
+        assert_eq!(doc.warnings.len(), 1);
     }
 
     #[test]

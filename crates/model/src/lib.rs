@@ -163,6 +163,10 @@ pub struct PageSetup {
     /// bands, then the next row (labels); group headers and footers start a new row.
     #[serde(default, skip_serializing_if = "ColumnOrder::is_down")]
     pub column_order: ColumnOrder,
+    /// One page as tall as its content (a dashboard): the width is the paper's or `width_mm`,
+    /// the height and the page breaks are ignored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fit_to_content: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -271,6 +275,7 @@ impl Default for PageSetup {
             columns: 1,
             column_gap_mm: 0.0,
             column_order: ColumnOrder::Down,
+            fit_to_content: false,
         }
     }
 }
@@ -853,6 +858,9 @@ impl Report {
         }
         if p.columns == 0 || p.columns > MAX_COLUMNS {
             return Err(Error::Invalid(format!("columns must be between 1 and {MAX_COLUMNS}")));
+        }
+        if p.fit_to_content && p.columns > 1 {
+            return Err(Error::Invalid("a page fitted to its content has one column".into()));
         }
         if p.column_width() <= 0.0 {
             return Err(Error::Invalid("the column gap leaves no room for the columns".into()));
@@ -1763,6 +1771,12 @@ mod tests {
         r.page.columns = 4;
         r.page.column_gap_mm = 100.0;
         assert!(r.validate().is_err(), "the gap leaves no room");
+        r.page = PageSetup { fit_to_content: true, columns: 2, ..PageSetup::default() };
+        assert!(r.validate().is_err(), "a fitted page has one column");
+        r.page.columns = 1;
+        assert!(r.validate().is_ok());
+        assert_eq!(serde_json::to_value(r.page).unwrap()["fit_to_content"], true);
+        assert!(serde_json::to_value(PageSetup::default()).unwrap().get("fit_to_content").is_none(), "left out when off");
     }
 
     #[test]

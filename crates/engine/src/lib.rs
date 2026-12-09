@@ -245,6 +245,20 @@ mod tests {
     }
 
     #[test]
+    fn a_page_fitted_to_its_content_renders_as_one_page() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        s.execute("report.setProperties", &json!({"page": {"fit_to_content": true}})).unwrap();
+        let doc = s.execute("report.render", &json!({"format": "json"})).unwrap();
+        let doc: reportcraft_layout::Document = serde_json::from_value(doc).unwrap();
+        assert_eq!(doc.pages.len(), 1);
+        assert_eq!(doc.width_mm, 210.0);
+        let bottom = doc.pages.iter().flat_map(|p| &p.items).map(|i| i.y_mm + i.height_mm).fold(0.0, f64::max);
+        assert!(bottom <= doc.height_mm && doc.height_mm - bottom < 20.0, "{bottom} in {}", doc.height_mm);
+        assert!(s.execute("report.setProperties", &json!({"page": {"fit_to_content": true, "columns": 2}})).is_err(), "one column");
+    }
+
+    #[test]
     fn renders_pdf_as_base64_with_the_fonts_used() {
         if let Err(e) = reportcraft_pdf::Fonts::find() {
             assert!(std::env::var_os("CI").is_none(), "no font on CI: {e}");
@@ -961,6 +975,9 @@ mod tests {
         assert!(s.report.page_header.hide_on_first_page);
         s.execute("report.setProperties", &json!({"title": "Rentals", "locale": "fr", "page": {"orientation": "landscape"}})).unwrap();
         assert_eq!((s.report.title.as_str(), s.report.locale.as_str(), s.report.page.size().0), ("Rentals", "fr", 297.0));
+        s.execute("report.setProperties", &json!({"page": {"fit_to_content": true}})).unwrap();
+        assert!(s.report.page.fit_to_content && s.report.page.orientation == reportcraft_model::Orientation::Landscape, "the rest of the page kept");
+        s.execute("report.setProperties", &json!({"page": {"fit_to_content": false}})).unwrap();
         // An edit that would break the report changes nothing.
         let before = s.report.clone();
         for (id, params) in [

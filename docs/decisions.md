@@ -1681,3 +1681,33 @@ next, and no context. Power BI highlights that visual instead.
   first try compared the number of rows summarised with the report's, which a group footer meets
   when one group is left; a test pins that case.
 - Picks are unchanged, so a click on a faded bar sets the filter to it (or adds it with Ctrl).
+
+## Pages fitted to their content (R5.1)
+
+A dashboard is one screen of tiles and charts, not a sheet of A4: printed on a page as tall as
+the paper, it leaves half the page blank, and a PDF of it sent by mail looks like a form left
+unfinished. Power BI's pages have a size of their own for the same reason.
+
+- `PageSetup::fit_to_content`, a plain switch saved only when on: old files read unchanged, no
+  format version. The width stays the paper's (or `width_mm`, turned by the orientation), since
+  the bands' elements are placed against it; only the height is fitted. Fitting the width to the
+  elements as well is left for later.
+- The layout lays the report out twice: once without the page footer, on a page of 5 m, to
+  measure where the last band ends (`Writer::content_bottom`, the lowest point reached before the
+  footer); then, when there is a page footer, again on a page of exactly that height plus the
+  footer and the bottom margin, so the footer is drawn where it always is, at the bottom of the
+  page, with its page totals and page number. Moving the footer's items after one layout would
+  have needed to tell them apart from the bands' items. Without a footer the first layout is the
+  answer, its height cut down. The comparisons' existing 1e-9 mm tolerance keeps the last band on
+  the page; a slack of 0.01 mm was tried first and showed as a footer 0.01 mm lower than measured.
+- Page breaks are ignored (a group's `page_break_before`, a band's `page_break_before_if`,
+  `page_break_after_if` and `rows_per_page`): "one page" is the point. Columns are refused by
+  `Report::validate` rather than ignored: on an endless page the first column never ends, and a
+  silent change of layout would surprise more than an error.
+- 5 m is the largest page `Report::validate` allows (and a little under PDF's own limit of
+  200 inches). Content taller than that (a detail band over thousands of rows) is cut into
+  pages of 5 m with a warning rather than refused: the preview of a report must not fail because
+  someone ticked a box on a long list.
+- The designer's canvas still draws bands, not the page, so it needs nothing; the preview, the
+  exports and printing read the document's size. Printing a fitted page on a printer is left to
+  the system's dialog (`--fit` scales it to the paper).

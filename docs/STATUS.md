@@ -1,6 +1,6 @@
 # Status
 
-> **Last updated:** 2026-12-05 · Stage: foundation (pre-alpha)
+> **Last updated:** 2026-12-09 · Stage: foundation (pre-alpha)
 
 ## Works
 - Report definitions in JSON, validated, with a format version.
@@ -115,6 +115,12 @@
 - Highlighting: a chart of the report header or footer whose category the viewer filters on keeps
   every category, over the rows the other filters keep, and fades those its filter leaves out (as
   Power BI highlights the visual a filter was picked from); the rest of the report stays filtered.
+- Dashboard pages: `"fit_to_content": true` in the page setup (Report ▸ "One page as tall as its
+  content" in the designer, `report.setProperties`) lays the report out on one page as wide as its
+  paper or custom width and as tall as its bands, the page footer right below the last one; page
+  breaks of every kind are ignored and the page has one column. The PDF, DOCX and HTML exports
+  and the preview take that page size. Content taller than 5 m is cut into pages of 5 m, with a
+  warning.
 - Cross-tabs (`"kind": "crosstab"`): one line per value of a field, one column per value of
   another (ascending, at most 40 columns), each cell a field totalled over its rows, totals on the
   right and at the bottom, in the element's format; cells stay numbers in XLSX. They fit their
@@ -371,7 +377,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 354 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 25 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 357 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 26 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

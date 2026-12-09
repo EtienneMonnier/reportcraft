@@ -1084,6 +1084,7 @@ impl Designer {
                 paper: r.page.paper.map_or_else(|| "custom".to_owned(), |p| format!("{p:?}")),
                 landscape: r.page.orientation == reportcraft_model::Orientation::Landscape,
                 margin_mm: r.page.margin_mm,
+                fit_to_content: r.page.fit_to_content,
             })),
         };
         if draft.is_none() {
@@ -1124,7 +1125,7 @@ impl Designer {
                 ui.heading(tl!("Report"));
                 ui.label(tl!("Click an element or a band's name to edit it; drag fields from the list onto a band."));
                 props::report(ui, r).then(|| {
-                    let mut page = json!({"orientation": if r.landscape { "landscape" } else { "portrait" }, "margin_mm": r.margin_mm});
+                    let mut page = json!({"orientation": if r.landscape { "landscape" } else { "portrait" }, "margin_mm": r.margin_mm, "fit_to_content": r.fit_to_content});
                     if r.paper != "custom" {
                         page["paper"] = json!(r.paper);
                     }

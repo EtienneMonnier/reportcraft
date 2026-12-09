@@ -709,6 +709,8 @@ pub(crate) struct ReportDraft {
     pub paper: String,
     pub landscape: bool,
     pub margin_mm: f64,
+    /// One page as tall as its content (a dashboard).
+    pub fit_to_content: bool,
 }
 
 /// The report editor; `true` when an edit is finished.
@@ -734,5 +736,9 @@ pub(crate) fn report(ui: &mut Ui, r: &mut ReportDraft) -> bool {
         done |= ui.checkbox(&mut r.landscape, tl!("landscape")).changed();
         done |= length(ui, "margins", &mut r.margin_mm);
     });
+    done |= ui
+        .checkbox(&mut r.fit_to_content, tl!("One page as tall as its content"))
+        .on_hover_text(tl!("For a dashboard: no paper height and no page breaks; the page footer goes right below the last band."))
+        .changed();
     done
 }
