@@ -59,6 +59,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
             shape: None,
             cell,
             pick,
+            chart: None,
         });
     };
     let number = |v: Value, bold: bool| {
@@ -125,6 +126,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
         shape: Some(Shape::Line { thickness_mm: 0.2, color: "#888888".into() }),
         cell: None,
         pick: None,
+        chart: None,
     };
     let height = last as f64 * line_mm;
     items.push(Item {
@@ -137,6 +139,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
         shape: Some(Shape::Rect { border_mm: 0.2, border_color: "#888888".into(), fill: None }),
         cell: None,
         pick: None,
+        chart: None,
     });
     items.push(rule(x0, y0 + line_mm, width, 0.0));
     items.push(rule(x0 + first, y0, 0.0, height));

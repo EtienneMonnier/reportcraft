@@ -65,8 +65,9 @@
   anchored behind the text at their place (JPEG converted to PNG; diagonal lines are left out with a
   warning). Both open in GridCraft and WordCraft; the same report gives the same file. XLSX places
   images and barcodes as pictures anchored on the row of the line they stand beside (in a column
-  of their own, the row grown to their height, text beside them centred) and leaves lines, boxes
-  and charts out with a warning.
+  of their own, the row grown to their height, text beside them centred), makes each chart a
+  native Excel chart placed the same way (see Charts), and leaves lines and boxes out with a
+  warning.
 - A "data only" XLSX (`"dataOnly": true` with `"format": "xlsx"`, `render --format xlsx
   --data-only`, File ▸ Export Excel (data only)… in the designer): the detail rows alone, as an Excel table (header row with filters, banded rows,
   header frozen) for further analysis. Columns: the group fields (unless the detail shows them),
@@ -94,8 +95,12 @@
   in the designer's properties ("Bold if").
 - Charts (`"kind": "chart"`): bars, a line or a pie of a field totalled (sum, count, average,
   min, max) by category over the rows the band summarises, with a title, values in the element's
-  format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview
-  (XLSX leaves them out with a warning); inserted and edited in the designer. Bars and lines take
+  format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview;
+  in XLSX, native Excel charts (columns, stacked columns, lines with markers, pies with their
+  shares) in the colours, format, scale, legend and data labels drawn, read from their totals
+  written on a sheet of their own ("Chart data", named in the report's language: a table per
+  chart, its title, the category and series as headings, the totals typed in the chart's
+  format), the parts a highlighted chart fades in their faded colour; inserted and edited in the designer. Bars and lines take
   a value scale (`axis`, on for charts drawn in the designer): round steps (1, 2, 2.5 or 5 times a
   power of ten, at least 6 mm apart) written in the chart's number, currency or percent format
   with the decimals the step needs, a light gridline across at each, below zero too; the totals
@@ -389,7 +394,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 369 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 28 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 371 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 28 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

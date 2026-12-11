@@ -170,6 +170,7 @@ fn the_preview_fits_the_page_to_the_panel() {
         margin_mm: 15.0,
         pages: Vec::new(),
         warnings: Vec::new(),
+        locale: String::new(),
     };
     assert!((preview::scale_for(&doc, 420.0) - 2.0).abs() < 1e-6);
     let flat = reportcraft_layout::Document { width_mm: 0.0, ..doc };
@@ -896,6 +897,7 @@ fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
         shape: Some(reportcraft_layout::Shape::Polygon { points: vec![[10.0, 10.0], [20.0, 10.0], [10.0, 20.0]], fill: "#000".into() }),
         cell: None,
         pick: Some(reportcraft_layout::Pick { field: "f".into(), value: "v".into() }),
+        chart: None,
     };
     let items = [wedge];
     assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(13.0, 13.0), 1.0).is_some());

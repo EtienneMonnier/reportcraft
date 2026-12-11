@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use reportcraft_core::{Column, FieldType, RowSet, Value};
 use reportcraft_engine::sample;
-use reportcraft_layout::{Document, Params, Shape, layout};
+use reportcraft_layout::{ChartData, ChartPart, Document, Params, Shape, layout};
 use reportcraft_model::{AggregateFn, Align, Band, Content, Element, Flow, Format, Group, Report, SortKey, TextStyle};
 
 /// The snapshot text of a document: one header line per page, one line per item.
@@ -19,6 +19,10 @@ fn snapshot(doc: &Document) -> String {
     for (i, page) in doc.pages.iter().enumerate() {
         let _ = writeln!(out, "page {} ({} items)", i + 1, page.items.len());
         for it in &page.items {
+            if let Some(ChartPart::Frame(chart)) = &it.chart {
+                let _ = writeln!(out, "  {:>7.2} {:>7.2} {:>6.2}x{:<5.2} {}", it.x_mm, it.y_mm, it.width_mm, it.height_mm, chart_frame(chart));
+                continue;
+            }
             if let Some(shape) = &it.shape {
                 let what = match shape {
                     Shape::Line { thickness_mm, color } => format!("line {thickness_mm:.2}mm {color}"),
@@ -65,6 +69,23 @@ fn snapshot(doc: &Document) -> String {
                 let _ = writeln!(out, "          colour {} on {}", c(it.style.color), c(it.style.background));
             }
         }
+    }
+    out
+}
+
+/// A chart's frame: what it is, then each category's totals and colours, one line each.
+fn chart_frame(c: &ChartData) -> String {
+    let flags = [(c.axis, "axis"), (c.values, "values"), (c.stacked, "stacked")].iter().filter(|f| f.0).map(|f| f.1).collect::<Vec<_>>();
+    let mut out = format!("chart {:?} of {:?} by {:?}", c.kind, c.value, c.category);
+    if let Some(field) = &c.series_field {
+        let series: Vec<String> = c.series.iter().zip(&c.series_colours).map(|(s, colour)| format!("{s:?} {colour}")).collect();
+        let _ = write!(out, " and {field:?} [{}]", series.join(", "));
+    }
+    let _ = write!(out, " [{}] title {:?}", flags.join(" "), c.title.as_deref().unwrap_or(""));
+    for ((name, totals), colours) in c.categories.iter().zip(&c.totals).zip(&c.colours) {
+        let cells: Vec<String> =
+            totals.iter().zip(colours).map(|(t, colour)| format!("{} {colour}", t.map_or("-".into(), |t| format!("{t:.2}")))).collect();
+        let _ = write!(out, "\n                                 {name:?}: {}", cells.join(", "));
     }
     out
 }

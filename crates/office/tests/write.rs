@@ -308,13 +308,22 @@ fn docx_writes_a_dashboard_page_with_frames_and_keeps_reports_flowing() {
         shape: None,
         cell: None,
         pick: None,
+        chart: None,
     };
     // A 40 pt total at 20 mm (ending near 37 mm) beside a slicer's lines at 22, 27 and 32 mm: a
     // flow would push the lines below the total.
     let dashboard = Page { items: vec![text(60.0, 20.0, 40.0, "2 480,50"), text(10.0, 22.0, 10.0, "Annecy"), text(10.0, 27.0, 10.0, "Lyon")] };
     // A title set a little tight over its subtitle (pushed less than 2 mm) stays a flow.
     let report = Page { items: vec![text(10.0, 10.0, 18.0, "Rentals"), text(10.0, 16.0, 10.0, "October")] };
-    let doc = |pages| Document { title: "t".into(), width_mm: 210.0, height_mm: 297.0, margin_mm: 10.0, pages, warnings: Vec::new() };
+    let doc = |pages| Document {
+        title: "t".into(),
+        width_mm: 210.0,
+        height_mm: 297.0,
+        margin_mm: 10.0,
+        pages,
+        warnings: Vec::new(),
+        locale: String::new(),
+    };
     let xml = part(&to_docx(&doc(vec![report.clone(), dashboard]), &Cancel::default()).unwrap().bytes, "word/document.xml");
     // The dashboard's three texts are frames placed from the page's corner; the report's are not.
     assert_eq!(xml.matches("<w:framePr").count(), 3, "{xml}");
@@ -498,4 +507,115 @@ fn xlsx_places_pictures_and_barcodes_on_their_rows() {
     assert_eq!(sheet.matches(r#"ht="68.25""#).count(), 2, "{sheet}");
     assert!(part(&out.bytes, "xl/styles.xml").contains(r#"vertical="center""#));
     assert!(sheet.contains("Lift") || part(&out.bytes, "xl/sharedStrings.xml").contains("Lift"));
+}
+
+#[test]
+fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
+    use reportcraft_model::{AggregateFn, ChartKind};
+    let at = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        ..el(0.0, 1.0, content, None, Align::Left)
+    };
+    let chart = |kind, title: Option<&str>, series: Option<&str>| Content::Chart {
+        chart: kind,
+        category: "branch".into(),
+        value: "amount".into(),
+        function: AggregateFn::Sum,
+        title: title.map(str::to_owned),
+        axis: true,
+        hide_values: false,
+        series: series.map(str::to_owned),
+        stacked: true,
+    };
+    let mut r = Report::new("Sales");
+    r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
+    r.report_footer = Band {
+        height_mm: 60.0,
+        elements: vec![
+            at(0.0, 0.5, 40.0, 5.0, Content::Text { text: "Totals".into() }),
+            Element {
+                format: Some(Format::Number { decimals: 1, grouping: true }),
+                ..at(0.0, 8.0, 90.0, 50.0, chart(ChartKind::Bar, Some("By branch"), Some("kind")))
+            },
+            at(100.0, 8.0, 80.0, 50.0, chart(ChartKind::Pie, None, None)),
+        ],
+        ..Band::default()
+    };
+    let col = |n: &str, t| Column { name: n.into(), field_type: t };
+    let row = |b: &str, k: &str, a: f64| vec![Value::Text(b.into()), Value::Text(k.into()), Value::Number(a)];
+    let rows = RowSet {
+        columns: vec![col("branch", FieldType::Text), col("kind", FieldType::Text), col("amount", FieldType::Number)],
+        rows: vec![
+            row("Lyon", "Sale", 10.0),
+            row("Lyon", "Rent", 4.0),
+            row("Paris", "Rent", 6.0),
+            row("Lyon", "Sale", 2.0),
+            row("Nice", "Sale", -3.0),
+        ],
+    };
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    assert!(out.warnings.is_empty(), "a chart's bars and labels aren't left out, they are the chart: {:?}", out.warnings);
+    let workbook = part(&out.bytes, "xl/workbook.xml");
+    assert!(workbook.contains(r#"<sheet name="Sales""#) && workbook.contains(r#"<sheet name="Chart data""#), "{workbook}");
+    // The report's sheet: five rows, "Totals", then the charts' row; none of the charts' labels.
+    let sheet = part(&out.bytes, "xl/worksheets/sheet1.xml");
+    assert_eq!(sheet.matches("<row ").count(), 7, "{sheet}");
+    assert_eq!(sheet.matches("<c ").count(), 6, "{sheet}");
+    // Both charts anchored on the charts' row (the seventh), each in the column of its left edge.
+    let drawing = part(&out.bytes, "xl/drawings/drawing1.xml");
+    let anchors: Vec<(String, String)> = drawing
+        .split("<xdr:from>")
+        .skip(1)
+        .map(|a| {
+            let tag = |t: &str| a.split(&format!("<xdr:{t}>")).nth(1).and_then(|x| x.split('<').next()).unwrap_or("").to_owned();
+            (tag("col"), tag("row"))
+        })
+        .collect();
+    assert_eq!(anchors, [("0".to_owned(), "6".to_owned()), ("1".to_owned(), "6".to_owned())], "{drawing}");
+    // The totals: the bars' title, headings and a line per category (a blank where no row has
+    // both), then the pie's, without a title and with the totals above zero only.
+    let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    let strings = part(&out.bytes, "xl/sharedStrings.xml");
+    for s in ["By branch", "branch", "Sale", "Rent", "Lyon", "Paris", "Nice", "amount"] {
+        assert!(strings.contains(&format!(">{s}<")), "{s}: {strings}");
+    }
+    // A cell's number and whether it has a style (the bars' totals have the chart's format).
+    let number = |cell: &str| {
+        let c = totals.split(&format!(r#"<c r="{cell}""#)).nth(1)?.split("</c>").next()?;
+        Some((c.split("<v>").nth(1)?.split('<').next()?.to_owned(), c.starts_with(" s=")))
+    };
+    for (cell, v, styled) in [("B3", "12", true), ("C3", "4", true), ("C4", "6", true), ("B5", "-3", true), ("B8", "16", false), ("B9", "6", false)] {
+        assert_eq!(number(cell), Some((v.to_owned(), styled)), "{cell}: {totals}");
+    }
+    assert!(!totals.contains(r#"r="B4""#) && !totals.contains(r#"r="A10""#), "no sale in Paris, no wedge for Nice: {totals}");
+    assert!(part(&out.bytes, "xl/styles.xml").contains(r##"formatCode="#,##0.0""##));
+    // The bars: stacked, a series per kind in its colour, read from the totals, scaled and labelled
+    // in the chart's format, under a legend at the top.
+    let bars = part(&out.bytes, "xl/charts/chart1.xml");
+    assert!(bars.contains(r#"<c:grouping val="stacked"/>"#) && bars.matches("<c:ser>").count() == 2, "{bars}");
+    assert!(bars.contains("<c:f>'Chart data'!$A$3:$A$5</c:f>") && bars.contains("<c:f>'Chart data'!$C$3:$C$5</c:f>"), "{bars}");
+    assert!(bars.contains("<c:f>'Chart data'!$B$2</c:f>"), "series named by their heading: {bars}");
+    assert!(bars.contains(r#"<a:srgbClr val="3B6EA8"/>"#) && bars.contains(r#"<a:srgbClr val="E08A2E"/>"#), "{bars}");
+    assert!(bars.contains("By branch") && bars.contains(r#"<c:legendPos val="t"/>"#), "{bars}");
+    assert!(bars.contains(r##"<c:numFmt formatCode="#,##0.0" sourceLinked="0"/>"##) && bars.contains("<c:majorGridlines>"), "{bars}");
+    // The pie: a wedge per total above zero, each in its colour, shares on them, no title.
+    let pie = part(&out.bytes, "xl/charts/chart2.xml");
+    assert!(pie.contains("<c:pieChart>") && pie.contains("<c:f>'Chart data'!$B$8:$B$9</c:f>"), "{pie}");
+    assert_eq!(pie.matches("<c:dPt>").count(), 2, "{pie}");
+    assert!(pie.contains("<c:showPercent val=\"1\"/>") && pie.contains(r#"<c:autoTitleDeleted val="1"/>"#), "{pie}");
+    assert_eq!(to_xlsx(&doc, &Cancel::default()).unwrap().bytes, out.bytes, "the same report gives the same file");
+
+    // In French, the sheet of totals has a French name; with no rows, no chart and no such sheet.
+    r.locale = "fr".into();
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    assert!(part(&to_xlsx(&doc, &Cancel::default()).unwrap().bytes, "xl/workbook.xml").contains(r#"<sheet name="Données des graphiques""#));
+    let empty = RowSet { columns: rows.columns.clone(), rows: Vec::new() };
+    let doc = render_continuous(&r, &empty, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    assert_eq!(part(&out.bytes, "xl/workbook.xml").matches("<sheet ").count(), 1);
+    assert!(zip::ZipArchive::new(std::io::Cursor::new(&out.bytes)).unwrap().by_name("xl/charts/chart1.xml").is_err());
 }

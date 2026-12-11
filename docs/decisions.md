@@ -1769,3 +1769,41 @@ total split by a second field (a region, an item, a year).
 - Without `series`, every item comes out as before (one series named "", drawn in the same order,
   with the same picks): the existing chart snapshots are unchanged. Pies ignore `series`.
 
+
+## Native charts in XLSX exports (R5.1)
+
+An XLSX export dropped a chart's bars, lines and wedges with a warning, while its labels (totals,
+scale, legend, category names) landed in cells all over the sheet. Spreadsheet users expect a
+chart they can restyle, over numbers they can read; that is what SSRS's and Power BI's Excel
+exports give.
+
+- The layout keeps a chart's totals on the page: `Item::chart` is `ChartPart::Frame` on an item
+  over the chart's whole box (no text, no shape) holding `ChartData` (categories, series, totals,
+  colours, format and switches), and `ChartPart::Drawn` on every item drawing it. Writers that
+  draw shapes keep drawing the items and skip the frame (it has no text, and HTML leaves it out);
+  the XLSX writer does the reverse. A marker on each item rather than "everything inside the
+  frame's box": an element placed over a chart stays in the sheet, and a subreport's items moved
+  to another page keep their marker. An optional field, skipped when empty, so saved documents
+  and the other writers are unchanged; golden snapshots print the frame with its totals, which
+  now pins the numbers each chart was drawn from.
+- `ChartData` holds what the chart draws, not the report's rows: the categories with a total (a
+  pie's above zero only, as its wedges), the series in order, `None` where a category has no row
+  in a series. The colours are those the layout drew, a series' own (as its legend shows it) and
+  each part's, faded where the viewer's filter leaves it out, so a highlighted chart stays
+  highlighted in Excel (as points of their own colour).
+- The totals go on a second sheet named in the report's language ("Données des graphiques",
+  `LocaleStyle::chart_data`; the document now carries the report's locale): one table per chart,
+  one below the other, its title, then the category field and the series' names (the value field
+  without series) as headings, the totals typed in the chart's number format. Charts in Excel
+  must read cells; a sheet of their own keeps the report's sheet as the report reads, and gives
+  the reader the numbers behind each chart.
+- Bars are Excel's columns (stacked when stacked), 70 % of a category's width as drawn; lines
+  have square markers and break where a category has no total (Excel's gaps for empty cells);
+  pies have their shares written on the wedges, as the drawn legend has them. Titles, legend
+  (top for series, right for pies, hidden otherwise), the value scale with light gridlines in the
+  chart's format, or no scale, and data labels follow the element. Stacked totals are white,
+  dark in a series with faded parts (labels are set per series, not per part).
+- The chart is anchored like a picture: on the first line of text starting within its height,
+  or a row of its own, the row grown to its height (Excel's limit of 409 pt is about 14 cm; a
+  taller chart overlaps the rows below). A chart with no totals is left out, and with no chart
+  there is no second sheet.

@@ -33,7 +33,7 @@ fn caption(el: &Element) -> String {
 }
 
 fn item((x, y, w, h): (f64, f64, f64, f64), style: TextStyle, text: String, shape: Option<Shape>, pick: Option<Pick>) -> Item {
-    Item { x_mm: x, y_mm: y, width_mm: w.max(0.0), height_mm: h.max(0.0), style, text, shape, cell: None, pick }
+    Item { x_mm: x, y_mm: y, width_mm: w.max(0.0), height_mm: h.max(0.0), style, text, shape, cell: None, pick, chart: None }
 }
 
 /// The slicer of `el` over `all` (the rows before the filters), its box's top-left corner at

@@ -42,6 +42,10 @@ pub struct Document {
     /// What the layout noticed and readers should know (a barcode too fine to print), once each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// The report's language (`Report::locale`), for the words a writer adds itself (the name
+    /// of a workbook's sheet of chart totals).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub locale: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -69,6 +73,56 @@ pub struct Item {
     /// name, a cross-tab's line or column heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<Pick>,
+    /// The chart the item belongs to, for writers that make charts of their own (a
+    /// spreadsheet's native charts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart: Option<ChartPart>,
+}
+
+/// An item's part in a chart. Writers that draw shapes draw the chart's items and skip its
+/// frame; writers that make charts of their own (a spreadsheet) make one from the frame's totals
+/// and leave the drawn items out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartPart {
+    /// An item over the chart's whole box, with no text and no shape, holding its totals.
+    Frame(Box<ChartData>),
+    /// A bar, line, wedge, label or legend entry drawing the chart.
+    Drawn,
+}
+
+/// A chart's totals as it draws them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChartData {
+    pub kind: ChartKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The category and value fields (the headings of a table of the totals).
+    pub category: String,
+    pub value: String,
+    /// The field splitting each category's total into series, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_field: Option<String>,
+    /// The categories drawn, in order: those with a total (in a pie, a total above zero).
+    pub categories: Vec<String>,
+    /// The series' names, in order (one named "" without a series field, and in a pie).
+    pub series: Vec<String>,
+    /// `totals[category][series]`: `None` where no row has both.
+    pub totals: Vec<Vec<Option<f64>>>,
+    /// Each series' colour (`#rrggbb`), as its legend entry shows it: faded when the viewer's
+    /// filters leave the series out of a highlighted chart.
+    pub series_colours: Vec<String>,
+    /// `colours[category][series]`: the colour each total is drawn in, faded where the viewer's
+    /// filters leave it out of a highlighted chart.
+    pub colours: Vec<Vec<String>>,
+    /// The totals' format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<reportcraft_model::Format>,
+    /// Bars and lines: a value scale with gridlines; totals written over the bars or points;
+    /// the series stacked in one bar per category.
+    pub axis: bool,
+    pub values: bool,
+    pub stacked: bool,
 }
 
 /// The rows a click on an item stands for: those whose `field` reads `value`.
@@ -1611,6 +1665,7 @@ impl<'a> Writer<'a> {
                             text: line,
                             cell: None,
                             pick: None,
+                            chart: None,
                         });
                     }
                     continue;
@@ -1623,7 +1678,7 @@ impl<'a> Writer<'a> {
                 }
                 _ => None,
             };
-            self.page.items.push(Item { shape, x_mm: x, y_mm: y, width_mm: width, height_mm: height, style, text, cell, pick: None });
+            self.page.items.push(Item { shape, x_mm: x, y_mm: y, width_mm: width, height_mm: height, style, text, cell, pick: None, chart: None });
         }
     }
 
@@ -1649,6 +1704,7 @@ impl<'a> Writer<'a> {
             shape,
             cell: None,
             pick: None,
+            chart: None,
         };
         if value.trim().is_empty() {
             return;
@@ -1743,6 +1799,7 @@ impl<'a> Writer<'a> {
             shape: Some(Shape::Image { format: p.format, width_px: p.width_px, height_px: p.height_px, data: p.data }),
             cell: None,
             pick: None,
+            chart: None,
         });
     }
 
@@ -2071,6 +2128,7 @@ impl<'a> Writer<'a> {
             margin_mm: self.report.page.margin_mm,
             pages: self.pages,
             warnings: self.warnings,
+            locale: self.report.locale.clone(),
         }
     }
 }
@@ -3458,7 +3516,7 @@ mod tests {
         r.report_footer = Band { height_mm: 45.0, elements: vec![chart(true, false)], ..Band::default() };
         let items = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
         let drawn = items(&r);
-        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none() && i.chart == Some(ChartPart::Drawn)).map(|i| i.text.as_str()).collect();
         // 26 mm of plot (40 less the title's 6 and 4 above and below) holds 4 steps of 6 mm:
         // 12.5 in steps of 5 up to 15, written without the format's decimal, which steps don't need.
         assert_eq!(texts, ["By branch", "0", "5", "10", "15", "12.5", "Lyon", "5.0", "Paris"]);
@@ -3484,7 +3542,7 @@ mod tests {
         // Without data labels, only the scale tells the values.
         r.report_footer.elements = vec![chart(true, true)];
         let drawn = items(&r);
-        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none() && i.chart == Some(ChartPart::Drawn)).map(|i| i.text.as_str()).collect();
         assert_eq!(texts, ["By branch", "0", "5", "10", "15", "Lyon", "Paris"]);
         // Without a scale, the chart is drawn as before: bars up to the largest total, no gridlines.
         r.report_footer.elements = vec![chart(false, false)];
@@ -3516,7 +3574,7 @@ mod tests {
         r.report_footer = Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() };
         let items = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
         let bars = items(&r);
-        let texts: Vec<&str> = bars.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        let texts: Vec<&str> = bars.iter().filter(|i| i.shape.is_none() && i.chart == Some(ChartPart::Drawn)).map(|i| i.text.as_str()).collect();
         assert_eq!(texts, ["By branch", "12.5", "Lyon", "5", "Paris"], "title, then each category's total and name in order");
         let heights: Vec<f64> = bars.iter().filter(|i| matches!(&i.shape, Some(Shape::Rect { .. }))).map(|i| i.height_mm).collect();
         assert_eq!(heights.len(), 2);
@@ -3737,6 +3795,37 @@ mod tests {
     }
 
     #[test]
+    fn a_chart_frame_holds_its_totals_for_writers_that_make_their_own() {
+        use reportcraft_model::ChartKind;
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Bar, true)], ..Band::default() };
+        let items = |r: &Report| layout(r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
+        let bars = items(&r);
+        // The frame first, over the chart's whole box, with no text and no shape; then the items
+        // drawing the chart, and only them.
+        let Some(ChartPart::Frame(frame)) = &bars[0].chart else { panic!("no frame: {:?}", bars[0]) };
+        assert!(bars[0].text.is_empty() && bars[0].shape.is_none());
+        assert_eq!((bars[0].width_mm, bars[0].height_mm), (90.0, 40.0));
+        assert!(bars[1..].iter().all(|i| i.chart == Some(ChartPart::Drawn) && i.y_mm >= bars[0].y_mm));
+        assert_eq!(frame.categories, ["Lyon", "Paris", "Nice"]);
+        assert_eq!((frame.series_field.as_deref(), frame.series.as_slice()), (Some("kind"), ["Sale".to_owned(), "Rent".to_owned()].as_slice()));
+        assert_eq!(frame.totals, [vec![Some(12.0), Some(4.0)], vec![None, Some(6.0)], vec![Some(-3.0), None]], "None where no row has both");
+        assert!(frame.colours.iter().all(|c| c == &[chart::PALETTE[0], chart::PALETTE[1]]), "each series in its colour");
+        assert!(frame.stacked && frame.values && !frame.axis);
+        // A pie: one unnamed series, the totals above zero only (as the wedges), each in its colour.
+        r.report_footer.elements = vec![split_chart(ChartKind::Pie, false)];
+        let pie = items(&r);
+        let Some(ChartPart::Frame(frame)) = &pie[0].chart else { panic!("no frame: {:?}", pie[0]) };
+        assert_eq!(
+            (frame.categories.as_slice(), frame.series.as_slice()),
+            (["Lyon".to_owned(), "Paris".to_owned()].as_slice(), [String::new()].as_slice())
+        );
+        assert_eq!(frame.series_field, None, "pies have no series");
+        assert_eq!(frame.totals, [vec![Some(16.0)], vec![Some(6.0)]]);
+        assert_eq!(frame.colours, [vec![chart::PALETTE[0].to_owned()], vec![chart::PALETTE[1].to_owned()]]);
+    }
+
+    #[test]
     fn series_split_each_category_into_bars_side_by_side_under_a_legend() {
         use reportcraft_model::ChartKind;
         let mut r = Report::new("t");
@@ -3766,7 +3855,7 @@ mod tests {
         let h: Vec<f64> = bars.iter().map(|(b, _)| b.height_mm).collect();
         assert!((h[0] / h[1] - 3.0).abs() < 1e-9 && (h[2] / h[1] - 1.5).abs() < 1e-9 && (h[3] / h[1] - 0.75).abs() < 1e-9, "{h:?}");
         // Each total over (or under) its own bar; bars pick their category.
-        let texts: Vec<&str> = items.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        let texts: Vec<&str> = items.iter().filter(|i| i.shape.is_none() && i.chart == Some(ChartPart::Drawn)).map(|i| i.text.as_str()).collect();
         assert_eq!(texts, ["Sale", "Rent", "12", "4", "Lyon", "6", "Paris", "-3", "Nice"]);
         assert!(bars.iter().all(|(b, _)| b.pick.as_ref().is_some_and(|p| p.field == "branch")));
         // Nice's total under its bar, clear of the names below.
@@ -4256,6 +4345,7 @@ mod tests {
             margin_mm: 0.0,
             pages: (1..=6).map(|n| Page { items: vec![Item { text: n.to_string(), ..reportcraft_test_item() }] }).collect(),
             warnings: Vec::new(),
+            locale: String::new(),
         };
         let picked = |spec: &str| select_pages(&doc, spec).map(|d| texts(&d).join(","));
         assert_eq!(picked("1-3, 5").unwrap(), "1,2,3,5");
@@ -4282,6 +4372,7 @@ mod tests {
             shape: None,
             cell: None,
             pick: None,
+            chart: None,
         }
     }
 
