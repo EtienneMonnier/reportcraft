@@ -2297,3 +2297,20 @@ answers.
   height the page can't hold is refused by the command and the status line says why.
 - Not done: dragging the band's top edge (the label strip selects the band; the band above has
   its own bottom edge).
+
+## Cut, copy, paste and duplicate in the designer (R3.2)
+- **A designer action, not an engine command**: copying changes nothing in the report, and a
+  paste is `report.addElement` (and a cut `report.removeElement`), so agents and the CLI already
+  reach the same edits. Each is one undo step: "Cut element", "Paste element", "Duplicate element".
+- **Where a paste goes**: into the selected element's band, else the selected band, else the band
+  it was copied from. Into the band it came from it moves 2 mm right and down, so it doesn't hide
+  the original, and each paste steps on from the last copy; into another band it keeps its place.
+  It is kept inside the band's height when it fits there.
+- **The system clipboard** gets the element as JSON, so it can be pasted into another designer
+  window (or kept as text). The window turns Ctrl+V into a paste of the system clipboard's text:
+  the text copied here pastes the copied element (stepped aside as above), an element's JSON from
+  elsewhere is pasted where it was written, any other text pastes the element copied here. Pasted
+  text is read only below a cap (a picture at its size cap, in base64, and 1 MB) and only as an
+  element; the report then validates it as any other added element.
+- **Duplicate** (Ctrl+D) adds the copy beside the original without touching the clipboard.
+- Not done: several elements at once (it waits for multiple selection).

@@ -10,6 +10,7 @@
 mod i18n;
 mod canvas;
 mod chooser;
+mod clipboard;
 mod forms;
 mod pictures;
 mod preview;
@@ -27,6 +28,11 @@ use serde_json::{Value as Json, json};
 const UNDO: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);
 const REDO: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT), egui::Key::Z);
 const REDO_Y: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y);
+// The system's own: the window turns them into egui's copy, cut and paste events.
+const CUT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X);
+const COPY: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C);
+const PASTE: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V);
+const DUPLICATE: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::D);
 
 /// Where the designer asks for files.
 pub trait Dialogs {
@@ -115,6 +121,8 @@ pub struct Designer {
     chooser: Option<chooser::Chooser>,
     /// The name the viewer's filters are saved under as a bookmark, as it is being typed.
     bookmark_name: String,
+    /// The element copied or cut, for Paste.
+    clipboard: Option<clipboard::Clipboard>,
 }
 
 /// What the properties panel edits.
@@ -148,6 +156,7 @@ impl Designer {
             connections: None,
             chooser: None,
             bookmark_name: String::new(),
+            clipboard: None,
         }
     }
 
@@ -611,6 +620,7 @@ impl Designer {
             if ui.input(|i| i.key_pressed(egui::Key::Delete)) {
                 self.delete_selected();
             }
+            self.clipboard_keys(ui);
             if ui.input_mut(|i| i.consume_shortcut(&REDO) || i.consume_shortcut(&REDO_Y)) {
                 self.redo();
             } else if ui.input_mut(|i| i.consume_shortcut(&UNDO)) {
@@ -868,7 +878,27 @@ impl Designer {
                     self.redo();
                 }
                 ui.separator();
-                if ui.add_enabled(self.selected.is_some(), egui::Button::new(tl!("Delete element"))).clicked() {
+                let selected = self.selected.is_some();
+                let item = |ui: &mut egui::Ui, enabled: bool, label: &str, keys: &egui::KeyboardShortcut| {
+                    ui.add_enabled(enabled, egui::Button::new(tl!(label)).shortcut_text(ui.ctx().format_shortcut(keys))).clicked()
+                };
+                if item(ui, selected, "Cut", &CUT)
+                    && let Some(text) = self.cut_selected()
+                {
+                    ui.ctx().copy_text(text);
+                }
+                if item(ui, selected, "Copy", &COPY)
+                    && let Some(text) = self.copy_selected()
+                {
+                    ui.ctx().copy_text(text);
+                }
+                if item(ui, self.clipboard.is_some(), "Paste", &PASTE) {
+                    self.paste(None);
+                }
+                if item(ui, selected, "Duplicate", &DUPLICATE) {
+                    self.duplicate_selected();
+                }
+                if ui.add_enabled(selected, egui::Button::new(tl!("Delete element"))).clicked() {
                     self.delete_selected();
                 }
             });
@@ -1159,6 +1189,29 @@ impl Designer {
     pub fn redo(&mut self) {
         if let Some(r) = self.run("edit.redo", json!({})) {
             self.status = tf!("redone: {step}", step = tl!(r["step"].as_str().unwrap_or_default()));
+        }
+    }
+
+    /// Cut, copy and paste as the window hands them over (the system's shortcuts), and Ctrl+D.
+    fn clipboard_keys(&mut self, ui: &mut egui::Ui) {
+        let events: Vec<egui::Event> =
+            ui.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))).cloned().collect());
+        for event in events {
+            let copied = match event {
+                egui::Event::Copy => self.copy_selected(),
+                egui::Event::Cut => self.cut_selected(),
+                egui::Event::Paste(text) => {
+                    self.paste(Some(&text));
+                    None
+                }
+                _ => None,
+            };
+            if let Some(text) = copied {
+                ui.ctx().copy_text(text);
+            }
+        }
+        if ui.input_mut(|i| i.consume_shortcut(&DUPLICATE)) {
+            self.duplicate_selected();
         }
     }
 

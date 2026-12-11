@@ -273,6 +273,15 @@
 	Move element	Déplacer l'élément
 	Resize element	Redimensionner l'élément
 	Resize band	Redimensionner la bande
+	Cut	Couper
+	Copy	Copier
+	Paste	Coller
+	Duplicate	Dupliquer
+	Cut element	Couper l'élément
+	Paste element	Coller l'élément
+	Duplicate element	Dupliquer l'élément
+	Element copied	Élément copié
+	Nothing to paste: copy an element first	Rien à coller : copiez d'abord un élément
 	Change picture	Changer l'image
 	Add element	Ajouter un élément
 	Element properties	Propriétés de l'élément

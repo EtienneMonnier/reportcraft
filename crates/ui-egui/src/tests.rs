@@ -1338,3 +1338,105 @@ fn a_band_s_bottom_edge_dragged_with_the_mouse_sets_its_height() {
     assert_eq!(d.session().report.detail.height_mm, least);
     assert!(least > 0.0);
 }
+
+#[test]
+fn an_element_is_copied_pasted_beside_itself_and_into_another_band() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let detail = d.session().report.detail.elements.len();
+    let Some(original) = d.session().report.detail.elements.first().cloned() else { panic!("the sample has a detail") };
+    // Nothing copied yet: Paste says so and adds nothing.
+    d.paste(None);
+    assert_eq!(d.session().report.detail.elements.len(), detail);
+    assert!(d.status().contains("copy an element first"), "{}", d.status());
+    d.selected = Some(("detail".into(), 0));
+    let json = d.copy_selected().unwrap_or_default();
+    assert_eq!(crate::clipboard::element_of(&json), Some(original.clone()), "the system clipboard gets the element's JSON");
+    // Pasted into its own band: 2 mm right, and down as far as the band leaves room.
+    d.paste(None);
+    let band = d.session().report.detail.height_mm;
+    let pasted = d.session().report.detail.elements.last().cloned();
+    assert_eq!(pasted.as_ref().map(|e| (e.x_mm, e.content.clone())), Some((original.x_mm + 2.0, original.content.clone())));
+    let y = pasted.map_or(-1.0, |e| e.y_mm);
+    assert_eq!(y, (original.y_mm + 2.0).min(((band - original.height_mm) / 0.5).floor() * 0.5).max(0.0), "kept inside the band");
+    assert_eq!(d.selected, Some(("detail".into(), detail)), "the copy is selected");
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Paste element"));
+    // The next paste steps on from that copy.
+    d.paste(None);
+    assert_eq!(d.session().report.detail.elements.last().map(|e| e.x_mm), Some(original.x_mm + 4.0));
+    // Into the report footer, selected as a band: same place there.
+    d.selected = None;
+    d.selected_band = Some("report_footer".into());
+    let footer = d.session().report.report_footer.elements.len();
+    d.paste(None);
+    assert_eq!(d.session().report.report_footer.elements.len(), footer + 1);
+    assert_eq!(d.selected, Some(("report_footer".into(), footer)));
+    // Undo takes the pastes back one by one.
+    d.undo();
+    d.undo();
+    d.undo();
+    assert_eq!((d.session().report.detail.elements.len(), d.session().report.report_footer.elements.len()), (detail, footer));
+}
+
+#[test]
+fn cut_removes_the_element_and_paste_brings_it_back_where_the_person_is() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let detail = d.session().report.detail.elements.len();
+    let Some(original) = d.session().report.detail.elements.last().cloned() else { panic!("the sample has a detail") };
+    d.selected = Some(("detail".into(), detail - 1));
+    assert!(d.cut_selected().is_some());
+    assert_eq!(d.session().report.detail.elements.len(), detail - 1);
+    assert!(d.selected.is_none());
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Cut element"));
+    // Pasted with nothing selected: back into the band it was cut from, beside where it was.
+    d.paste(None);
+    assert_eq!(d.session().report.detail.elements.last().map(|e| (e.x_mm, e.content.clone())), Some((original.x_mm + 2.0, original.content)));
+}
+
+#[test]
+fn ctrl_d_duplicates_and_the_window_s_copy_and_paste_events_reach_the_designer() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let ctx = egui::Context::default();
+    frame_with(&ctx, &mut d, vec![]);
+    let detail = d.session().report.detail.elements.len();
+    d.selected = Some(("detail".into(), 0));
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+    frame_with(&ctx, &mut d, vec![key(egui::Key::D)]);
+    assert_eq!(d.session().report.detail.elements.len(), detail + 1, "{}", d.status());
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Duplicate element"));
+    assert!(d.clipboard.is_none(), "duplicating leaves the clipboard alone");
+    // The window's Copy, then Paste with text that isn't an element: the copied one is pasted.
+    frame_with(&ctx, &mut d, vec![egui::Event::Copy]);
+    let Some(copied) = d.clipboard.clone() else { panic!("copied") };
+    frame_with(&ctx, &mut d, vec![egui::Event::Paste("hello".into())]);
+    assert_eq!(d.session().report.detail.elements.len(), detail + 2);
+    // The system clipboard still holds the copied element's JSON: Paste steps on from the last copy.
+    let json = copied.text.clone();
+    let x = d.clipboard.as_ref().map_or(0.0, |c| c.element.x_mm);
+    frame_with(&ctx, &mut d, vec![egui::Event::Paste(json)]);
+    assert_eq!(d.session().report.detail.elements.last().map(|e| e.x_mm), Some(x + 2.0), "not on top of the last copy");
+    // An element's JSON from another window is pasted as it is written, into the selected band.
+    let mut el = canvas::FieldDrop::Field("days".into()).element(10.0, 0.0);
+    el.width_mm = 12.0;
+    d.selected = None;
+    d.selected_band = Some("report_footer".into());
+    let footer = d.session().report.report_footer.elements.len();
+    let text = serde_json::to_string(&el).unwrap_or_default();
+    frame_with(&ctx, &mut d, vec![egui::Event::Paste(text)]);
+    assert_eq!(d.session().report.report_footer.elements.last().map(|e| (e.x_mm, e.width_mm)), Some((10.0, 12.0)));
+    assert_eq!(d.session().report.report_footer.elements.len(), footer + 1);
+    // Cut from the window: the selected copy goes.
+    frame_with(&ctx, &mut d, vec![egui::Event::Cut]);
+    assert_eq!(d.session().report.report_footer.elements.len(), footer);
+}
+
+#[test]
+fn pasted_text_is_an_element_only_when_it_reads_as_one() {
+    assert!(crate::clipboard::element_of("hello").is_none());
+    assert!(crate::clipboard::element_of("{\"x_mm\": 1}").is_none(), "an element needs its content and size");
+    assert!(crate::clipboard::element_of(&"{".repeat(30_000_000)).is_none(), "past the cap it isn't even read");
+    let el = canvas::FieldDrop::Field("days".into()).element(1.0, 2.0);
+    assert_eq!(crate::clipboard::element_of(&serde_json::to_string(&el).unwrap_or_default()), Some(el));
+}
