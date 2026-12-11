@@ -1738,3 +1738,34 @@ against it.
   negative bar reached the plot's bottom): such a chart now keeps a line of room between the plot
   and the names. Charts without negative values are unchanged.
 
+## Charts split into series (R5.1)
+
+Power BI's clustered and stacked columns and its multi-line charts: the same category axis, each
+total split by a second field (a region, an item, a year).
+
+- One field, `series`, whose values are the series, rather than a list of value fields: it is
+  what a dashboard of rentals asks most (amount by branch and item), it fits the existing
+  `value`/`function` pair, and a chart stays one aggregate. Several value fields (sales and costs
+  side by side) are left for later.
+- Categories and series are both taken in the order they first appear, as categories already
+  were: the report's sort decides both, with nothing more to set. At most 24 series (60
+  categories, as before); the rest are left out.
+- A category with no row in a series has no bar there (its place stays empty, as in Power BI's
+  clustered columns), no part in its stack, and breaks that series' line: drawing a zero would
+  claim a total of zero, which a count or an average doesn't mean. A category with no total in
+  any series is left out, as before.
+- Stacking puts the parts above zero upwards and those below zero downwards from it, the usual
+  rule, so the scale covers the stacks' ends. Each part's total is written inside it, in white
+  (dark on a faded part), only when the part is at least a line high; a total over the whole stack
+  is left for later.
+- The legend sits above the plot, a swatch and the name per series, wrapping onto at most three
+  lines and half the chart's height; a series that doesn't fit is left out of it, not of the plot.
+  Entries pick `{series field, value}`, so a click on one filters on its series with the
+  preview's existing click rules (no new designer code); bars and points still pick their
+  category.
+- Highlighting (see above) now looks at the series field too: a chart of the report header or
+  footer whose series the viewer filters on keeps every series and fades the others; with filters
+  on both, only the parts kept by both stay in colour.
+- Without `series`, every item comes out as before (one series named "", drawn in the same order,
+  with the same picks): the existing chart snapshots are unchanged. Pies ignore `series`.
+

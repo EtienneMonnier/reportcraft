@@ -115,13 +115,16 @@ pub(crate) fn label(content: &Content) -> String {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
         },
-        Content::Chart { chart, category, value, function, .. } => {
+        Content::Chart { chart, category, value, function, series, .. } => {
             let kind = match chart {
                 reportcraft_model::ChartKind::Bar => tl!("Bar chart"),
                 reportcraft_model::ChartKind::Line => tl!("Line chart"),
                 reportcraft_model::ChartKind::Pie => tl!("Pie chart"),
             };
-            format!("{kind}: {}([{value}]) / [{category}]", aggregate_name(*function))
+            match series.as_deref().filter(|_| *chart != reportcraft_model::ChartKind::Pie) {
+                Some(s) => format!("{kind}: {}([{value}]) / [{category}], [{s}]", aggregate_name(*function)),
+                None => format!("{kind}: {}([{value}]) / [{category}]", aggregate_name(*function)),
+            }
         }
     }
 }

@@ -87,6 +87,8 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             // Charts drawn in the designer get a value scale, as dashboards draw them.
             axis: true,
             hide_values: false,
+            series: None,
+            stacked: false,
         },
         _ => from.clone(),
     }
@@ -364,7 +366,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Chart { chart, category, value, function, title, axis, hide_values } => {
+        Content::Chart { chart, category, value, function, title, axis, hide_values, series, stacked } => {
             ui.horizontal(|ui| {
                 for (k, label) in [
                     (reportcraft_model::ChartKind::Bar, "bars"),
@@ -386,6 +388,19 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 done |= field_combo(ui, "chart category", category);
             });
             if *chart != reportcraft_model::ChartKind::Pie {
+                ui.horizontal(|ui| {
+                    ui.label(tl!("series"));
+                    let shown = series.clone().unwrap_or_else(|| tl!("none").to_owned());
+                    egui::ComboBox::from_id_salt("chart series").selected_text(shown).show_ui(ui, |ui| {
+                        done |= ui.selectable_value(series, None, tl!("none")).clicked();
+                        for f in fields {
+                            done |= ui.selectable_value(series, Some(f.clone()), f).clicked();
+                        }
+                    });
+                    if *chart == reportcraft_model::ChartKind::Bar && series.is_some() {
+                        done |= ui.checkbox(stacked, tl!("stacked")).changed();
+                    }
+                });
                 ui.horizontal(|ui| {
                     done |= ui.checkbox(axis, tl!("value scale")).changed();
                     let mut labels = !*hide_values;

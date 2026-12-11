@@ -590,7 +590,9 @@ pub enum Content {
     },
     /// A chart of the rows the band summarises (the group in a group band, every row in the
     /// report header and footer): `value` totalled by `function` for each `category`, in the order
-    /// categories first appear.
+    /// categories first appear. With `series`, each category's total is split by that field's
+    /// values (in the order they first appear): a bar per series side by side, or stacked, a line
+    /// per series, and a legend of the series above the plot. Pies ignore `series`.
     Chart {
         /// Bars, a line or a pie.
         chart: ChartKind,
@@ -607,6 +609,13 @@ pub enum Content {
         /// Bars and lines: no total written over each bar or point (the scale tells them).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hide_values: bool,
+        /// Bars and lines: the field whose values split each category's total into series.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        series: Option<String>,
+        /// Bars with series: one bar per category, the series stacked in it (those below zero
+        /// stacked downwards), each total written inside its part when it fits.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stacked: bool,
     },
     /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
     /// summarises, in large type under its caption (`label`, else the total's name). With a
@@ -712,6 +721,9 @@ pub const MAX_CROSSTAB_COLUMNS: usize = 40;
 
 /// Most categories a chart draws (the rest are left out, with a diagnostic).
 pub const MAX_CHART_CATEGORIES: usize = 60;
+
+/// Most series a chart draws (the rest are left out).
+pub const MAX_CHART_SERIES: usize = 24;
 
 /// Longest caption of a KPI tile.
 pub const MAX_KPI_LABEL: usize = 200;
@@ -1152,7 +1164,7 @@ impl Report {
 /// What a total in a page header gets.
 const PAGE_HEADER_TOTALS: &str = "a page header is drawn before its page is laid out and totals no rows: put page totals in the page footer (a running total over \"report\" works here)";
 
-fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
+fn check_chart(at: &str, fields: &[&String], columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     if let Some(cols) = columns {
         for f in fields {
@@ -1170,7 +1182,7 @@ fn check_chart(at: &str, fields: [&String; 2], columns: Option<&[Column]>, no_ro
 
 /// A KPI tile's field: known, and a number unless it is counted.
 fn check_kpi(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
-    let mut out: Vec<Diagnostic> = check_chart(at, [value, value], columns, no_rows).into_iter().take(1).collect();
+    let mut out: Vec<Diagnostic> = check_chart(at, &[value], columns, no_rows).into_iter().take(1).collect();
     let column = columns.and_then(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(value)));
     if function != AggregateFn::Count && column.is_some_and(|c| matches!(c.field_type, FieldType::Text | FieldType::Bool)) {
         out.push(Diagnostic::warning(at, format!("`{value}` is not numeric: this tile shows nothing (count it instead)")));
@@ -1322,12 +1334,15 @@ impl Report {
                     Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } if column(field) == Some(None) => {
                         out.push(Diagnostic::error(&at, unknown(field)));
                     }
-                    Content::Chart { category, value, .. } => out.extend(check_chart(&at, [category, value], columns, no_rows)),
+                    Content::Chart { category, value, series, .. } => {
+                        let fields: Vec<&String> = [Some(category), Some(value), series.as_ref()].into_iter().flatten().collect();
+                        out.extend(check_chart(&at, &fields, columns, no_rows));
+                    }
                     Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
-                    Content::Slicer { field, .. } => out.extend(check_chart(&at, [field, field], columns, false).into_iter().take(1)),
+                    Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
-                        out.extend(check_chart(&at, [rows, across], columns, no_rows));
-                        out.extend(check_chart(&at, [value, value], columns, false).into_iter().take(1));
+                        out.extend(check_chart(&at, &[rows, across], columns, no_rows));
+                        out.extend(check_chart(&at, &[value], columns, false));
                     }
                     Content::Aggregate { .. } if no_rows => {
                         out.push(Diagnostic::warning(&at, PAGE_HEADER_TOTALS));
@@ -2496,5 +2511,36 @@ mod tests {
         assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Error && d.message.contains("brnch")));
         r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: Some("x".repeat(MAX_KPI_LABEL + 1)) })];
         assert!(r.validate().unwrap_err().to_string().contains("caption"));
+    }
+}
+
+#[cfg(test)]
+mod chart_tests {
+    use super::{Column, Report, Severity};
+    use reportcraft_core::FieldType;
+
+    #[test]
+    fn a_chart_series_is_a_field_of_the_data_and_older_charts_read_without_one() {
+        let report = |series: &str| -> Report {
+            let chart = format!(r#"{{"kind": "chart", "chart": "bar", "category": "branch", "value": "amount"{series}}}"#);
+            let json = format!(
+                r#"{{"format_version": 1, "title": "t", "report_footer": {{"height_mm": 50, "elements": [{{"x_mm": 0, "y_mm": 0, "width_mm": 90, "height_mm": 40, "content": {chart}}}]}}}}"#
+            );
+            serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+        };
+        let columns = [
+            Column { name: "branch".into(), field_type: FieldType::Text },
+            Column { name: "kind".into(), field_type: FieldType::Text },
+            Column { name: "amount".into(), field_type: FieldType::Number },
+        ];
+        let errors =
+            |r: &Report| r.check(Some(&columns)).into_iter().filter(|d| d.severity == Severity::Error).map(|d| d.message).collect::<Vec<_>>();
+        assert!(errors(&report("")).is_empty());
+        assert!(errors(&report(r#", "series": "kind", "stacked": true"#)).is_empty());
+        let wrong = errors(&report(r#", "series": "knd""#));
+        assert!(wrong.len() == 1 && wrong[0].contains("unknown field `knd`"), "{wrong:?}");
+        // Saved without the switches that are off.
+        let saved = serde_json::to_string(&report("")).unwrap_or_default();
+        assert!(!saved.contains("series") && !saved.contains("stacked") && !saved.contains("axis"), "{saved}");
     }
 }

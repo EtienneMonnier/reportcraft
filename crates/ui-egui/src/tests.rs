@@ -947,3 +947,34 @@ fn a_chart_drawn_in_the_designer_has_a_value_scale_and_the_panel_offers_it() {
     let texts = painted_texts(&mut d);
     assert!(texts.iter().any(|t| t == "pie") && !texts.iter().any(|t| t == "value scale"), "{texts:?}");
 }
+
+#[test]
+fn a_chart_split_into_series_offers_stacking_for_bars() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "series") && !texts.iter().any(|t| t == "stacked"), "no series yet: {texts:?}");
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    if let Content::Chart { series, .. } = &mut el.content {
+        *series = Some("item".into());
+    }
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "stacked"), "{texts:?}");
+    assert!(texts.iter().any(|t| t.ends_with("/ [branch], [item]")), "the canvas names the series: {texts:?}");
+    // The preview draws the legend: one swatch and name per item.
+    d.refresh_preview();
+    let doc = d.preview.document.clone().unwrap_or_else(|| panic!("no preview: {:?}", d.preview.error));
+    let legend: Vec<String> = doc
+        .pages
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .filter(|i| i.pick.as_ref().is_some_and(|p| p.field == "item") && !i.text.is_empty())
+        .map(|i| i.text.clone())
+        .collect();
+    assert!(legend.len() >= 3 && legend.iter().any(|t| t == "Scaffold tower"), "{legend:?}");
+}

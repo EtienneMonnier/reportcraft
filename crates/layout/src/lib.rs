@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use reportcraft_core::image::Picture;
 use reportcraft_core::{Cancel, Error, Result, RowSet, Value, limits};
-use reportcraft_model::{AggregateFn, Band, Content, Element, ImageAnchor, ImageFit, Report, SubreportLink, TextStyle};
+use reportcraft_model::{AggregateFn, Band, ChartKind, Content, Element, ImageAnchor, ImageFit, Report, SubreportLink, TextStyle};
 use serde::{Deserialize, Serialize};
 
 pub use format::write as format_value;
@@ -1786,22 +1786,29 @@ impl<'a> Writer<'a> {
         Fit { across, ..Fit::of(band, &spans) }
     }
 
-    /// A chart over `summary`. A chart of the report header or footer whose category the viewer
-    /// filters on shows every category, over the rows the other filters keep, and fades those its
-    /// filter leaves out: the chart a filter was picked from stays readable, as in dashboards.
+    /// A chart over `summary`. A chart of the report header or footer whose category or series
+    /// the viewer filters on shows every category and series, over the rows the other filters
+    /// keep, and fades those its filters leave out: the chart a filter was picked from stays
+    /// readable, as in dashboards.
     fn chart(&self, el: &Element, summary: &[usize], area: (f64, f64, f64)) -> Vec<Item> {
-        let highlight = match (&el.content, self.all) {
-            (Content::Chart { category, .. }, Some(all)) if self.whole_report && all.column_index(category).is_some() => {
-                self.filters.iter().find(|f| f.field.eq_ignore_ascii_case(category)).map(|f| (all, f))
-            }
-            _ => None,
-        };
-        let Some((all, filter)) = highlight else { return chart::draw(el, self.rows, summary, area, &self.locale, None) };
-        let others: Vec<Filter> = self.filters.iter().filter(|f| !f.field.eq_ignore_ascii_case(&filter.field)).cloned().collect();
+        let plain = || chart::draw(el, self.rows, summary, area, &self.locale, chart::Kept::default());
+        let (Content::Chart { category, series, chart: kind, .. }, Some(all)) = (&el.content, self.all) else { return plain() };
+        if !self.whole_report {
+            return plain();
+        }
+        let picked = |field: &str| all.column_index(field).and_then(|_| self.filters.iter().find(|f| f.field.eq_ignore_ascii_case(field)));
+        let on_category = picked(category);
+        let on_series = series.as_deref().filter(|_| *kind != ChartKind::Pie).and_then(picked);
+        if on_category.is_none() && on_series.is_none() {
+            return plain();
+        }
+        let own = |f: &Filter| [on_category, on_series].into_iter().flatten().any(|o| o.field.eq_ignore_ascii_case(&f.field));
+        let others: Vec<Filter> = self.filters.iter().filter(|f| !own(f)).cloned().collect();
         let base = filtered(all, &others);
         let set = base.as_ref().unwrap_or(all);
         let every: Vec<usize> = (0..set.rows.len()).collect();
-        chart::draw(el, set, &every, area, &self.locale, Some(&filter.values))
+        let kept = chart::Kept { categories: on_category.map(|f| f.values.as_slice()), series: on_series.map(|f| f.values.as_slice()) };
+        chart::draw(el, set, &every, area, &self.locale, kept)
     }
 
     /// The text an element shows, and the typed value behind it when there is one.
@@ -1941,7 +1948,7 @@ impl<'a> Writer<'a> {
                     !self.element_visible(el, scope) || self.field_blank(field, scope)
                 }
                 Content::Chart { .. } => {
-                    !self.element_visible(el, scope) || chart::series(el, self.rows, scope.group.unwrap_or(scope.rows)).is_empty()
+                    !self.element_visible(el, scope) || chart::table(el, self.rows, scope.group.unwrap_or(scope.rows)).categories.is_empty()
                 }
                 Content::Kpi { .. } => !self.element_visible(el, scope) || scope.group.unwrap_or(scope.rows).is_empty(),
                 Content::Crosstab { rows, columns, value, .. } => {
@@ -3206,6 +3213,8 @@ mod tests {
             title: Some("By branch".into()),
             axis: false,
             hide_values: false,
+            series: None,
+            stacked: false,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3441,6 +3450,8 @@ mod tests {
                 title: Some("By branch".into()),
                 axis,
                 hide_values,
+                series: None,
+                stacked: false,
             })
         };
         let mut r = Report::new("t");
@@ -3497,6 +3508,8 @@ mod tests {
                 title: Some("By branch".into()),
                 axis: false,
                 hide_values: false,
+                series: None,
+                stacked: false,
             })
         };
         let mut r = Report::new("t");
@@ -3596,6 +3609,8 @@ mod tests {
                 title: Some("T".into()),
                 axis: false,
                 hide_values: false,
+                series: None,
+                stacked: false,
             })
         };
         let mut r = Report::new("t");
@@ -3676,6 +3691,159 @@ mod tests {
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
     }
 
+    /// Sales and rentals by branch: Lyon has both, Paris rentals only, Nice a sale below zero.
+    fn sales_and_rentals() -> RowSet {
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |b: &str, k: &str, a: f64| vec![Value::Text(b.into()), Value::Text(k.into()), Value::Number(a)];
+        RowSet {
+            columns: vec![col("branch", FieldType::Text), col("kind", FieldType::Text), col("amount", FieldType::Number)],
+            rows: vec![
+                row("Lyon", "Sale", 10.0),
+                row("Lyon", "Rent", 4.0),
+                row("Paris", "Rent", 6.0),
+                row("Lyon", "Sale", 2.0),
+                row("Nice", "Sale", -3.0),
+            ],
+        }
+    }
+
+    /// A chart of the amount by branch, split by kind, 90 × 40 mm with no title.
+    fn split_chart(kind: reportcraft_model::ChartKind, stacked: bool) -> Element {
+        Element {
+            width_mm: 90.0,
+            height_mm: 40.0,
+            ..el(Content::Chart {
+                chart: kind,
+                category: "branch".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                title: None,
+                axis: false,
+                hide_values: false,
+                series: Some("kind".into()),
+                stacked,
+            })
+        }
+    }
+
+    fn rects(items: &[Item]) -> Vec<(&Item, String)> {
+        items
+            .iter()
+            .filter_map(|i| match &i.shape {
+                Some(Shape::Rect { fill: Some(f), .. }) => Some((i, f.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn series_split_each_category_into_bars_side_by_side_under_a_legend() {
+        use reportcraft_model::ChartKind;
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Bar, false)], ..Band::default() };
+        let items: Vec<Item> = layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        let (sale, rent) = (chart::PALETTE[0], chart::PALETTE[1]);
+        // The legend first: a swatch and the name of each series, in the order they first appear;
+        // a click on one filters on its series.
+        let all = rects(&items);
+        let (legend, bars) = all.split_at(2);
+        assert_eq!(legend.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>(), [sale, rent]);
+        let names: Vec<(&str, Option<&Pick>)> =
+            items.iter().filter(|i| i.text == "Sale" || i.text == "Rent").map(|i| (i.text.as_str(), i.pick.as_ref())).collect();
+        assert_eq!(names.len(), 2);
+        assert!(names.iter().all(|(t, p)| p.is_some_and(|p| p.field == "kind" && p.value == *t)), "{names:?}");
+        assert!(legend[1].0.x_mm > legend[0].0.x_mm && (legend[1].0.y_mm - legend[0].0.y_mm).abs() < 1e-9, "side by side");
+        // Then a bar per total, in its series' colour: Lyon's sale and rental, Paris's rental in the
+        // rental's place (no sale there), Nice's sale below zero.
+        assert_eq!(bars.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>(), [sale, rent, rent, sale]);
+        let x0 =
+            items.iter().find(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if (*thickness_mm - 0.2).abs() < 1e-9)).unwrap().x_mm;
+        // Slots of 30 mm, bars 70 % of a slot shared by two: 10.5 mm each.
+        let at: Vec<(f64, f64)> = bars.iter().map(|(b, _)| (b.x_mm - x0, b.width_mm)).collect();
+        for ((x, w), want) in at.iter().zip([4.5, 15.0, 45.0, 64.5]) {
+            assert!((x - want).abs() < 1e-9 && (w - 10.5).abs() < 1e-9, "{at:?}");
+        }
+        let h: Vec<f64> = bars.iter().map(|(b, _)| b.height_mm).collect();
+        assert!((h[0] / h[1] - 3.0).abs() < 1e-9 && (h[2] / h[1] - 1.5).abs() < 1e-9 && (h[3] / h[1] - 0.75).abs() < 1e-9, "{h:?}");
+        // Each total over (or under) its own bar; bars pick their category.
+        let texts: Vec<&str> = items.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, ["Sale", "Rent", "12", "4", "Lyon", "6", "Paris", "-3", "Nice"]);
+        assert!(bars.iter().all(|(b, _)| b.pick.as_ref().is_some_and(|p| p.field == "branch")));
+        // Nice's total under its bar, clear of the names below.
+        let (minus, nice) = (items.iter().find(|i| i.text == "-3").unwrap(), items.iter().find(|i| i.text == "Nice").unwrap());
+        assert!(minus.y_mm + minus.height_mm <= nice.y_mm + 1e-9, "{} + {} > {}", minus.y_mm, minus.height_mm, nice.y_mm);
+    }
+
+    #[test]
+    fn stacked_series_build_one_bar_per_category_with_their_totals_inside() {
+        use reportcraft_model::{ChartKind, Color};
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Bar, true)], ..Band::default() };
+        let items: Vec<Item> = layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        let all = rects(&items);
+        let bars = &all[2..];
+        let base = items.iter().find(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if (*thickness_mm - 0.2).abs() < 1e-9)).unwrap();
+        // Lyon: the sale from zero up to 12, the rental on it up to 16; Paris's rental; Nice's sale down.
+        let (lyon_sale, lyon_rent, nice) = (bars[0].0, bars[1].0, bars[3].0);
+        assert!((lyon_sale.y_mm + lyon_sale.height_mm - base.y_mm).abs() < 1e-9, "on the baseline");
+        assert!((lyon_rent.y_mm + lyon_rent.height_mm - lyon_sale.y_mm).abs() < 1e-9, "on the sale");
+        assert!((lyon_sale.height_mm / lyon_rent.height_mm - 3.0).abs() < 1e-9);
+        assert!((nice.y_mm - base.y_mm).abs() < 1e-9 && (nice.height_mm / lyon_rent.height_mm - 0.75).abs() < 1e-9, "Nice hangs from zero");
+        assert!((lyon_sale.x_mm - lyon_rent.x_mm).abs() < 1e-9 && (lyon_sale.width_mm - 21.0).abs() < 1e-9, "one bar, 70 % of its slot");
+        // The plot reaches from -3 to 16: 19 units over 40 − 4.5 (legend) − 4 − 4 = 27.5 mm.
+        assert!((lyon_rent.height_mm - 4.0 / 19.0 * 27.5).abs() < 1e-9, "{}", lyon_rent.height_mm);
+        // The totals inside their parts, centred, in white.
+        let inside: Vec<&Item> = items.iter().filter(|i| i.style.color == Some(Color(255, 255, 255))).collect();
+        assert_eq!(inside.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["12", "4", "6", "-3"]);
+        assert!((inside[1].y_mm + inside[1].height_mm / 2.0 - (lyon_rent.y_mm + lyon_rent.height_mm / 2.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_line_per_series_breaks_where_a_category_has_no_total() {
+        use reportcraft_model::ChartKind;
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Line, false)], ..Band::default() };
+        let items: Vec<Item> = layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        // Sales: Lyon, then nothing in Paris, then Nice: no segment. Rentals: Lyon to Paris.
+        let segments: Vec<&Item> =
+            items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if *thickness_mm > 0.3)).collect();
+        assert_eq!(segments.len(), 1);
+        assert!(matches!(&segments[0].shape, Some(Shape::Line { color, .. }) if color == chart::PALETTE[1]));
+        assert!(segments[0].pick.is_none(), "a segment belongs to two categories");
+        let markers = rects(&items).into_iter().filter(|(i, _)| (i.width_mm - 1.2).abs() < 1e-9).count();
+        assert_eq!(markers, 4);
+    }
+
+    #[test]
+    fn a_filter_on_a_chart_series_fades_the_other_series_and_keeps_them_listed() {
+        use reportcraft_model::ChartKind;
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Bar, false)], ..Band::default() };
+        let rents = [Filter { field: "kind".into(), values: vec!["Rent".into()] }];
+        let items: Vec<Item> = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &rents)
+            .unwrap()
+            .pages
+            .into_iter()
+            .flat_map(|p| p.items)
+            .collect();
+        let fills: Vec<String> = rects(&items).into_iter().map(|(_, f)| f).collect();
+        let (sale, rent) = (chart::PALETTE[0].to_owned(), chart::PALETTE[1].to_owned());
+        // The legend's sale swatch and both sales faded; every bar still there.
+        assert_eq!(fills.len(), 6);
+        assert!(fills[0] != sale && fills[1] == rent, "{fills:?}");
+        assert_eq!(fills[2..].iter().map(|f| f == &rent || f == &sale).collect::<Vec<_>>(), [false, true, true, false], "{fills:?}");
+        // With a filter on the branch too, both fade: Lyon's rental is the only part kept.
+        let both = [rents[0].clone(), Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let items: Vec<Item> = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &both)
+            .unwrap()
+            .pages
+            .into_iter()
+            .flat_map(|p| p.items)
+            .collect();
+        let kept: Vec<bool> = rects(&items).into_iter().skip(2).map(|(_, f)| chart::PALETTE.contains(&f.as_str())).collect();
+        assert_eq!(kept, [false, true, false, false]);
+    }
+
     #[test]
     fn the_report_chart_a_filter_is_picked_from_fades_the_other_categories() {
         use reportcraft_model::ChartKind;
@@ -3690,6 +3858,8 @@ mod tests {
                 title: None,
                 axis: false,
                 hide_values: false,
+                series: None,
+                stacked: false,
             })
         };
         let mut r = Report::new("t");

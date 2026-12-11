@@ -344,6 +344,8 @@ fn docx_draws_chart_wedges_as_pictures() {
                 title: None,
                 axis: false,
                 hide_values: false,
+                series: None,
+                stacked: false,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
