@@ -30,6 +30,7 @@ fn text(x: f64, y: f64, text: &str, align: Align, bold: bool) -> Item {
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     }
 }
 
@@ -45,6 +46,7 @@ fn shape(shape: Shape) -> Item {
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     }
 }
 
@@ -86,6 +88,31 @@ fn writes_one_pdf_page_per_page_reproducibly() {
     assert_eq!(pdf.bytes, again.bytes);
     if fonts.bold.is_some() {
         assert!(pdf.warnings.is_empty(), "{:?}", pdf.warnings);
+    }
+}
+
+#[test]
+fn a_turned_text_is_drawn_turned_and_a_whole_turn_or_no_number_is_level() {
+    let Some(fonts) = fonts() else { return };
+    let page = |angle| {
+        let mut name = text(10.0, 40.0, "2026-10-01", Align::Right, false);
+        name.angle = angle;
+        Document {
+            title: "Test".into(),
+            width_mm: 210.0,
+            height_mm: 297.0,
+            margin_mm: 15.0,
+            pages: vec![Page { items: vec![name] }],
+            warnings: Vec::new(),
+            locale: String::new(),
+        }
+    };
+    let pdf = |angle| to_pdf(&page(angle), &fonts, "ReportCraft test", &Cancel::default()).unwrap().bytes;
+    // The same document gives the same file: a different file is the turn's doing.
+    let level = pdf(None);
+    assert_ne!(pdf(Some(45.0)), level, "the turn changes the page");
+    for angle in [0.0, 360.0, -720.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(pdf(Some(angle)), level, "{angle}");
     }
 }
 

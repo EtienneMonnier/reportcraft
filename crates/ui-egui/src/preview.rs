@@ -48,11 +48,17 @@ pub(crate) fn show(ui: &mut egui::Ui, doc: &Document) -> Option<(Pick, bool)> {
     picked
 }
 
-/// What the topmost item under `at` picks: a wedge by its shape, anything else by its box.
+/// What the topmost item under `at` picks: a wedge by its shape, anything else by its box (a
+/// turned text's box turned with it).
 pub(crate) fn pick_at(items: &[Item], origin: Pos2, at: Pos2, scale: f32) -> Option<&Pick> {
     let mm = |p: Pos2| ((p.x - origin.x) / scale, (p.y - origin.y) / scale);
     let (x, y) = mm(at);
     items.iter().rev().filter(|it| it.pick.is_some()).find_map(|it| {
+        // The point turned back about the text's corner, to test it against the level box.
+        let at = it.turn().map_or(at, |((px, py), a)| {
+            let pivot = origin + Vec2::new(px as f32 * scale, py as f32 * scale);
+            pivot + egui::emath::Rot2::from_angle(a as f32) * (at - pivot)
+        });
         let inside = match &it.shape {
             Some(Shape::Polygon { points, .. }) => in_polygon(points, (f64::from(x), f64::from(y))),
             _ => item_rect(origin, it, scale).expand(1.0).contains(at),
@@ -126,6 +132,10 @@ fn text(painter: &egui::Painter, rect: Rect, it: &Item, scale: f32) {
     }
     let size = (it.style.size_pt as f32 * MM_PER_PT * scale).max(1.0);
     let colour = it.style.color.map_or(Color32::BLACK, |c| Color32::from_rgb(c.0, c.1, c.2));
+    if let Some((_, a)) = it.turn() {
+        turned(painter, rect, it, (size, colour), a as f32);
+        return;
+    }
     // The text's line box is 1.2 × its size, from the item's top, as in the other writers.
     let top = rect.top() + size * 0.1;
     let (at, align) = match it.style.align {
@@ -140,6 +150,28 @@ fn text(painter: &egui::Painter, rect: Rect, it: &Item, scale: f32) {
     if it.style.bold {
         clipped.text(at + Vec2::new((size * 0.04).max(0.4), 0.0), align, &it.text, font, colour);
     }
+}
+
+/// A turned text, `a` radians counter-clockwise about its box's top corner on its side: laid out
+/// as level text is in its box, then turned (egui turns clockwise, about the text's corner).
+fn turned(painter: &egui::Painter, rect: Rect, it: &Item, (size, colour): (f32, Color32), a: f32) {
+    let galley = painter.layout_no_wrap(it.text.clone(), FontId::proportional(size), colour);
+    let w = galley.size().x;
+    let (pivot_x, left) = match it.style.align {
+        Align::Left => (rect.left(), rect.left()),
+        Align::Center => (rect.center().x, rect.center().x - w / 2.0),
+        Align::Right => (rect.right(), rect.right() - w),
+    };
+    let pivot = Pos2::new(pivot_x, rect.top());
+    let corner = Pos2::new(left, rect.top() + size * 0.1);
+    let turn = egui::emath::Rot2::from_angle(-a);
+    let at = pivot + turn * (corner - pivot);
+    // Bold as level text fakes it: a second pass a hair further along the line.
+    if it.style.bold {
+        let along = turn * Vec2::new((size * 0.04).max(0.4), 0.0);
+        painter.add(egui::epaint::TextShape::new(at + along, galley.clone(), colour).with_angle(-a));
+    }
+    painter.add(egui::epaint::TextShape::new(at, galley, colour).with_angle(-a));
 }
 
 /// A barcode as the PDF writer draws it: linear codes stretched to the box, matrix codes square.

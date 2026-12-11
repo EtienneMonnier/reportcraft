@@ -150,6 +150,7 @@ fn shape((x, y, w, h): (f64, f64, f64, f64), shape: Shape) -> Item {
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     }
 }
 

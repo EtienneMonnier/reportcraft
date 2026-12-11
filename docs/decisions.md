@@ -2092,3 +2092,43 @@ Power BI offers the same slicer as a drop-down, and dates as a range between two
 - **Short slicers**: a box is a line high with a millimetre around it, less when the slicer is
   short; the track goes when there is no room for it. A first draft drew nothing below 14.6 mm,
   which the golden snapshot showed as a drop-down without its box.
+
+## Tilted category names (R5.1)
+
+Two lines and thinning out left 31 dates on 85 mm as every sixth date, and long item names cut
+to "Supercali…": the reader can't tell which bar is which day. Spreadsheets and Power BI tilt
+the names instead.
+
+- **The order**: one line when every name fits; two lines when they all fit whole on two, or the
+  slots are 10 mm wide (a word too long is shortened there, as before: a chart with room keeps
+  its look); else tilted at 45°. Short names that fit level every few categories, as many as
+  tilted names would show, stay level (days of the month as numbers read better level).
+- **45°, each ending under its category**: a turned line takes `line / sin 45°` across (4.2 mm at
+  7 pt), so each slot that wide gets a name, else every other or every few. The end of a name's
+  line is centred under its category and the name reads up to it from the lower left, Excel's
+  convention, so the reader follows the name to its bar. Names are whole: they take the height
+  of the longest name's box, at most 40 % of the chart (a longer one is shortened with "…"), and
+  the plot gives that height up, its scale worked out again.
+- **The plot moves right for the first name** (at most a quarter of the chart's width), solved
+  so that the first name hangs just inside the chart, and the slots are worked out again. A first
+  draft shortened the first date to "2026-…" and a lone "…" instead: a name with no room for a
+  letter is now left out.
+- **`Item::angle`**: degrees counter-clockwise about the top corner on the side the text is
+  aligned to (top-right for a chart's names); the box is the text's before it turns. That corner
+  is the end of a right-aligned name in every font, so writers place it without measuring the
+  text again. A whole turn, or an angle that isn't a number, is no turn (`Item::turn`).
+- **Every writer turns**: the PDF pushes a rotation about the corner (the clip turns with the
+  text); HTML a CSS `rotate` with `transform-origin` at that corner; the designer an egui galley
+  placed so that the corner stays, and a click is turned back about it before the box is tested,
+  so a click along a tilted name picks its category. DOCX paragraphs and frames can't turn: a
+  turned text is a text box (`wps:wsp`) anchored to the page like the pictures, turned by
+  `a:xfrm rot` (clockwise, about its centre), so it is moved by `d − R(d)` (`d` from its centre to
+  the corner) for the corner to land where the layout put it. No wrapping, so a name a hair wider
+  in Word's font spills out of its box rather than onto a second line. XLSX charts are Excel's
+  own, which tilts its names itself.
+- **The golden `chart_category_names` changed**: its two charts of 31 dates show every other date
+  whole and tilted (the 1st to the 31st, 16 names) instead of every sixth or fifth level; their
+  plots are 7.7 mm shorter, so the scale steps by 25 rather than 20 (steps stay 6 mm apart), and
+  start further right for the first date (3.6 mm beside the scale, 8.9 mm without one). The line
+  chart by item is unchanged (13 mm slots keep two lines). A first draft measured the names' text instead of their box (0.2 mm wider), and
+  the snapshot's numbers showed names 0.14 mm below the chart.

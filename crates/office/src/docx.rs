@@ -5,6 +5,10 @@
 //! A page whose lines overlap (a dashboard: a tall KPI total beside a slicer's lines) can't be a
 //! flow of paragraphs, as each line would start below the last: its texts are frames instead
 //! (`w:framePr`), each placed from the page's corner where the layout put it.
+//!
+//! A turned text (a chart's tilted names) can be neither a paragraph nor a frame: it is a text
+//! box (`wps:wsp`) turned as the layout turned it, hung from the page's first paragraph like the
+//! pictures.
 
 use docx_rs::{
     AlignmentType, Docx, LineSpacing, LineSpacingType, PageMargin, Paragraph, Pic, RelativeFromHType, RelativeFromVType, Run, RunFonts, Tab,
@@ -58,9 +62,10 @@ pub fn to_docx(doc: &Document, cancel: &Cancel) -> Result<Output> {
         .default_size(20);
     let mut skipped = 0;
     let mut pngs = Pngs::new();
+    let mut boxes: Vec<String> = Vec::new();
     for (n, page) in doc.pages.iter().enumerate() {
         cancel.check("the DOCX export")?;
-        let (lines, _) = page_lines(&page.items);
+        let (lines, _) = page_lines(page.items.iter().filter(|it| it.turn().is_none()));
         let (pictures, undrawn) = page_pictures(&page.items, n, &mut pngs);
         skipped += undrawn;
         let mut paragraphs = if overlaps(&lines, margin) {
@@ -73,10 +78,15 @@ pub fn to_docx(doc: &Document, cancel: &Cancel) -> Result<Output> {
         if paragraphs.is_empty() {
             paragraphs.push(Paragraph::new().line_spacing(exact(1.0)));
         }
-        // The page's pictures hang from its first paragraph, placed from the page's corner.
+        // The page's pictures hang from its first paragraph, placed from the page's corner, and
+        // so do its turned texts: a run holds each box's place until the XML is written.
         if let Some(first) = paragraphs.first_mut() {
             for pic in pictures {
                 *first = std::mem::take(first).add_run(Run::new().add_image(pic));
+            }
+            for turned in page.items.iter().filter(|it| it.shape.is_none() && !it.text.trim().is_empty()).filter_map(turned_box) {
+                *first = std::mem::take(first).add_run(Run::new().add_text(placeholder(boxes.len())));
+                boxes.push(turned);
             }
         }
         for (i, p) in paragraphs.into_iter().enumerate() {
@@ -84,10 +94,106 @@ pub fn to_docx(doc: &Document, cancel: &Cancel) -> Result<Output> {
         }
     }
     let mut xml = docx.build();
-    xml.document = behind_text(&xml.document);
+    xml.document = behind_text(&with_boxes(&xml.document, &boxes));
     let mut buffer = std::io::Cursor::new(Vec::new());
     xml.pack(&mut buffer).map_err(|e| Error::Invalid(format!("DOCX: {e}")))?;
     Ok(Output { bytes: buffer.into_inner(), warnings: skipped_warning(skipped, "DOCX") })
+}
+
+/// The text a turned box's run holds until the XML is written.
+fn placeholder(k: usize) -> String {
+    format!("@@reportcraft-turned-{k}@@")
+}
+
+/// The document with each turned box in place of the run that holds its place.
+fn with_boxes(document: &[u8], boxes: &[String]) -> Vec<u8> {
+    if boxes.is_empty() {
+        return document.to_vec();
+    }
+    let mut xml = String::from_utf8_lossy(document).into_owned();
+    for (k, turned) in boxes.iter().enumerate() {
+        let mark = placeholder(k);
+        let Some(at) = xml.find(&mark) else { continue };
+        let (Some(start), Some(end)) = (xml.get(..at).and_then(|s| s.rfind("<w:r>")), xml.get(at..).and_then(|s| s.find("</w:r>"))) else {
+            continue;
+        };
+        xml.replace_range(start..at + end + "</w:r>".len(), turned);
+    }
+    xml.into_bytes()
+}
+
+/// English Metric Units, which may be negative: a turned box may start off the page's corner.
+fn signed_emu(mm: f64) -> i64 {
+    (mm * EMU_PER_MM).round().clamp(-1e12, 1e12) as i64
+}
+
+/// `text` with the characters XML gives a meaning escaped, and line breaks as spaces.
+fn xml_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A turned text as a text box: the item's box, which DrawingML turns about its centre, placed
+/// so that it lands where the layout turned it about its corner. `None` for a level text.
+fn turned_box(it: &Item) -> Option<String> {
+    let ((px, py), a) = it.turn()?;
+    let (w, h) = (it.width_mm.max(0.1), it.height_mm.max(text_height(it.style.size_pt)));
+    // Turning about the corner P instead of the centre C moves the box by d - R(d), d = P - C,
+    // R the turn (counter-clockwise by `a` on a page whose y goes down).
+    let (sin, cos) = a.sin_cos();
+    let (dx, dy) = (px - (it.x_mm + w / 2.0), py - (it.y_mm + h / 2.0));
+    let (x, y) = (it.x_mm + dx - (dx * cos + dy * sin), it.y_mm + dy - (-dx * sin + dy * cos));
+    // DrawingML turns clockwise, in 60,000ths of a degree.
+    let rot = ((-a.to_degrees()).rem_euclid(360.0) * 60_000.0).round() as i64 % 21_600_000;
+    let jc = match it.style.align {
+        Align::Left => "left",
+        Align::Center => "center",
+        Align::Right => "right",
+    };
+    let size = (it.style.size_pt * 2.0).round().clamp(2.0, 3_276.0) as i64;
+    let bold = if it.style.bold { "<w:b /><w:bCs />" } else { "" };
+    let colour = it.style.color.map_or_else(String::new, |c| format!(r#"<w:color w:val="{}" />"#, c.hex()));
+    let line = twips(text_height(it.style.size_pt)).max(1);
+    let (ex, ey) = (signed_emu(w), signed_emu(h));
+    let text = xml_text(&it.text);
+    Some(format!(
+        concat!(
+            // Behind the text, as the pictures are, but over them; no wrapping, so that a name a
+            // hair wider in Word's font spills out of its box rather than onto a second line.
+            r#"<w:r><w:rPr /><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" allowOverlap="1" behindDoc="1" locked="0" layoutInCell="0" relativeHeight="251659264">"#,
+            r#"<wp:simplePos x="0" y="0" /><wp:positionH relativeFrom="page"><wp:posOffset>{x}</wp:posOffset></wp:positionH>"#,
+            r#"<wp:positionV relativeFrom="page"><wp:posOffset>{y}</wp:posOffset></wp:positionV><wp:extent cx="{ex}" cy="{ey}" />"#,
+            r#"<wp:effectExtent b="0" l="0" r="0" t="0" /><wp:wrapNone /><wp:docPr id="1" name="Text" /><wp:cNvGraphicFramePr />"#,
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
+            r#"<wps:wsp><wps:cNvSpPr txBox="1" /><wps:spPr><a:xfrm rot="{rot}"><a:off x="0" y="0" /><a:ext cx="{ex}" cy="{ey}" /></a:xfrm>"#,
+            r#"<a:prstGeom prst="rect"><a:avLst /></a:prstGeom><a:noFill /><a:ln><a:noFill /></a:ln></wps:spPr>"#,
+            r#"<wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{line}" w:lineRule="exact" /><w:jc w:val="{jc}" /></w:pPr>"#,
+            r#"<w:r><w:rPr>{bold}{colour}<w:sz w:val="{size}" /><w:szCs w:val="{size}" /></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r></w:p></w:txbxContent></wps:txbx>"#,
+            r#"<wps:bodyPr rot="0" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit /></wps:bodyPr></wps:wsp>"#,
+            r#"</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+        ),
+        x = signed_emu(x),
+        y = signed_emu(y),
+        ex = ex,
+        ey = ey,
+        rot = rot,
+        line = line,
+        jc = jc,
+        bold = bold,
+        colour = colour,
+        size = size,
+        text = text,
+    ))
 }
 
 /// The height of a line of text of `size_pt`.

@@ -247,7 +247,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
   - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
     - [x] Category names that don't fit their slot: on two lines cut between words, the rest shortened with "…"; under slots too narrow, every few names, evenly spaced (#23)
-      - [ ] Names tilted at 45° (rotated text in every writer)
+      - [x] Names tilted at 45° when they don't fit two lines: whole, each ending under its category, the plot moved right for the first; turned text in PDF, HTML, DOCX (text boxes) and the designer (#23)
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
     - [x] A total over each stacked bar, and 100 % stacked bars (#23)
       - [x] In XLSX, each stack's total over it, carried by a line with no stroke over a "Total" column (#23)

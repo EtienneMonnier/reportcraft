@@ -77,6 +77,28 @@ pub struct Item {
     /// spreadsheet's native charts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart: Option<ChartPart>,
+    /// Its text turned by this many degrees counter-clockwise, about the top corner of its box
+    /// on the side it is aligned to (top-right for text aligned right, top-centre, top-left):
+    /// a chart's names tilted under crowded slots. The box is the text's before it is turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<f64>,
+}
+
+impl Item {
+    /// The point its text turns about, and the turn in radians counter-clockwise, less than a
+    /// whole turn: `None` when it isn't turned (no angle, whole turns, or not a number).
+    pub fn turn(&self) -> Option<((f64, f64), f64)> {
+        let angle = self.angle.filter(|a| a.is_finite())?.rem_euclid(360.0);
+        if angle == 0.0 {
+            return None;
+        }
+        let x = match self.style.align {
+            reportcraft_model::Align::Left => self.x_mm,
+            reportcraft_model::Align::Center => self.x_mm + self.width_mm / 2.0,
+            reportcraft_model::Align::Right => self.x_mm + self.width_mm,
+        };
+        Some(((x, self.y_mm), angle.to_radians()))
+    }
 }
 
 /// An item's part in a chart. Writers that draw shapes draw the chart's items and skip its
@@ -1817,6 +1839,7 @@ impl<'a> Writer<'a> {
                             cell: None,
                             pick: None,
                             chart: None,
+                            angle: None,
                         });
                     }
                     continue;
@@ -1829,7 +1852,19 @@ impl<'a> Writer<'a> {
                 }
                 _ => None,
             };
-            self.page.items.push(Item { shape, x_mm: x, y_mm: y, width_mm: width, height_mm: height, style, text, cell, pick: None, chart: None });
+            self.page.items.push(Item {
+                shape,
+                x_mm: x,
+                y_mm: y,
+                width_mm: width,
+                height_mm: height,
+                style,
+                text,
+                cell,
+                pick: None,
+                chart: None,
+                angle: None,
+            });
         }
     }
 
@@ -1856,6 +1891,7 @@ impl<'a> Writer<'a> {
             cell: None,
             pick: None,
             chart: None,
+            angle: None,
         };
         if value.trim().is_empty() {
             return;
@@ -1951,6 +1987,7 @@ impl<'a> Writer<'a> {
             cell: None,
             pick: None,
             chart: None,
+            angle: None,
         });
     }
 
@@ -2308,7 +2345,7 @@ pub(crate) fn aggregate<'v>(function: AggregateFn, values: impl Iterator<Item = 
 mod tests {
     use super::*;
     use reportcraft_core::{Column, FieldType};
-    use reportcraft_model::{Element, Group};
+    use reportcraft_model::{Align, Element, Group};
 
     fn el(content: Content) -> Element {
         Element {
@@ -3965,6 +4002,86 @@ mod tests {
     }
 
     #[test]
+    fn crowded_names_are_tilted_inside_the_chart_under_their_bars_and_pick_them() {
+        use reportcraft_model::ChartKind;
+        // A month of dates in a chart 85 mm wide: they don't fit level, even every other day.
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let rows = RowSet {
+            columns: vec![col("day", FieldType::Text), col("amount", FieldType::Number)],
+            rows: (1..=31).map(|d: u32| vec![Value::Text(format!("2026-10-{d:02}")), Value::Number(f64::from(d))]).collect(),
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band {
+            height_mm: 55.0,
+            elements: vec![Element {
+                width_mm: 85.0,
+                height_mm: 50.0,
+                ..el(Content::Chart {
+                    chart: ChartKind::Bar,
+                    category: "day".into(),
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    title: None,
+                    axis: true,
+                    hide_values: true,
+                    series: None,
+                    stacked: false,
+                    percent: false,
+                    more_values: Vec::new(),
+                    legend: None,
+                    line: None,
+                    x: None,
+                })
+            }],
+            ..Band::default()
+        };
+        let items: Vec<Item> = layout(&r, &rows, &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        let Some(frame) = items.iter().find(|i| matches!(i.chart, Some(ChartPart::Frame(_)))) else { panic!("no chart") };
+        let names: Vec<&Item> = items.iter().filter(|i| i.shape.is_none() && i.text.starts_with("2026-")).collect();
+        // Every other day, whole.
+        let expected: Vec<String> = (1..=31).step_by(2).map(|d| format!("2026-10-{d:02}")).collect();
+        assert_eq!(names.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), expected);
+        let (sin, cos) = 45f64.to_radians().sin_cos();
+        for name in names {
+            // Turned 45° about its top right corner.
+            let Some(((px, py), a)) = name.turn() else { panic!("{name:?} is level") };
+            assert!((a - 45f64.to_radians()).abs() < 1e-9 && name.style.align == Align::Right, "{name:?}");
+            // Inside the chart: its start right of the chart's left edge, its lower corner above
+            // the chart's bottom.
+            assert!(px - name.width_mm * cos >= frame.x_mm - 1e-6, "{name:?}");
+            assert!(py + name.width_mm * sin + name.height_mm * cos <= frame.y_mm + frame.height_mm + 1e-6, "{name:?}");
+            // The end of its line centred under its bar, which it picks too.
+            assert_eq!(name.pick.as_ref().map(|p| p.value.as_str()), Some(name.text.as_str()));
+            let Some(bar) = items.iter().find(|i| matches!(i.shape, Some(Shape::Rect { .. })) && i.pick == name.pick) else { panic!("no bar") };
+            assert!((px + name.height_mm * sin / 2.0 - (bar.x_mm + bar.width_mm / 2.0)).abs() < 1e-6, "{name:?} {bar:?}");
+        }
+    }
+
+    #[test]
+    fn a_turn_is_less_than_a_whole_turn_about_the_corner_the_text_is_aligned_to() {
+        let item = |align, angle| Item {
+            x_mm: 10.0,
+            y_mm: 20.0,
+            width_mm: 30.0,
+            height_mm: 3.0,
+            style: TextStyle { align, ..TextStyle::default() },
+            text: "t".into(),
+            shape: None,
+            cell: None,
+            pick: None,
+            chart: None,
+            angle,
+        };
+        let turn = |align, angle| item(align, angle).turn().map(|((x, y), a)| (x, y, (a.to_degrees() * 1e6).round() / 1e6));
+        assert_eq!(turn(Align::Right, Some(45.0)), Some((40.0, 20.0, 45.0)));
+        assert_eq!(turn(Align::Center, Some(405.0)), Some((25.0, 20.0, 45.0)));
+        assert_eq!(turn(Align::Left, Some(-90.0)), Some((10.0, 20.0, 270.0)));
+        for angle in [None, Some(0.0), Some(-720.0), Some(f64::NAN), Some(f64::INFINITY)] {
+            assert_eq!(turn(Align::Right, angle), None, "{angle:?}");
+        }
+    }
+
+    #[test]
     fn chart_and_crosstab_items_pick_the_category_they_stand_for() {
         use reportcraft_model::ChartKind;
         let chart = |kind| Element {
@@ -5244,6 +5361,7 @@ mod tests {
             cell: None,
             pick: None,
             chart: None,
+            angle: None,
         }
     }
 

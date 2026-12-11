@@ -76,6 +76,9 @@ fn snapshot(doc: &Document) -> String {
                 let c = |c: Option<reportcraft_model::Color>| c.map_or_else(|| "-".to_owned(), |c| c.to_string());
                 let _ = writeln!(out, "          colour {} on {}", c(it.style.color), c(it.style.background));
             }
+            if let Some(((x, y), _)) = it.turn() {
+                let _ = writeln!(out, "          turned {}° about {x:.2},{y:.2}", it.angle.unwrap_or_default());
+            }
         }
     }
     out
