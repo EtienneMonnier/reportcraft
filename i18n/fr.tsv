@@ -149,6 +149,12 @@
 	line, right scale	courbe, échelle à droite
 	line format	format de la courbe
 	formula	formule
+	trend	tendance
+	day	jour
+	week	semaine
+	month	mois
+	quarter	trimestre
+	year	année
 	scatter	nuage
 	Scatter chart	Nuage de points
 	x axis	axe X

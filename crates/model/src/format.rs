@@ -141,6 +141,11 @@ pub struct LocaleStyle {
     pub blank: &'static str,
     /// What a total is called where it heads one (the stacks' totals of a chart's data).
     pub total: &'static str,
+    /// Between a KPI tile's change and the period it is compared with ("▲ 8 % vs Nov 2026").
+    pub versus: &'static str,
+    /// Before a quarter's and an ISO week's number ("Q4 2026", "W48 2026").
+    pub quarter: &'static str,
+    pub week: &'static str,
 }
 
 const NNBSP: char = '\u{202F}';
@@ -160,6 +165,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Chart data",
         blank: "(blank)",
         total: "Total",
+        versus: "vs",
+        quarter: "Q",
+        week: "W",
     },
     LocaleStyle {
         tag: "en-US",
@@ -174,6 +182,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Chart data",
         blank: "(blank)",
         total: "Total",
+        versus: "vs",
+        quarter: "Q",
+        week: "W",
     },
     LocaleStyle {
         tag: "en-GB",
@@ -188,6 +199,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Chart data",
         blank: "(blank)",
         total: "Total",
+        versus: "vs",
+        quarter: "Q",
+        week: "W",
     },
     LocaleStyle {
         tag: "fr",
@@ -202,6 +216,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Données des graphiques",
         blank: "(vide)",
         total: "Total",
+        versus: "vs",
+        quarter: "T",
+        week: "S",
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -216,6 +233,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Données des graphiques",
         blank: "(vide)",
         total: "Total",
+        versus: "vs",
+        quarter: "T",
+        week: "S",
     },
     LocaleStyle {
         tag: "de",
@@ -230,6 +250,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Diagrammdaten",
         blank: "(leer)",
         total: "Gesamt",
+        versus: "ggü.",
+        quarter: "Q",
+        week: "KW",
     },
     LocaleStyle {
         tag: "de-CH",
@@ -244,6 +267,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Diagrammdaten",
         blank: "(leer)",
         total: "Gesamt",
+        versus: "ggü.",
+        quarter: "Q",
+        week: "KW",
     },
     LocaleStyle {
         tag: "es",
@@ -258,6 +284,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Datos de los gráficos",
         blank: "(vacío)",
         total: "Total",
+        versus: "frente a",
+        quarter: "T",
+        week: "S",
     },
     LocaleStyle {
         tag: "it",
@@ -272,6 +301,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Dati dei grafici",
         blank: "(vuoto)",
         total: "Totale",
+        versus: "rispetto a",
+        quarter: "T",
+        week: "S",
     },
     LocaleStyle {
         tag: "nl",
@@ -286,6 +318,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Grafiekgegevens",
         blank: "(leeg)",
         total: "Totaal",
+        versus: "t.o.v.",
+        quarter: "K",
+        week: "W",
     },
     LocaleStyle {
         tag: "pt",
@@ -300,6 +335,9 @@ pub const LOCALES: &[LocaleStyle] = &[
         chart_data: "Dados dos gráficos",
         blank: "(vazio)",
         total: "Total",
+        versus: "vs.",
+        quarter: "T",
+        week: "S",
     },
 ];
 
@@ -332,6 +370,9 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     chart_data: "Chart data",
     blank: "(blank)",
     total: "Total",
+    versus: "vs",
+    quarter: "Q",
+    week: "W",
 };
 
 #[cfg(test)]

@@ -164,19 +164,39 @@ fn date(text: &str, pattern: &str, names: chrono::Locale) -> Option<String> {
     if items.iter().any(|i| matches!(i, Item::Error)) {
         return None;
     }
+    let parsed = parse_date(text)?;
+    let mut out = String::new();
+    // The time is the one written in the data: it is formatted as is, not converted.
+    std::fmt::Write::write_fmt(&mut out, format_args!("{}", parsed.and_utc().format_localized_with_items(items.into_iter(), names))).ok()?;
+    Some(out)
+}
+
+/// Text read as a date-time as the data writes them: ISO dates (`2026-10-31`), date-times with
+/// or without seconds and an offset (the local time is kept), RFC 3339.
+pub(crate) fn parse_date(text: &str) -> Option<NaiveDateTime> {
     let t = text.trim();
-    let parsed = DateTime::parse_from_rfc3339(t)
+    DateTime::parse_from_rfc3339(t)
         .map(|d| d.naive_local())
         .ok()
         .or_else(|| {
             ["%Y-%m-%d %H:%M:%S%.f%#z", "%Y-%m-%d %H:%M:%S%#z"].iter().find_map(|f| DateTime::parse_from_str(t, f).ok().map(|d| d.naive_local()))
         })
         .or_else(|| ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M"].iter().find_map(|f| NaiveDateTime::parse_from_str(t, f).ok()))
-        .or_else(|| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))?;
+        .or_else(|| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))
+}
+
+/// `when` written with `pattern`, day and month names in `names`' language.
+pub(crate) fn localized(when: NaiveDate, pattern: &str, names: chrono::Locale) -> String {
+    let items: Vec<Item<'_>> = StrftimeItems::new(pattern).collect();
+    if items.iter().any(|i| matches!(i, Item::Error)) {
+        return when.to_string();
+    }
     let mut out = String::new();
-    // The time is the one written in the data: it is formatted as is, not converted.
-    std::fmt::Write::write_fmt(&mut out, format_args!("{}", parsed.and_utc().format_localized_with_items(items.into_iter(), names))).ok()?;
-    Some(out)
+    let shown = when.and_time(chrono::NaiveTime::MIN).and_utc();
+    match std::fmt::Write::write_fmt(&mut out, format_args!("{}", shown.format_localized_with_items(items.into_iter(), names))) {
+        Ok(()) => out,
+        Err(_) => when.to_string(),
+    }
 }
 
 #[cfg(test)]

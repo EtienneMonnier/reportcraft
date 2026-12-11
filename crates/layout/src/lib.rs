@@ -3699,6 +3699,7 @@ mod tests {
                 label: label.map(str::to_owned),
                 target: target.map(reportcraft_model::Target::Value),
                 lower_is_better,
+                trend: None,
             })
         };
         let mut r = Report::new("t");
@@ -3747,6 +3748,83 @@ mod tests {
     }
 
     #[test]
+    fn a_kpi_trend_shows_the_last_periods_total_its_change_and_a_sparkline() {
+        use reportcraft_model::{Period, Trend};
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |date: Option<&str>, amount: f64, days: i64| {
+            vec![date.map_or(Value::Null, |d| Value::Text(d.into())), Value::Number(amount), Value::Int(days)]
+        };
+        // July, September, October, November 2026 (none in August); two rows without a date.
+        let rows = RowSet {
+            columns: vec![col("date", FieldType::Text), col("amount", FieldType::Number), col("days", FieldType::Integer)],
+            rows: vec![
+                row(Some("2026-07-14"), 20.0, 1),
+                row(Some("2026-09-03"), 50.0, 2),
+                row(Some("2026-09-20"), 30.0, 4),
+                row(Some("2026-10-10"), 80.0, 3),
+                row(Some("2026-11-02"), 60.0, 6),
+                row(Some("2026-11-15T10:30:00"), 40.0, 8),
+                row(Some("soon"), 999.0, 1),
+                row(None, 5.0, 1),
+            ],
+        };
+        let tile = |value: &str, function, lower_is_better, height_mm| Element {
+            width_mm: 60.0,
+            height_mm,
+            ..el(Content::Kpi {
+                value: value.into(),
+                function,
+                label: Some("Revenue".into()),
+                target: None,
+                lower_is_better,
+                trend: Some(Trend { date: "date".into(), period: Period::Month }),
+            })
+        };
+        let drawn = |tile: Element, rows: &RowSet| -> Vec<Item> {
+            let mut r = Report::new("t");
+            r.report_footer = Band { height_mm: tile.height_mm, elements: vec![tile], ..Band::default() };
+            layout(&r, rows, &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect()
+        };
+        let polygons = |items: &[Item], corners: usize| {
+            items
+                .iter()
+                .filter(|i| matches!(&i.shape, Some(Shape::Polygon { points, .. }) if points.len() == corners))
+                .cloned()
+                .collect::<Vec<Item>>()
+        };
+        let segments = |items: &[Item]| items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { .. }))).count();
+        // November's 100, named beside the caption; up 25 % on October's 80, an arrow up, green.
+        let items = drawn(tile("amount", AggregateFn::Sum, false, 32.0), &rows);
+        let texts: Vec<(&str, Option<reportcraft_model::Color>)> =
+            items.iter().filter(|i| !i.text.is_empty()).map(|i| (i.text.as_str(), i.style.color)).collect();
+        assert_eq!(texts, [("Revenue · Nov 2026", Some(kpi::CAPTION_COLOR)), ("100", None), ("25% vs Oct 2026", Some(kpi::GOOD))]);
+        let arrow = polygons(&items, 3);
+        let Some(Shape::Polygon { points, .. }) = arrow.first().and_then(|a| a.shape.clone()) else { panic!("no arrow: {items:?}") };
+        assert!(points[2][1] < points[0][1], "pointing up: {points:?}");
+        // Every month from July: August, without rows, sums to 0; the last point marked.
+        assert_eq!((segments(&items), polygons(&items, 12).len()), (4, 1));
+        let lowest =
+            items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { .. }))).map(|i| i.y_mm.max(i.y_mm + i.height_mm)).fold(0.0, f64::max);
+        let august = items.iter().find(|i| matches!(&i.shape, Some(Shape::Line { .. }))).map(|i| i.y_mm + i.height_mm).unwrap();
+        assert!((august - lowest).abs() < 1e-9, "August at the bottom");
+        // The average days, lower being better: up from 3 to 7 is bad; August has no average, so
+        // the line breaks there.
+        let items = drawn(tile("days", AggregateFn::Avg, true, 32.0), &rows);
+        assert!(items.iter().any(|i| i.text == "133% vs Oct 2026" && i.style.color == Some(kpi::BAD)), "{items:?}");
+        assert_eq!(segments(&items), 2);
+        // A shorter tile gives up the sparkline, then the change, before the total gets small.
+        let items = drawn(tile("amount", AggregateFn::Sum, false, 18.0), &rows);
+        assert!(segments(&items) == 0 && items.iter().any(|i| i.text == "25% vs Oct 2026"), "{items:?}");
+        let items = drawn(tile("amount", AggregateFn::Sum, false, 14.0), &rows);
+        assert!(segments(&items) == 0 && polygons(&items, 3).is_empty() && items.iter().any(|i| i.text == "100"), "{items:?}");
+        // No date that reads: the tile totals every row, as without a trend.
+        let undated = RowSet { columns: rows.columns.clone(), rows: vec![row(Some("soon"), 7.0, 1), row(None, 5.0, 1)] };
+        let texts: Vec<String> =
+            drawn(tile("amount", AggregateFn::Sum, false, 32.0), &undated).into_iter().map(|i| i.text).filter(|t| !t.is_empty()).collect();
+        assert_eq!(texts, ["Revenue", "12"]);
+    }
+
+    #[test]
     fn a_kpi_target_formula_is_worked_out_for_each_band_it_totals() {
         use reportcraft_model::{ParamType, Parameter, Target};
         let tile = |target: &str| Element {
@@ -3758,6 +3836,7 @@ mod tests {
                 label: Some("Revenue".into()),
                 target: Some(Target::Formula(target.into())),
                 lower_is_better: false,
+                trend: None,
             })
         };
         let footers = |r: &Report, params: &Params| -> Vec<(String, Option<reportcraft_model::Color>)> {

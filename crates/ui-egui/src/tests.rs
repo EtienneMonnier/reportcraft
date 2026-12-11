@@ -828,6 +828,26 @@ fn a_kpi_target_is_a_number_or_a_formula_from_the_panel() {
 }
 
 #[test]
+fn a_kpi_trend_is_a_date_field_and_a_period_from_the_panel() {
+    use reportcraft_model::{Period, Trend};
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("KPI tile");
+    d.sync_draft();
+    // No trend: no period to choose.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "trend") && !panel.iter().any(|t| t == "month"), "{panel:?}");
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the tile is selected") };
+    let Content::Kpi { trend, .. } = &mut el.content else { panic!("a tile") };
+    *trend = Some(Trend { date: "item".into(), period: Period::Quarter });
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "item") && panel.iter().any(|t| t == "quarter"), "{panel:?}");
+}
+
+#[test]
 fn clicking_a_chart_category_filters_the_preview() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

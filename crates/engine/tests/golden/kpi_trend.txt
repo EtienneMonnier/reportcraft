@@ -1,0 +1,83 @@
+document "KPI trend" 210.00x297.00mm, 1 page(s)
+page 1 (71 items)
+    15.00   15.00  58.00x34.00 rect 0.30mm #d0d4da fill none
+    17.00   17.00  54.00x3.81   9.0pt L "Chiffre d'affaires · nov. 2026"
+          colour #555b66 on -
+    17.00   20.81  54.00x11.09 26.2ptBL "525\u{a0}€"
+          colour #c62828 on -
+    17.00   32.85   1.90x1.90  polygon 3 corners from 17.00,32.85 fill #c62828
+    19.70   31.90  25.74x3.81   9.0pt L "42\u{a0}% vs oct. 2026"
+          colour #c62828 on -
+    17.00   40.80   5.40x-3.34 line 0.35mm #3b6ea8
+    22.40   37.46   5.40x4.93  line 0.35mm #3b6ea8
+    27.80   42.39   5.40x-3.49 line 0.35mm #3b6ea8
+    33.20   38.90   5.40x0.70  line 0.35mm #3b6ea8
+    38.60   39.60   5.40x0.25  line 0.35mm #3b6ea8
+    44.00   39.85   5.40x-3.34 line 0.35mm #3b6ea8
+    49.40   36.51   5.40x4.29  line 0.35mm #3b6ea8
+    54.80   40.80   5.40x0.40  line 0.35mm #3b6ea8
+    60.20   41.19   5.40x-2.54 line 0.35mm #3b6ea8
+    65.60   38.65   5.40x3.74  line 0.35mm #3b6ea8
+    70.30   41.69   1.40x1.40  polygon 12 corners from 71.70,42.39 fill #c62828
+    17.00   43.19  54.00x3.81   9.0pt L "Objectif 600\u{a0}€ · 88\u{a0}%"
+          colour #c62828 on -
+    76.00   15.00  58.00x34.00 rect 0.30mm #d0d4da fill none
+    78.00   17.00  54.00x3.81   9.0pt L "Locations · T4 2026"
+          colour #555b66 on -
+    78.00   20.81  54.00x14.90 35.2ptBL "7"
+    78.00   36.66   1.90x1.90  polygon 3 corners from 78.00,36.66 fill #c62828
+    80.70   35.71  24.33x3.81   9.0pt L "36\u{a0}% vs T3 2026"
+          colour #c62828 on -
+    78.00   41.50  18.00x-1.18 line 0.35mm #3b6ea8
+    96.00   40.32  18.00x1.18  line 0.35mm #3b6ea8
+   114.00   41.50  18.00x4.70  line 0.35mm #3b6ea8
+   131.30   45.50   1.40x1.40  polygon 12 corners from 132.70,46.20 fill #3b6ea8
+   137.00   15.00  58.00x34.00 rect 0.30mm #d0d4da fill none
+   139.00   17.00  54.00x3.81   9.0pt L "Durée moyenne · S47 2026"
+          colour #555b66 on -
+   139.00   20.81  54.00x14.90 35.2ptBL "3"
+   139.00   36.66   1.90x1.90  polygon 3 corners from 139.00,36.66 fill #2e7d32
+   141.71   35.71  26.27x3.81   9.0pt L "57\u{a0}% vs S46 2026"
+          colour #2e7d32 on -
+   139.00   46.20   1.17x-3.68 line 0.35mm #3b6ea8
+   142.52   45.46   1.17x-3.68 line 0.35mm #3b6ea8
+   143.70   41.79   1.17x2.94  line 0.35mm #3b6ea8
+   144.87   44.73   1.17x-3.68 line 0.35mm #3b6ea8
+   146.04   41.05   1.17x2.94  line 0.35mm #3b6ea8
+   147.22   43.99   1.17x-3.68 line 0.35mm #3b6ea8
+   148.39   40.32   1.17x2.94  line 0.35mm #3b6ea8
+   151.91   46.20   1.17x-3.68 line 0.35mm #3b6ea8
+   153.09   42.52   1.17x2.94  line 0.35mm #3b6ea8
+   154.26   45.46   1.17x-3.68 line 0.35mm #3b6ea8
+   155.43   41.79   1.17x2.94  line 0.35mm #3b6ea8
+   156.61   44.73   1.17x-3.68 line 0.35mm #3b6ea8
+   157.78   41.05   1.17x2.94  line 0.35mm #3b6ea8
+   161.30   40.32   1.17x2.94  line 0.35mm #3b6ea8
+   162.48   43.26   1.17x2.94  line 0.35mm #3b6ea8
+   163.65   46.20   1.17x-3.68 line 0.35mm #3b6ea8
+   164.83   42.52   1.17x2.94  line 0.35mm #3b6ea8
+   166.00   45.46   1.17x-3.68 line 0.35mm #3b6ea8
+   167.17   41.79   1.17x2.94  line 0.35mm #3b6ea8
+   170.70   41.05   1.17x2.94  line 0.35mm #3b6ea8
+   171.87   43.99   1.17x-3.68 line 0.35mm #3b6ea8
+   173.04   40.32   1.17x2.94  line 0.35mm #3b6ea8
+   174.22   43.26   1.17x2.94  line 0.35mm #3b6ea8
+   175.39   46.20   1.17x-3.68 line 0.35mm #3b6ea8
+   176.57   42.52   1.17x2.94  line 0.35mm #3b6ea8
+   180.09   41.79   1.17x2.94  line 0.35mm #3b6ea8
+   181.26   44.73   1.17x-3.68 line 0.35mm #3b6ea8
+   182.43   41.05   1.17x2.94  line 0.35mm #3b6ea8
+   183.61   43.99   1.17x-3.68 line 0.35mm #3b6ea8
+   184.78   40.32   1.17x2.94  line 0.35mm #3b6ea8
+   185.96   43.26   1.17x2.94  line 0.35mm #3b6ea8
+   189.48   42.52   1.17x2.94  line 0.35mm #3b6ea8
+   190.65   45.46   1.17x-3.68 line 0.35mm #3b6ea8
+   191.83   41.79   1.17x2.94  line 0.35mm #3b6ea8
+   192.30   44.03   1.40x1.40  polygon 12 corners from 193.70,44.73 fill #3b6ea8
+    15.00   52.00  58.00x18.00 rect 0.30mm #d0d4da fill none
+    17.00   54.00  54.00x3.81   9.0pt L "Chiffre d'affaires · nov. 2026"
+          colour #555b66 on -
+    17.00   57.81  54.00x6.38  15.1ptBL "525\u{a0}€"
+    17.00   65.14   1.90x1.90  polygon 3 corners from 17.00,65.14 fill #c62828
+    19.70   64.19  25.74x3.81   9.0pt L "42\u{a0}% vs oct. 2026"
+          colour #c62828 on -

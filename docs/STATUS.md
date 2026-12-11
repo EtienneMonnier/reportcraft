@@ -153,7 +153,13 @@
   a formula worked out over the rows the tile totals, as a formula element of its band would be
   (`"SUM([budget])"`, `"PARAM(\"goal\")"`, `"COUNTA([item]) * 250"` per group); a result that
   isn't a number leaves the tile without a target. The designer's panel chooses none, a number
-  or a formula.
+  or a formula. With a `trend` (a date field and a period: day, week from Monday, month, quarter
+  or year), the tile shows the last period's total with its name beside the caption
+  ("Revenue · Nov 2026"), the change from the period before ("▲ 25% vs Oct 2026", an arrow
+  drawn as a shape, green or red the way `lower_is_better` says) and a sparkline of every period
+  since the first (at most 120; a period without rows sums and counts 0, an average breaks the
+  line). A short tile gives up the sparkline, then the change. Periods are named in the
+  report's language (`nov. 2026`, `T4 2026`, `S48 2026`). The panel has a "trend" row.
 - Filters in the designer's preview (cross-filtering): a click on a chart's bar, point, pie wedge
   or legend, or on a cross-tab's row or column heading, filters every band, total and chart of the
   report on that value; Ctrl+click adds or removes a value; the filters show as chips above the
@@ -430,7 +436,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 402 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 35 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 408 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 36 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
