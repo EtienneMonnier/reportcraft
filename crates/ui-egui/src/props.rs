@@ -89,6 +89,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             hide_values: false,
             series: None,
             stacked: false,
+            percent: false,
         },
         _ => from.clone(),
     }
@@ -366,7 +367,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Chart { chart, category, value, function, title, axis, hide_values, series, stacked } => {
+        Content::Chart { chart, category, value, function, title, axis, hide_values, series, stacked, percent } => {
             ui.horizontal(|ui| {
                 for (k, label) in [
                     (reportcraft_model::ChartKind::Bar, "bars"),
@@ -399,6 +400,9 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                     });
                     if *chart == reportcraft_model::ChartKind::Bar && series.is_some() {
                         done |= ui.checkbox(stacked, tl!("stacked")).changed();
+                        if *stacked {
+                            done |= ui.checkbox(percent, tl!("100 %")).changed();
+                        }
                     }
                 });
                 ui.horizontal(|ui| {

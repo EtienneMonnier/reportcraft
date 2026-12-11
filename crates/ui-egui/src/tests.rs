@@ -966,7 +966,7 @@ fn a_chart_split_into_series_offers_stacking_for_bars() {
     d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
     d.sync_draft();
     let texts = painted_texts(&mut d);
-    assert!(texts.iter().any(|t| t == "stacked"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "stacked") && !texts.iter().any(|t| t == "100 %"), "{texts:?}");
     assert!(texts.iter().any(|t| t.ends_with("/ [branch], [item]")), "the canvas names the series: {texts:?}");
     // The preview draws the legend: one swatch and name per item.
     d.refresh_preview();
@@ -979,4 +979,14 @@ fn a_chart_split_into_series_offers_stacking_for_bars() {
         .map(|i| i.text.clone())
         .collect();
     assert!(legend.len() >= 3 && legend.iter().any(|t| t == "Scaffold tower"), "{legend:?}");
+    // Stacked, the bars can show shares: "100 %".
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    if let Content::Chart { stacked, .. } = &mut el.content {
+        *stacked = true;
+    }
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "100 %"), "{texts:?}");
 }
