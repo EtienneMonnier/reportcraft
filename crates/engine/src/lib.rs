@@ -714,6 +714,33 @@ mod tests {
     }
 
     #[test]
+    fn an_interactive_page_holds_the_report_and_a_view_for_each_click() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let chart = json!({"x_mm": 0, "y_mm": 0, "width_mm": 120, "height_mm": 50,
+            "content": {"kind": "chart", "chart": "bar", "category": "branch", "value": "amount", "function": "sum"}});
+        s.execute("report.addElement", &json!({"band": "report_footer", "element": chart})).unwrap();
+        let page = s.execute("report.render", &json!({"format": "html", "interactive": true})).unwrap();
+        // The report, then each of its three branches.
+        assert_eq!((page["views"].clone(), page["pages"].clone()), (json!(4), json!(1)), "{}", page["warnings"]);
+        let html = page["html"].as_str().unwrap();
+        assert_eq!(html.matches("<section class=\"rc-view\"").count(), 4);
+        // From the viewer's filters, shown above the page.
+        s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon"]})).unwrap();
+        let filtered = s.execute("report.render", &json!({"format": "html", "interactive": true})).unwrap();
+        assert!(filtered["html"].as_str().unwrap().contains("<span class=\"chip\">branch = Lyon</span>"));
+        // HTML only, every page; a page without it has no script.
+        for params in [
+            json!({"format": "pdf", "interactive": true}),
+            json!({"format": "html", "interactive": true, "pages": "1"}),
+            json!({"format": "xlsx", "dataOnly": true, "interactive": true}),
+        ] {
+            assert!(s.execute("report.render", &params).is_err(), "{params}");
+        }
+        assert!(!s.execute("report.render", &json!({"format": "html"})).unwrap()["html"].as_str().unwrap().contains("<script"));
+    }
+
+    #[test]
     fn a_range_filter_keeps_the_rows_between_its_bounds() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

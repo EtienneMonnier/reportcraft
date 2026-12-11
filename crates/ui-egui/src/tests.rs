@@ -656,6 +656,25 @@ fn exports_keep_the_pages_asked_for() {
 }
 
 #[test]
+fn an_interactive_html_export_holds_a_view_for_each_click() {
+    let dir = std::env::temp_dir().join(format!("rc-export-interactive-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    // Every page, even with pages picked for the other exports.
+    d.set_export_pages("1");
+    let html = dir.join("board.html");
+    d.export_interactive(&html);
+    assert!(d.status().starts_with("exported"), "{}", d.status());
+    let text = std::fs::read_to_string(&html).unwrap_or_default();
+    assert!(text.matches("<section class=\"rc-view\"").count() > 1 && text.contains("data-go="), "{text}");
+    assert!(painted_texts(&mut d).iter().all(|t| t != "Export interactive HTML…"), "in the File menu, closed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_subreport_shows_its_dataset_links_and_options() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

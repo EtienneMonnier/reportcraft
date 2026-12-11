@@ -148,6 +148,8 @@ pub struct LocaleStyle {
     pub week: &'static str,
     /// What a drop-down slicer shows when its field isn't filtered: every value is kept.
     pub all: &'static str,
+    /// What heads the buttons of a report's bookmarks in an interactive page.
+    pub bookmarks: &'static str,
     /// What follows a field's name where it names a total that isn't a sum (a cross-tab's
     /// values: "amount (count)"): a count, an average, a minimum, a maximum.
     pub functions: [&'static str; 4],
@@ -190,6 +192,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        bookmarks: "Bookmarks",
         functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
@@ -209,6 +212,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        bookmarks: "Bookmarks",
         functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
@@ -228,6 +232,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        bookmarks: "Bookmarks",
         functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
@@ -247,6 +252,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tout",
+        bookmarks: "Signets",
         functions: ["nombre", "moyenne", "min.", "max."],
     },
     LocaleStyle {
@@ -266,6 +272,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tout",
+        bookmarks: "Signets",
         functions: ["nombre", "moyenne", "min.", "max."],
     },
     LocaleStyle {
@@ -285,6 +292,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "KW",
         all: "Alle",
+        bookmarks: "Lesezeichen",
         functions: ["Anzahl", "Durchschnitt", "Min.", "Max."],
     },
     LocaleStyle {
@@ -304,6 +312,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "KW",
         all: "Alle",
+        bookmarks: "Lesezeichen",
         functions: ["Anzahl", "Durchschnitt", "Min.", "Max."],
     },
     LocaleStyle {
@@ -323,6 +332,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Todo",
+        bookmarks: "Marcadores",
         functions: ["recuento", "promedio", "mín.", "máx."],
     },
     LocaleStyle {
@@ -342,6 +352,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tutto",
+        bookmarks: "Segnalibri",
         functions: ["conteggio", "media", "min.", "max."],
     },
     LocaleStyle {
@@ -361,6 +372,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "K",
         week: "W",
         all: "Alle",
+        bookmarks: "Bladwijzers",
         functions: ["aantal", "gemiddelde", "min.", "max."],
     },
     LocaleStyle {
@@ -380,6 +392,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tudo",
+        bookmarks: "Marcadores",
         functions: ["contagem", "média", "mín.", "máx."],
     },
 ];
@@ -417,6 +430,7 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     quarter: "Q",
     week: "W",
     all: "All",
+    bookmarks: "Bookmarks",
     functions: ["count", "average", "min", "max"],
 };
 

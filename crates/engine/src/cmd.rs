@@ -322,7 +322,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.render",
         label: "Render",
         menu: "Report",
-        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "csv" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; "csv" (with "dataOnly": true) writes the same rows as CSV text in `csv`, numbers, booleans and dates raw, "separator"?: "," | ";" | "tab" | "|" (default ","); fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "skipLabels"?: integer (label positions already used on the first sheet: a partly used sheet of labels), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
+        params: r#"{"format"?: "html" | "pdf" | "xlsx" | "docx" | "csv" | "json" (default "html"; pdf, xlsx and docx come back base64-encoded as pdfBase64, xlsxBase64, docxBase64; xlsx is one continuous sheet with numbers and dates typed, docx keeps the pages; "dataOnly": true with xlsx writes only the detail rows, as an Excel table with a header row: the group fields, then each value the detail band shows, headed by the text above it in the page or group header; "csv" (with "dataOnly": true) writes the same rows as CSV text in `csv`, numbers, booleans and dates raw, "separator"?: "," | ";" | "tab" | "|" (default ","); fonts from REPORTCRAFT_FONT/REPORTCRAFT_FONT_BOLD, CRAFT_FONTS_DIR or the system), "pages"?: string (some pages only, as printing takes them: "1-3,5", "8-"; not with xlsx), "skipLabels"?: integer (label positions already used on the first sheet: a partly used sheet of labels), "interactive"?: boolean (html only, not with "pages": a page whose clicks filter the report as the preview's do, one value at a time, with the report's bookmarks as buttons; every view a click can show is laid out ahead and written in, at most 100 views and 1,000 pages, the count in `views`), "params"?: {name: value or [values] (dates YYYY-MM-DD, ranges YYYY-MM-DD..YYYY-MM-DD)}, "timeoutSeconds"?: integer (default 120, at most 3600)}"#,
         access: Access::Read,
         run: report_render,
     },
@@ -1761,6 +1761,9 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
     }
     skip_labels("report.render", params, &mut values)?;
     let data_only = params.get("dataOnly").and_then(Json::as_bool).unwrap_or(false);
+    if params.get("interactive").and_then(Json::as_bool).unwrap_or(false) {
+        return render_interactive(s, (format, pages.is_some(), data_only), &values, params);
+    }
     if format == "csv" && !data_only {
         return Err(bad("report.render", "csv writes the detail rows only: add \"dataOnly\": true"));
     }
@@ -1791,6 +1794,20 @@ fn report_render(s: &mut Session, params: &Json) -> EngineResult<Json> {
         "xlsx" | "docx" => render_office(s, &doc, format, &render_limit(s, params)).map(|r| with_layout_warnings(r, &doc)),
         _ => serde_json::to_value(&doc).map_err(|e| EngineError::Internal(e.to_string())),
     }
+}
+
+/// An HTML page whose clicks filter the report: every view a click shows laid out ahead.
+fn render_interactive(s: &Session, (format, paged, data_only): (&str, bool, bool), values: &Params, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.render";
+    if format != "html" || data_only {
+        return Err(bad(CMD, "`interactive` is for the html format"));
+    }
+    if paged {
+        return Err(bad(CMD, "an interactive page keeps every page: leave `pages` out"));
+    }
+    let files = picture_files(s);
+    let page = reportcraft_layout::interactive_html(&s.report, &s.rows, &s.datasets, values, &render_limit(s, params), files.as_ref(), &s.filters)?;
+    Ok(json!({"pages": page.pages, "views": page.views, "html": page.html, "warnings": page.warnings, "refreshedAt": s.refreshed_at}))
 }
 
 /// Puts `"skipLabels"` (label positions already used on the first sheet) into the render values.

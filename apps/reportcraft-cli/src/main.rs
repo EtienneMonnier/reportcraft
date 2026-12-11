@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--filter FIELD=VALUE]... (only the rows whose field reads one of the values; repeat for several) [--range FIELD=FROM..TO]... (only the rows whose field lies between two numbers or dates, both kept; either may be left out) [--bookmark NAME] (the filters saved in the report under that name, before --filter and --range) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--interactive (html: clicks on charts, headings and slicers filter the page; the bookmarks as buttons)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--filter FIELD=VALUE]... (only the rows whose field reads one of the values; repeat for several) [--range FIELD=FROM..TO]... (only the rows whose field lies between two numbers or dates, both kept; either may be left out) [--bookmark NAME] (the filters saved in the report under that name, before --filter and --range) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -315,10 +315,12 @@ fn query_log_text(log: &Json) -> String {
 
 fn render(args: &[String]) -> Result<(), String> {
     let (mut format, mut out, mut data_only, mut pages, mut separator, mut skip) = ("html".to_owned(), None, false, None, None, None);
+    let mut interactive = false;
     let (mut s, params, timeout) = load_inputs(args, false, |a, it| {
         match a {
             "--format" => format = flag_value(it, a)?.to_owned(),
             "--data-only" => data_only = true,
+            "--interactive" => interactive = true,
             "--pages" => pages = Some(flag_value(it, a)?.to_owned()),
             "--separator" => separator = Some(flag_value(it, a)?.to_owned()),
             "--skip-labels" => skip = Some(flag_value(it, a)?.parse::<u64>().map_err(|_| "`--skip-labels` expects a whole number")?),
@@ -330,6 +332,9 @@ fn render(args: &[String]) -> Result<(), String> {
     let mut render = json!({"format": format, "params": params});
     if let (true, Some(map)) = (data_only, render.as_object_mut()) {
         map.insert("dataOnly".to_owned(), json!(true));
+    }
+    if let (true, Some(map)) = (interactive, render.as_object_mut()) {
+        map.insert("interactive".to_owned(), json!(true));
     }
     if let (Some(p), Some(map)) = (pages, render.as_object_mut()) {
         map.insert("pages".to_owned(), json!(p));
