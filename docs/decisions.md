@@ -1926,3 +1926,31 @@ narrow chart lost lines of plot to a legend of many series, a wide one wasted it
 - XLSX charts get the same position (`c:legendPos`), or no legend.
 - One layout serves every side (`place_legend`), so a pie's legend and the series' share the
   rules: the pie's default column keeps the place it had beside the pie.
+
+## A line on its own scale (R5.1)
+
+Sales in euros and days rented don't share a scale: drawn on one, the days lie flat along the
+bottom. Dashboards draw such a pair as bars with a line over them, read on a second scale.
+
+- **`line`** on a bar or line chart: `{"value": field, "function"?, "format"?}`. The function
+  defaults to the chart's; the format to **none** (plain numbers), not to the chart's: a scale of
+  its own is for another unit (euros in bars, a count of rentals as a line). Pies draw no line
+  (`report.validate` warns).
+- **Its scale shares the gridlines**: it takes as many steps as the scale on the left, each of
+  1, 2, 2.5 or 5 times a power of ten, starting on a whole number of steps (`aligned_steps`),
+  so every value on the right sits on a gridline. It may reach further than the data (0 to 70
+  for at most 45) rather than add gridlines of its own. When no such scale holds the line (one
+  step on the left, values either side of zero on the right), it takes steps of its own. Without
+  a value scale, the line spans its own range (zero included) and no scale is written.
+- **Zero is not shared**: the right scale starts at its own round value (zero for counts), so
+  the line's zero need not sit on the bars' baseline, as in spreadsheets.
+- **Colour and legend**: the colour after the series' (the second for one series); a legend
+  appears as soon as there is a line, its entry after the series' — a stroke through a point.
+  Every line's entry is now drawn that way, a line chart's series too (its golden snapshots
+  changed only there), so that a legend tells bars from lines.
+- **Its values make way**: written over its point (under it below zero), they go to the other
+  side when a total the category already writes is in the way (a bar's, a stack's part or
+  total), and are left out when both are taken. The scale still tells the value.
+- **XLSX**: the line is a series of the line chart combined with the bars (the one that already
+  carries the stacks' totals), on the secondary axis, its totals in a column after theirs; its
+  axis is written in its format, without gridlines, and hidden with the chart's value scale.

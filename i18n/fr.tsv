@@ -146,6 +146,8 @@
 	top	en haut
 	bottom	en bas
 	hidden	masquée
+	line, right scale	courbe, échelle à droite
+	line format	format de la courbe
 	stacked	empilées
 	100 %	100 %
 	by	par

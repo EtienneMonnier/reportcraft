@@ -1,5 +1,5 @@
 document "Chart legends" 210.00x297.00mm, 1 page(s)
-page 1 (175 items)
+page 1 (180 items)
     15.00   15.00  85.00x50.00 chart Bar of "days" by "branch" and "region" ["North" #3b6ea8, "South" #e08a2e] [axis] title "Bottom"
                                  "Annecy": 36.00 #3b6ea8, - #e08a2e
                                  "Valence": - #3b6ea8, 39.00 #e08a2e
@@ -36,15 +36,20 @@ page 1 (175 items)
                                  "Lyon": 6.00 #3b6ea8, 4.00 #e08a2e, 14.00 #4c9a5b, 10.00 #c44e52, 8.00 #8172b2
                                  "Grenoble": 2.00 #3b6ea8, 13.00 #e08a2e, 11.00 #4c9a5b, 15.00 #c44e52, 4.00 #8172b2
    110.00   15.00  85.00x5.00   9.0ptBC "Right"
-   172.37   21.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+   172.37   23.10   2.60x0.00  line 0.50mm #3b6ea8
+   173.07   22.50   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
    175.97   21.00  19.03x4.00   7.0pt L "Generator"
-   172.37   26.30   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+   172.37   27.60   2.60x0.00  line 0.50mm #e08a2e
+   173.07   27.00   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
    175.97   25.50  19.03x4.00   7.0pt L "Mini excavator"
-   172.37   30.80   2.60x2.60  rect 0.00mm #4c9a5b fill #4c9a5b
+   172.37   32.10   2.60x0.00  line 0.50mm #4c9a5b
+   173.07   31.50   1.20x1.20  rect 0.00mm #4c9a5b fill #4c9a5b
    175.97   30.00  19.03x4.00   7.0pt L "Scaffold tower"
-   172.37   35.30   2.60x2.60  rect 0.00mm #c44e52 fill #c44e52
+   172.37   36.60   2.60x0.00  line 0.50mm #c44e52
+   173.07   36.00   1.20x1.20  rect 0.00mm #c44e52 fill #c44e52
    175.97   34.50  19.03x4.00   7.0pt L "Scissor lift"
-   172.37   39.80   2.60x2.60  rect 0.00mm #8172b2 fill #8172b2
+   172.37   41.10   2.60x0.00  line 0.50mm #8172b2
+   173.07   40.50   1.20x1.20  rect 0.00mm #8172b2 fill #8172b2
    175.97   39.00  19.03x4.00   7.0pt L "Pressure washer"
    110.00   59.62   4.96x2.75   6.5pt R "0.0"
    110.00   53.62   4.96x2.75   6.5pt R "2.5"

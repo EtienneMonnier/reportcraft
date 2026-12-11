@@ -1024,3 +1024,24 @@ fn a_chart_split_into_series_offers_stacking_for_bars() {
     let texts = painted_texts(&mut d);
     assert!(texts.iter().any(|t| t == "100 %"), "{texts:?}");
 }
+
+#[test]
+fn a_chart_takes_a_line_on_the_right_scale_from_the_panel() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "line, right scale") && !panel.iter().any(|t| t == "line format"), "{panel:?}");
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    let Content::Chart { line, .. } = &mut el.content else { panic!("a chart") };
+    *line = Some(reportcraft_model::LineValue { value: "days".into(), function: Some(reportcraft_model::AggregateFn::Count), format: None });
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    // Its field, function and format; a legend to tell it from the bars; named on the canvas.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "line format") && panel.iter().any(|t| t == "COUNT") && panel.iter().any(|t| t == "legend"), "{panel:?}");
+    let canvas = painted_texts(&mut d);
+    assert!(canvas.iter().any(|t| t.ends_with(" + COUNT([days])")), "{canvas:?}");
+}

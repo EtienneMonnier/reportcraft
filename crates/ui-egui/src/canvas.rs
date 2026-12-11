@@ -115,7 +115,7 @@ pub(crate) fn label(content: &Content) -> String {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
         },
-        Content::Chart { chart, category, value, more_values, function, series, .. } => {
+        Content::Chart { chart, category, value, more_values, function, series, line, .. } => {
             let kind = match chart {
                 reportcraft_model::ChartKind::Bar => tl!("Bar chart"),
                 reportcraft_model::ChartKind::Line => tl!("Line chart"),
@@ -125,10 +125,15 @@ pub(crate) fn label(content: &Content) -> String {
             let more = if pie { &[][..] } else { more_values.as_slice() };
             let values: Vec<String> = std::iter::once(value).chain(more).map(|v| format!("[{v}]")).collect();
             let values = values.join(", ");
-            match series.as_deref().filter(|_| !pie && more.is_empty()) {
+            let mut label = match series.as_deref().filter(|_| !pie && more.is_empty()) {
                 Some(s) => format!("{kind}: {}({values}) / [{category}], [{s}]", aggregate_name(*function)),
                 None => format!("{kind}: {}({values}) / [{category}]", aggregate_name(*function)),
+            };
+            // The line on the right scale.
+            if let Some(line) = line.as_ref().filter(|_| !pie) {
+                label.push_str(&format!(" + {}([{}])", aggregate_name(line.function.unwrap_or(*function)), line.value));
             }
+            label
         }
     }
 }
