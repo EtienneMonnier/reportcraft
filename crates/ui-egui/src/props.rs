@@ -11,8 +11,22 @@ pub(crate) fn finished(r: &Response) -> bool {
 }
 
 /// The kinds of content the panel can switch between, with a starting value for each.
-const KINDS: &[&str] =
-    &["Text", "Field", "Formula", "Total", "Parameter", "Page number", "Line", "Box", "Image", "Chart", "KPI tile", "Slicer", "Cross-tab", "Barcode"];
+const KINDS: &[&str] = &[
+    "Text",
+    "Field",
+    "Formula",
+    "Total",
+    "Parameter",
+    "Page number",
+    "Line",
+    "Box",
+    "Image",
+    "Chart",
+    "KPI tile",
+    "Filter control",
+    "Cross-tab",
+    "Barcode",
+];
 
 pub(crate) fn kind_of(c: &Content) -> &'static str {
     match c {
@@ -31,7 +45,7 @@ pub(crate) fn kind_of(c: &Content) -> &'static str {
         Content::Subreport { .. } => "Subreport",
         Content::Chart { .. } => "Chart",
         Content::Kpi { .. } => "KPI tile",
-        Content::Slicer { .. } => "Slicer",
+        Content::Slicer { .. } => "Filter control",
         Content::Crosstab { .. } => "Cross-tab",
     }
 }
@@ -77,7 +91,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
         },
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
         // A slicer lists categories: the first field, as a chart's category.
-        "Slicer" => Content::Slicer { field: first_field.to_owned(), label: None, display: reportcraft_model::SlicerDisplay::List },
+        "Filter control" => Content::Slicer { field: first_field.to_owned(), label: None, display: reportcraft_model::SlicerDisplay::List },
         "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false, trend: None },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,

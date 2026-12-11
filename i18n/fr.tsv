@@ -17,20 +17,20 @@
 	Delete element	Supprimer l'élément
 	Detail	Détail
 	Element	Élément
-	Export Excel…	Exporter en Excel…
-	Export Excel (data only)…	Exporter en Excel (données seules)…
-	the detail rows as an Excel table, for further analysis	les lignes de détail en tableau Excel, pour les analyser
+	Export XLSX…	Exporter en XLSX…
+	Export XLSX (data only)…	Exporter en XLSX (données seules)…
+	the detail rows as a table with a header row, to analyse in a spreadsheet	les lignes de détail en tableau avec une ligne d'en-tête, à analyser dans un tableur
 	Export CSV (data only)	Exporter en CSV (données seules)
 	Comma…	Virgule…
-	Semicolon (Excel in French, German…)…	Point-virgule (Excel en français, allemand…)…
+	Semicolon (spreadsheets in French, German…)…	Point-virgule (tableurs en français, allemand…)…
 	Tab…	Tabulation…
 	Vertical bar…	Barre verticale…
 	the detail rows as CSV, values unformatted, for other tools	les lignes de détail en CSV, valeurs brutes, pour d'autres outils
 	Export HTML…	Exporter en HTML…
 	Export interactive HTML…	Exporter en HTML interactif…
-	a page whose charts, cross-tab headings and slicers filter it on a click, with the report's bookmarks	une page que l'on filtre en cliquant sur ses graphiques, les en-têtes de ses tableaux croisés et ses segments, avec les signets du rapport
+	a page whose charts, cross-tab headings and filter controls filter it on a click, with the report's bookmarks	une page que l'on filtre en cliquant sur ses graphiques, les en-têtes de ses tableaux croisés et ses sélecteurs de filtre, avec les signets du rapport
 	Export PDF…	Exporter en PDF…
-	Export Word…	Exporter en Word…
+	Export DOCX…	Exporter en DOCX…
 	Formula	Formule
 	Subreport results	Résultats des sous-rapports
 	Formulas	Formules
@@ -189,7 +189,7 @@
 	Test	Tester
 	Two-sided	Recto verso
 	all, or 1-3,5	toutes, ou 1-3,5
-	the pages the PDF, HTML and Word exports keep	les pages que gardent les exports PDF, HTML et Word
+	the pages the PDF, HTML and DOCX exports keep	les pages que gardent les exports PDF, HTML et DOCX
 	Labels already used	Étiquettes déjà utilisées
 	on a partly used sheet of labels: the first label goes into the next position	sur une planche d'étiquettes entamée : la première étiquette va à la position suivante
 	black and white	noir et blanc
@@ -245,7 +245,8 @@
 	{w} × {h} px, {kb} KB	{w} × {h} px, {kb} Ko
 	Picture folder	Dossier d'images
 	optional: an Odoo filestore, …/filestore/DATABASE	facultatif : un filestore Odoo, …/filestore/BASE
-	Import Odoo QWeb template…	Importer un modèle QWeb Odoo…
+	Import QWeb template…	Importer un modèle QWeb…
+	a report template from Odoo, in XML	un modèle de rapport d'Odoo, en XML
 	imported {file}	{file} importé
 	sample rows of {file}, {n} rows	lignes d'exemple de {file}, {n} lignes
 	can grow	peut s'agrandir
@@ -294,7 +295,7 @@
 	Report properties	Propriétés du rapport
 	Report data	Données du rapport
 	Load report definition	Charger une définition de rapport
-	Import Odoo QWeb template	Importer un modèle QWeb d'Odoo
+	Import QWeb template	Importer un modèle QWeb
 	check character	caractère de contrôle
 	KPI tile	Indicateur (KPI)
 	Caption	Légende
@@ -309,7 +310,7 @@
 	Save as bookmark	Enregistrer comme signet
 	Save filters as bookmark	Enregistrer les filtres comme signet
 	Apply bookmark	Appliquer un signet
-	Slicer	Segment (slicer)
+	Filter control	Sélecteur de filtre
 	values of	valeurs de
 	One page fitted to its content	Une seule page, ajustée à son contenu
 	For a dashboard: no paper size and no page breaks; the page is as wide as its elements, and the page footer goes right below the last band.	Pour un tableau de bord : ni format de papier ni saut de page ; la page est aussi large que ses éléments, et le pied de page vient juste sous la dernière bande.

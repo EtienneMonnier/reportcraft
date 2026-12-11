@@ -117,7 +117,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Barcodes as images in DOCX
   - [x] Barcodes as images in XLSX
   - [x] A "data only" XLSX: detail rows as a table with a header row (no group or report bands), for further analysis (#13)
-    - [x] Choose it in the designer's export: File ▸ Export Excel (data only)… (#13)
+    - [x] Choose it in the designer's export: File ▸ Export XLSX (data only)… (#13)
     - [x] Data only in CSV too: `"format": "csv"` with `dataOnly`, `--format csv --data-only`, File ▸ Export CSV (data only) (#13)
     - [ ] The subreports' rows as tables of their own (XLSX sheets, CSV files)
     - [x] Choose the CSV separator in the designer: File ▸ Export CSV (data only) ▸ comma, semicolon, tab or vertical bar (#13)
@@ -203,7 +203,7 @@ Anything marked **decision** waits for a maintainer.
 
 ## R4 — Formats and migration (owner: open)
 - [x] R4.1 Odoo QWeb templates: edit visually and preview on sample data — decided 2026-11-14: import and preview, no writing back to QWeb; the format from Odoo's documentation only (#20)
-  - [x] File ▸ Import Odoo QWeb template… in the designer, what isn't converted in the status line
+  - [x] File ▸ Import QWeb template… in the designer, what isn't converted in the status line
     - [ ] Choose the template of a file that holds several (today the report template the import picks)
     - [ ] A window listing what wasn't converted, each finding leading to its element
   - [x] Nested loops (serial numbers under each line, payments under the lines) as subreports over datasets of their own, linked by `o.id` and the line's id; elements below a subreport follow its end
@@ -288,8 +288,9 @@ departures, each its own PR.
 - [x] `AGENTS.md` carries the shared rules between their markers, then `## This repository`; the
       README describes ReportCraft without comparisons with other products; `NOTICE` and
       `ATTRIBUTION.md` record the fonts the designer embeds and the MPL-2.0 crate
-- [ ] User-visible names checked as `standards/naming.md` asks, with `docs/feature-names.md`
-      (labels naming other companies' products: the Excel and Word exports, the slicer, the QWeb import)
+- [x] User-visible names checked as `standards/naming.md` asks, recorded in `docs/feature-names.md`:
+      the exports are named by their formats (XLSX, DOCX), the slicer is a filter control, the QWeb
+      import no longer names Odoo in its label
 - [ ] Integration tests in one binary per crate, `tests/it/main.rs` (rule 30)
 - [ ] `reportcraft-cli mcp` refuses to start without `--automation-read-root` and
       `--automation-write-root` and refuses files outside them (rule 18), in place of `--allow-paths`

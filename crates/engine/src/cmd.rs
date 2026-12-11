@@ -61,7 +61,7 @@ static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: "file.importQweb",
-        label: "Import Odoo QWeb template",
+        label: "Import QWeb template",
         menu: "File",
         params: r#"{"xml": string (an Odoo QWeb template file), "template"?: string (its id; default: the file's last template), "connection"?: string (a saved PostgreSQL connection to an Odoo database: the report gets queries reading it, filtered by its `ids` parameter), "model"?: string (the model printed, e.g. account.move; default: the file's report action), "lines"?: string (the field the lines come from, when the template loops over Python), "lang"?: string (translated fields' language, e.g. fr_FR; default en_US)}"#,
         access: Access::Edit,
