@@ -2039,3 +2039,23 @@ and the months before.
   come from chrono's locales (`nov. 2026`).
 - **Not chosen**: comparing with the same period a year before (`vs N-1`), and a trend over a
   date stored as a number (serial dates); both can come as options of `trend`.
+
+## Page width fitted to the content (R5.1)
+
+A dashboard page fitted its height to its bands, but kept the paper's width: two tiles on an A4
+page came out 210 mm wide with half of it blank, and a wide chart on A5 ran past the page.
+
+- **The width is the elements' right edge plus the margins**, over every band (page header and
+  footer too), `Report::fitted_width_mm`: the margins stay on both sides, as the person set them.
+  Without any element, the paper's width. At most 5 m (`MAX_PAGE_MM`, now a model constant
+  shared with `Report::validate` and the layout).
+- **The left edge doesn't move**: elements are placed from the left margin, and taking away
+  the room left of the leftmost one would shift every element of the page. A board that starts
+  at 20 mm keeps those 20 mm; moving it is one drag in the designer.
+- **Past the paper is not a mistake** on such a page: the "past the right margin" warning is
+  only given for pages on paper. A page footer that spans the body (a right-aligned page number
+  across 190 mm) keeps the page as wide as the paper, which is what it says.
+- **The designer's canvas** draws the paper's body as before (room to place more tiles), wider
+  when an element reaches past it. The page's size depends on the data (detail bands repeat), so
+  the canvas does not draw it: the size the preview gave the page is written beside the zoom
+  ("page 141 × 52 mm"), where it follows each change.

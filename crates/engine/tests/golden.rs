@@ -2366,3 +2366,38 @@ fn fitted_dashboard() {
     r.page_footer = Band { height_mm: 6.0, elements: vec![block(0.0, 1.0, 40.0, 5.0, Content::PageNumber)], ..Band::default() };
     check("fitted_dashboard", &r, &rentals(24), &Params::new());
 }
+
+/// A page fitted to its content is as wide as its elements (R5.1): on A4 portrait, two tiles
+/// and a page number 125 mm wide give a page of 141 mm with its 8 mm margins.
+#[test]
+fn fitted_width() {
+    let block = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        ..el(0.0, 0.0, content, TextStyle::default())
+    };
+    let kpi = |value: &str, function, label: &str| Content::Kpi {
+        value: value.into(),
+        function,
+        label: Some(label.into()),
+        target: None,
+        lower_is_better: false,
+        trend: None,
+    };
+    let mut r = Report::new("Fitted width");
+    r.page = reportcraft_model::PageSetup { fit_to_content: true, margin_mm: 8.0, ..reportcraft_model::PageSetup::default() };
+    r.report_header = Band {
+        height_mm: 30.0,
+        elements: vec![
+            block(0.0, 0.0, 60.0, 26.0, kpi("amount", AggregateFn::Sum, "Revenue")),
+            block(65.0, 0.0, 60.0, 26.0, kpi("item", AggregateFn::Count, "Rentals")),
+        ],
+        ..Band::default()
+    };
+    let mut number = block(0.0, 1.0, 125.0, 5.0, Content::PageNumber);
+    number.style.align = reportcraft_model::Align::Right;
+    r.page_footer = Band { height_mm: 6.0, elements: vec![number], ..Band::default() };
+    check("fitted_width", &r, &rentals(24), &Params::new());
+}
