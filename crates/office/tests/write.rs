@@ -511,8 +511,9 @@ fn xlsx_places_pictures_and_barcodes_on_their_rows() {
     assert!(sheet.contains("Lift") || part(&out.bytes, "xl/sharedStrings.xml").contains("Lift"));
 }
 
-#[test]
-fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
+/// A report of sales by branch: a line per row, then stacked bars of the amount by branch and
+/// kind (titled, one decimal) and a pie of it; and its rows (Nice's sale below zero).
+fn sales_charts() -> (Report, RowSet) {
     use reportcraft_model::{AggregateFn, ChartKind};
     let at = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
         x_mm: x,
@@ -560,6 +561,12 @@ fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
             row("Nice", "Sale", -3.0),
         ],
     };
+    (r, rows)
+}
+
+#[test]
+fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
+    let (mut r, rows) = sales_charts();
     let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
     let out = to_xlsx(&doc, &Cancel::default()).unwrap();
     assert!(out.warnings.is_empty(), "a chart's bars and labels aren't left out, they are the chart: {:?}", out.warnings);
@@ -600,7 +607,7 @@ fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
     // The bars: stacked, a series per kind in its colour, read from the totals, scaled and labelled
     // in the chart's format, under a legend at the top.
     let bars = part(&out.bytes, "xl/charts/chart1.xml");
-    assert!(bars.contains(r#"<c:grouping val="stacked"/>"#) && bars.matches("<c:ser>").count() == 2, "{bars}");
+    assert!(bars.contains(r#"<c:grouping val="stacked"/>"#) && bars.matches("<c:barChart>").count() == 1, "{bars}");
     assert!(bars.contains("<c:f>'Chart data'!$A$3:$A$5</c:f>") && bars.contains("<c:f>'Chart data'!$C$3:$C$5</c:f>"), "{bars}");
     assert!(bars.contains("<c:f>'Chart data'!$B$2</c:f>"), "series named by their heading: {bars}");
     assert!(bars.contains(r#"<a:srgbClr val="3B6EA8"/>"#) && bars.contains(r#"<a:srgbClr val="E08A2E"/>"#), "{bars}");
@@ -724,4 +731,49 @@ fn xlsx_charts_several_value_fields_as_series_named_by_their_fields() {
     assert!(strings.contains(">amount<") && strings.contains(">cost<"), "{strings}");
     let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
     assert!(totals.contains("<v>16</v>") && totals.contains("<v>8</v>") && totals.contains("<v>3</v>"), "{totals}");
+}
+
+#[test]
+fn xlsx_writes_each_stacks_total_over_it_and_faded_parts_labels_dark() {
+    let (r, rows) = sales_charts();
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    let bars = part(&out.bytes, "xl/charts/chart1.xml");
+    let strings = part(&out.bytes, "xl/sharedStrings.xml");
+    let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    let number = |cell: &str| {
+        let c = totals.split(&format!(r#"<c r="{cell}""#)).nth(1)?.split("</c>").next()?;
+        Some((c.split("<v>").nth(1)?.split('<').next()?.to_owned(), c.starts_with(" s=")))
+    };
+    // Two series of bars, and the stacks' totals carried by a line (third series) with neither
+    // stroke nor markers, written above each stack (under Nice's, all below zero), out of the
+    // legend; the totals in a "Total" column of their own (16, 6, -3).
+    assert!(bars.contains(r#"<c:grouping val="stacked"/>"#) && bars.matches("<c:ser>").count() == 3, "{bars}");
+    let line = bars.split("<c:lineChart>").nth(1).and_then(|l| l.split("</c:lineChart>").next()).unwrap_or_default();
+    assert!(line.contains("<c:f>'Chart data'!$D$3:$D$5</c:f>") && line.contains(r#"<c:symbol val="none"/>"#), "{line}");
+    assert!(line.contains(r#"<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>"#) && line.contains(r#"<c:dLblPos val="t"/>"#), "{line}");
+    assert!(line.contains(r#"<c:dLbl><c:idx val="2"/>"#) && line.contains(r#"<c:dLblPos val="b"/>"#), "Nice's under it: {line}");
+    assert!(bars.contains(r#"<c:legendEntry><c:idx val="2"/><c:delete val="1"/></c:legendEntry>"#), "{bars}");
+    assert!(strings.contains(">Total<"), "{strings}");
+    for (cell, v) in [("D3", "16"), ("D4", "6"), ("D5", "-3")] {
+        assert_eq!(number(cell), Some((v.to_owned(), true)), "{cell}: {totals}");
+    }
+
+    // Highlighted (a filter on Lyon): the parts left out faded, their labels dark, the others'
+    // white, each point its own colour.
+    let lyon = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+    let doc = reportcraft_layout::render_continuous_view(
+        &r,
+        &rows,
+        &Datasets::new(),
+        &Params::new(),
+        &Cancel::default(),
+        &reportcraft_layout::NoPictureFiles,
+        &lyon,
+    )
+    .unwrap();
+    let faded = part(&to_xlsx(&doc, &Cancel::default()).unwrap().bytes, "xl/charts/chart1.xml");
+    let sale = faded.split("<c:ser>").nth(1).unwrap_or_default();
+    assert!(sale.contains(r#"<c:dLbl><c:idx val="2"/>"#) && !sale.contains(r#"<c:dLbl><c:idx val="0"/>"#), "Nice's sale faded, Lyon's not: {sale}");
+    assert!(sale.contains(r#"<a:srgbClr val="333333"/>"#) && sale.contains(r#"<a:srgbClr val="FFFFFF"/>"#), "{sale}");
 }

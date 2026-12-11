@@ -96,11 +96,12 @@
 - Charts (`"kind": "chart"`): bars, a line or a pie of a field totalled (sum, count, average,
   min, max) by category over the rows the band summarises, with a title, values in the element's
   format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview;
-  in XLSX, native Excel charts (columns, stacked columns, 100 % stacked columns, lines with
-  markers, pies with their shares) in the colours, format, scale, legend and data labels drawn, read from their totals
+  in XLSX, native Excel charts (columns, stacked columns with each stack's total over it, carried
+  by a line with no stroke over a "Total" column, 100 % stacked columns, lines with markers, pies
+  with their shares) in the colours, format, scale, legend and data labels drawn, read from their totals
   written on a sheet of their own ("Chart data", named in the report's language: a table per
   chart, its title, the category and series as headings, the totals typed in the chart's
-  format), the parts a highlighted chart fades in their faded colour; inserted and edited in the designer. Bars and lines take
+  format), the parts a highlighted chart fades in their faded colour, their labels dark; inserted and edited in the designer. Bars and lines take
   a value scale (`axis`, on for charts drawn in the designer): round steps (1, 2, 2.5 or 5 times a
   power of ten, at least 6 mm apart) written in the chart's number, currency or percent format
   with the decimals the step needs, a light gridline across at each, below zero too; the totals
@@ -407,7 +408,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 381 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 31 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 382 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 31 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

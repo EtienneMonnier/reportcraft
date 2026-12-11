@@ -1891,3 +1891,20 @@ rarely has.
   split field narrows the rows rather than fading a series.
 - Stacked and 100 % work as for split series (cost and margin stack to the price). In XLSX, the
   series are columns headed by their field, with a legend, as for split series.
+
+## Stack totals and faded labels in XLSX (R5.1)
+
+The layout writes each stack's total over it, and a part's total white on its colour or dark
+on a faded part. Excel's stacked columns have neither: no label for a whole stack, and one
+label style per series.
+
+- **Stack totals**: the chart's table on the "Chart data" sheet gets a column of the stacks'
+  totals, headed by the locale's word for a total (`LocaleStyle::total`), and the chart a line
+  over that column with no stroke and no markers, its values written above its points, left out
+  of the legend. It is how spreadsheet users add stack totals themselves, so the chart stays
+  editable. A stack with no part above zero has its total under it (a label of its own), as
+  drawn. A stack with parts on both sides has its total at its sum, inside the bars, where the
+  layout writes it over the top: a line can only label its own points.
+- Only for stacked bars with their values shown, not at 100 % (each total would be 100 %).
+- **Faded labels**: when a highlighted chart fades some parts of a series, those points get a
+  custom data label, dark; the others keep the series' white one.

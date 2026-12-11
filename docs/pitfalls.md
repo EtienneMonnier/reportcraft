@@ -31,5 +31,7 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
   know (the schema says `w:hSpace`/`w:vSpace`): leave them unset on frames.
 - **GridCraft's picture of an XLSX chart is not Excel's**: it draws a pie in its own colours
   (ignoring `c:dPt`), leaves out the shares on the wedges and draws data labels in their default
-  colour. Check a chart's `xl/charts/chartN.xml` (colours, `c:dLbls`, ranges) as well as its
-  picture, and say Excel wasn't checked.
+  colour; it also draws a line series with no stroke (`a:ln` `a:noFill`, the stack totals' line)
+  and keeps a deleted legend entry (`c:legendEntry` `c:delete`). Check a chart's
+  `xl/charts/chartN.xml` (colours, `c:dLbls`, ranges) as well as its picture, and say Excel wasn't
+  checked.

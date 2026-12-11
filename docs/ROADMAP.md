@@ -250,12 +250,12 @@ Anything marked **decision** waits for a maintainer.
       - [ ] Names tilted at 45° (rotated text in every writer), and a scale on the right for a second series
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
     - [x] A total over each stacked bar, and 100 % stacked bars (#23)
-      - [ ] In XLSX, each stack's total over it (Excel has no such label: a hidden line series of the totals would carry it)
+      - [x] In XLSX, each stack's total over it, carried by a line with no stroke over a "Total" column (#23)
     - [x] Series as several value fields (sales and costs side by side) rather than one field's values (#23)
     - [x] A blank value named "(blank)" in the report's language (chart categories and series, cross-tab headings, slicer lines, listed last); a click on it keeps the blank rows (#23)
   - [ ] More charts: scatter, combined bars and line, legends placed at will
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
-    - [ ] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels; today one colour per series)
+    - [x] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels) (#23)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
   - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)
