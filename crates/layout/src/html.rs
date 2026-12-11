@@ -32,9 +32,12 @@ pub fn to_html(doc: &Document) -> String {
                 Align::Center => "center",
                 Align::Right => "right",
             };
+            // A turned text turns about the top corner on its side (CSS turns clockwise).
+            let turn =
+                it.turn().map_or_else(String::new, |(_, a)| format!(";transform:rotate({:.2}deg);transform-origin:{align} top", -a.to_degrees()));
             let _ = writeln!(
                 out,
-                "<div class=\"item\" style=\"left:{:.2}mm;top:{:.2}mm;width:{:.2}mm;height:{:.2}mm;font-size:{:.1}pt;text-align:{align}{}\">{}</div>",
+                "<div class=\"item\" style=\"left:{:.2}mm;top:{:.2}mm;width:{:.2}mm;height:{:.2}mm;font-size:{:.1}pt;text-align:{align}{}{turn}\">{}</div>",
                 it.x_mm,
                 it.y_mm,
                 it.width_mm,
@@ -178,6 +181,37 @@ mod tests {
     use reportcraft_model::TextStyle;
 
     #[test]
+    fn turns_a_turned_text_about_the_top_corner_it_is_aligned_to() {
+        let item = |align, angle| Item {
+            x_mm: 1.0,
+            y_mm: 2.0,
+            width_mm: 10.0,
+            height_mm: 3.0,
+            style: TextStyle { align, ..TextStyle::default() },
+            text: "2026-10-01".into(),
+            shape: None,
+            cell: None,
+            pick: None,
+            chart: None,
+            angle,
+        };
+        let doc = Document {
+            margin_mm: 0.0,
+            title: "t".into(),
+            width_mm: 50.0,
+            height_mm: 50.0,
+            pages: vec![Page { items: vec![item(Align::Right, Some(45.0)), item(Align::Left, Some(30.0)), item(Align::Center, None)] }],
+            warnings: Vec::new(),
+            locale: String::new(),
+        };
+        let html = to_html(&doc);
+        // CSS turns clockwise: a turn counter-clockwise is a negative angle.
+        assert!(html.contains("text-align:right;transform:rotate(-45.00deg);transform-origin:right top\""), "{html}");
+        assert!(html.contains("transform:rotate(-30.00deg);transform-origin:left top"), "{html}");
+        assert_eq!(html.matches("transform:").count(), 2, "a level text isn't turned: {html}");
+    }
+
+    #[test]
     fn escapes_text() {
         let doc = Document {
             margin_mm: 0.0,
@@ -197,6 +231,7 @@ mod tests {
                         cell: None,
                         pick: None,
                         chart: None,
+                        angle: None,
                     },
                     Item {
                         x_mm: 0.0,
@@ -209,6 +244,7 @@ mod tests {
                         cell: None,
                         pick: None,
                         chart: None,
+                        angle: None,
                     },
                     Item {
                         x_mm: 1.0,
@@ -221,6 +257,7 @@ mod tests {
                         cell: None,
                         pick: None,
                         chart: None,
+                        angle: None,
                     },
                 ],
             }],

@@ -309,6 +309,7 @@ fn docx_writes_a_dashboard_page_with_frames_and_keeps_reports_flowing() {
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     };
     // A 40 pt total at 20 mm (ending near 37 mm) beside a slicer's lines at 22, 27 and 32 mm: a
     // flow would push the lines below the total.
@@ -336,6 +337,54 @@ fn docx_writes_a_dashboard_page_with_frames_and_keeps_reports_flowing() {
     assert_eq!(xml.matches("<w:pageBreakBefore").count(), 1);
     let single = part(&to_docx(&doc(vec![report]), &Cancel::default()).unwrap().bytes, "word/document.xml");
     assert!(!single.contains("framePr"));
+}
+
+#[test]
+fn docx_writes_a_turned_text_as_a_text_box_turned_about_its_corner() {
+    use reportcraft_layout::{Document, Item, Page};
+    let text = |x: f64, y: f64, t: &str, angle| Item {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 20.0,
+        height_mm: 3.0,
+        style: TextStyle { size_pt: 7.0, align: Align::Right, ..TextStyle::default() },
+        text: t.into(),
+        shape: None,
+        cell: None,
+        pick: None,
+        chart: None,
+        angle,
+    };
+    // A chart's name turned 45° about its top right corner, (50, 50) mm, under a level text.
+    let page = Page { items: vec![text(10.0, 10.0, "Total", None), text(30.0, 50.0, "Pressure washer & <crane>", Some(45.0))] };
+    let doc = Document {
+        title: "t".into(),
+        width_mm: 210.0,
+        height_mm: 297.0,
+        margin_mm: 10.0,
+        pages: vec![page],
+        warnings: Vec::new(),
+        locale: String::new(),
+    };
+    let xml = part(&to_docx(&doc, &Cancel::default()).unwrap().bytes, "word/document.xml");
+    // One text box, its text escaped, turned 315° clockwise (45° counter-clockwise), and nothing
+    // left of the run that held its place; the level text is still a paragraph.
+    assert_eq!(xml.matches("<wps:wsp>").count(), 1, "{xml}");
+    assert!(xml.contains(">Pressure washer &amp; &lt;crane&gt;</w:t>"), "{xml}");
+    assert_eq!(xml.matches("Pressure washer").count(), 1, "not also a paragraph: {xml}");
+    assert!(xml.contains(r#"<a:xfrm rot="18900000">"#), "{xml}");
+    assert!(!xml.contains("@@reportcraft"), "{xml}");
+    assert!(xml.contains(">Total</w:t>"), "{xml}");
+    // DrawingML turns the box about its centre: its top right corner lands on the pivot.
+    let numbers =
+        |from: &str, to: char| -> Vec<f64> { xml.split(from).skip(1).filter_map(|s| s.split(to).next().and_then(|n| n.parse().ok())).collect() };
+    let mm = |emu: f64| emu / 36_000.0;
+    let (offsets, cx, cy) = (numbers("<wp:posOffset>", '<'), numbers("<wp:extent cx=\"", '"'), numbers("\" cy=\"", '"'));
+    let (x, y, w, h) = (mm(offsets[0]), mm(offsets[1]), mm(cx[0]), mm(cy[0]));
+    let (s, c) = 315f64.to_radians().sin_cos();
+    let (dx, dy) = (w / 2.0, -h / 2.0);
+    let corner = (x + w / 2.0 + dx * c - dy * s, y + h / 2.0 + dx * s + dy * c);
+    assert!((corner.0 - 50.0).abs() < 0.01 && (corner.1 - 50.0).abs() < 0.01, "{corner:?}");
 }
 
 #[test]

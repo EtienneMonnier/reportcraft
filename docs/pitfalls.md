@@ -29,6 +29,11 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
   symbol on a screenshot (`reportcraft --control PORT`, then `reportcraft-cli send PORT ui.screenshot '{"path": "x.ppm"}'`).
 - **docx-rs `Paragraph::h_space`/`v_space` write `w:h_space`/`w:v_space`**, which Word doesn't
   know (the schema says `w:hSpace`/`w:vSpace`): leave them unset on frames.
+- **docx-rs has no text boxes**: a turned text's box is written as XML in place of a run that
+  holds its place (`with_boxes` in `docx.rs`), before `behind_text`, which numbers every
+  `wp:docPr` id (Word wants them unique). DrawingML turns a shape clockwise about its centre, in
+  60 000ths of a degree; `Item::angle` turns counter-clockwise about a corner. WordCraft draws
+  turned text boxes: check them with `wordcraft-cli render`.
 - **GridCraft's picture of an XLSX chart is not Excel's**: it draws a pie in its own colours
   (ignoring `c:dPt`), leaves out the shares on the wedges and draws data labels in their default
   colour; it also draws a line series with no stroke (`a:ln` `a:noFill`, the stack totals' line)

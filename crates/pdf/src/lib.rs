@@ -275,7 +275,21 @@ fn mm(v: f64) -> f32 {
     (v * PT_PER_MM) as f32
 }
 
+/// An item's text, turned when it is: its box turns about its top corner on its side (y goes
+/// down, so a turn counter-clockwise is a negative angle), and the text is drawn in it as level
+/// text is.
 fn draw_text(surface: &mut Surface<'_>, it: &Item, faces: &Faces<'_>, warnings: &mut Warnings) {
+    let turn = it.turn();
+    if let Some(((px, py), a)) = turn {
+        surface.push_transform(&Transform::from_rotate_at(-a.to_degrees() as f32, mm(px), mm(py)));
+    }
+    draw_level_text(surface, it, faces, warnings);
+    if turn.is_some() {
+        surface.pop();
+    }
+}
+
+fn draw_level_text(surface: &mut Surface<'_>, it: &Item, faces: &Faces<'_>, warnings: &mut Warnings) {
     // The background fills the whole box, text or not.
     if let Some(b) = it.style.background
         && let Some(path) = rect_path(mm(it.x_mm), mm(it.y_mm), mm(it.width_mm), mm(it.height_mm))

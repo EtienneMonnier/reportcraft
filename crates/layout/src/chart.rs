@@ -18,11 +18,19 @@ pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52"
 const LABEL_MM: f64 = 4.0;
 /// Size of the categories' names, in points.
 const NAME_PT: f64 = 7.0;
-/// The narrowest room a category's name is written in (about five characters): under narrower
-/// slots, only every few categories' names are.
-const MIN_NAME_MM: f64 = 6.0;
-/// Room enough for a name, when names are thinned out: what is still too long is shortened.
-const WIDE_NAME_MM: f64 = 20.0;
+/// How far names are tilted when they don't fit level, in degrees counter-clockwise: they read
+/// upwards to their category, as spreadsheets tilt crowded names.
+const TILT_DEG: f64 = 45.0;
+/// The most of a chart's height tilted names take: longer names are shortened.
+const TILT_SHARE: f64 = 0.4;
+/// What a tilted name's box has beyond its text.
+const TILT_PAD_MM: f64 = 0.2;
+/// Slots this wide keep names on two lines, a word too long shortened; in narrower ones, names
+/// that don't fit whole on two lines are tilted.
+const TWO_LINES_MM: f64 = 10.0;
+/// The most a chart's plot moves right to make room for its first tilted name, as a share of its
+/// width.
+const TILT_INDENT_SHARE: f64 = 0.25;
 /// Space kept between two names.
 const NAME_GAP_MM: f64 = 1.0;
 const TITLE_MM: f64 = 6.0;
@@ -209,6 +217,7 @@ fn text((x, y, w, h): (f64, f64, f64, f64), (size_pt, align, bold): (f64, Align,
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     }
 }
 
@@ -224,6 +233,7 @@ fn shape(x: f64, y: f64, w: f64, h: f64, shape: Shape) -> Item {
         cell: None,
         pick: None,
         chart: None,
+        angle: None,
     }
 }
 
@@ -771,13 +781,13 @@ fn right_scale(points: &[Point], over: &Over<'_>, locale: Option<&LocaleStyle>, 
     Right { lo: range.0, hi: range.1, scale, room: (widest + 1.5).min(w / 3.0) }
 }
 
-/// The frame of a plot in the box `(top, w, h)` whose names take `lines` lines. `None` when the
-/// box leaves no room for a plot.
-fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines: usize) -> Option<Frame> {
+/// The frame of a plot in the box `(top, w, h)` whose names take `names_h` at the bottom. `None`
+/// when the box leaves no room for a plot.
+fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), names_h: f64) -> Option<Frame> {
     let (mut lo, mut hi) = range(grid, style.stacked);
     // The categories' names along the bottom, and above them room for the totals written under
     // the bars that go below zero.
-    let names_y = top + h - LABEL_MM - lines.saturating_sub(1) as f64 * measure::line_mm(NAME_PT);
+    let names_y = top + h - names_h;
     let plot_top = top + LABEL_MM;
     // (Stacked, only the stacks' totals are written outside them.)
     let outside = style.values && (!style.stacked || style.total.is_some());
@@ -805,18 +815,21 @@ fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines:
 }
 
 /// Bars or lines over a zero baseline, with a category below each and its totals above, and a
-/// value scale on the left when asked. Names too wide for their slot take two lines, and when
-/// the slots are too narrow even for short names, only every few categories' names are written.
+/// value scale on the left when asked. Names too wide for their slot take two lines, else are
+/// tilted; when the slots are too narrow even for that, only every few categories' names are
+/// written.
 fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h): (f64, f64, f64, f64)) {
-    let Some(one) = frame(grid, style, (top, w, h), 1) else { return };
+    let Some(one) = frame(grid, style, (top, w, h), LABEL_MM) else { return };
     let count = grid.categories.len().max(1) as f64;
     // The categories' names as written under them (their keys pick and fade them).
     let shown: Vec<&str> = grid.categories.iter().map(|c| named(c, style.blank)).collect();
     let mut names = names_fit(&shown, (w - one.rooms()) / count);
-    let frame = match (names.lines > 1).then(|| frame(grid, style, (top, w, h), names.lines)).flatten() {
+    let names_h = names_height(&shown, &mut names, h);
+    let frame = match (names_h > LABEL_MM).then(|| frame(grid, style, (top, w, h), names_h)).flatten() {
         Some(taller) => taller,
         None => {
             names.lines = 1;
+            names.tilt = None;
             one
         }
     };
@@ -824,7 +837,17 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
     let span = if hi > lo { hi - lo } else { 1.0 };
     let ypos = |v: f64| plot_bottom - (v - lo) / span * plot_h;
     let chart = (x0, x0 + w);
-    let (x0, w) = (x0 + room, w - room - right.as_ref().map_or(0.0, |r| r.room));
+    let right_room = right.as_ref().map_or(0.0, |r| r.room);
+    // Tilted names hang to the left of their category: the scale and the plot move right as far
+    // as the first one needs, and the names are spaced again over the narrower slots.
+    let indent = match (names.tilt, shown.first()) {
+        (Some(longest), Some(first)) => tilt_indent(first, longest, (room, w - room - right_room, count), w),
+        _ => 0.0,
+    };
+    if indent > 0.0 {
+        names.every = tilted_every(shown.len(), (w - indent - room - right_room) / count);
+    }
+    let (x0, w) = (x0 + indent + room, w - indent - room - right_room);
     // The line's own scale, its values written right of the plot.
     let (lo2, span2) = right.as_ref().map_or((0.0, 1.0), |r| (r.lo, if r.hi > r.lo { r.hi - r.lo } else { 1.0 }));
     let ypos2 = |v: f64| plot_bottom - (v - lo2) / span2 * plot_h;
@@ -844,7 +867,7 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
     let plot = Plot { x0, slot: w / count, base: ypos(0.0), ypos: &ypos };
     let over = Plot { x0, slot: w / count, base: ypos2(0.0), ypos: &ypos2 };
     items.push(shape(x0, plot.base, w, 0.0, Shape::Line { thickness_mm: 0.2, color: AXIS.into() }));
-    if names.every > 1 {
+    if names.every > 1 && names.tilt.is_none() {
         names.first = first_name(&shown, names, &plot, chart.0);
     }
     let mut lines = Lines { last: vec![None; grid.series.len()], over: None, segments: Vec::new() };
@@ -870,18 +893,53 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
 }
 
 /// How the categories' names are written under the plot: every `every`-th category's name (1:
-/// each one) from the `first`, on at most `lines` lines.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// each one) from the `first`, on at most `lines` lines; tilted, each at most `tilt` long.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Names {
     every: usize,
     first: usize,
     lines: usize,
+    tilt: Option<f64>,
+}
+
+impl Names {
+    fn level(every: usize, lines: usize) -> Self {
+        Names { every, first: 0, lines, tilt: None }
+    }
+}
+
+/// The room across a tilted name takes from the next: its line's height, measured level.
+fn tilt_slot() -> f64 {
+    measure::line_mm(NAME_PT) / TILT_DEG.to_radians().sin()
+}
+
+/// A tilted name's box: its text's width and a hair, so that no writer clips its last letter.
+fn tilted_width(text: &str) -> f64 {
+    measure::width_mm(text, NAME_PT, false) + TILT_PAD_MM
+}
+
+/// Every how many of `count` slots `slot` wide a tilted name is written: as often as each has
+/// its line's room across.
+fn tilted_every(count: usize, slot: f64) -> usize {
+    (1..=count).find(|&k| slot * k as f64 >= tilt_slot()).unwrap_or(count.max(1))
+}
+
+/// How far a plot moves right so that its first tilted name (`first`, cut to `longest`) hangs
+/// inside the chart: what it needs left of its category beyond the scale's width `room` and half
+/// a slot, the slots being `count` in `plot_w` less the move; at most `TILT_INDENT_SHARE` of the
+/// chart's width `w`.
+fn tilt_indent(first: &str, longest: f64, (room, plot_w, count): (f64, f64, f64), w: f64) -> f64 {
+    let (sin, cos) = TILT_DEG.to_radians().sin_cos();
+    let need = tilted_width(first).min(longest) * cos + measure::line_mm(NAME_PT) * sin / 2.0;
+    // indent + room + (plot_w - indent) / count / 2 = need.
+    let half = 1.0 / (2.0 * count.max(1.0));
+    ((need - room - plot_w * half) / (1.0 - half) + 0.01).clamp(0.0, w * TILT_INDENT_SHARE)
 }
 
 /// How names fit under slots `slot` wide: on one line when they all do; else on two lines, cut
-/// between words; and when a slot is narrower than `MIN_NAME_MM`, only every few categories'
-/// names, as few as leaves each name written room enough: a line, else two lines of at least
-/// `MIN_NAME_MM`, else `WIDE_NAME_MM`, where the rest is shortened.
+/// between words, when they all fit whole or the slots are `TWO_LINES_MM` wide; else tilted, each
+/// slot taking one when there is room across for its line, else every few. Short names that fit
+/// level every few categories, as many as would tilted, stay level.
 fn names_fit(names: &[&str], slot: f64) -> Names {
     let fit = |every: usize, lines: usize| {
         let room = slot * every as f64 - NAME_GAP_MM;
@@ -891,24 +949,28 @@ fn names_fit(names: &[&str], slot: f64) -> Names {
         })
     };
     if fit(1, 1) {
-        return Names { every: 1, first: 0, lines: 1 };
+        return Names::level(1, 1);
     }
-    if slot >= MIN_NAME_MM {
-        return Names { every: 1, first: 0, lines: 2 };
+    if fit(1, 2) || slot >= TWO_LINES_MM {
+        return Names::level(1, 2);
     }
-    for every in 2..=names.len() {
-        if fit(every, 1) {
-            return Names { every, first: 0, lines: 1 };
-        }
-        let room = slot * every as f64;
-        if room < MIN_NAME_MM {
-            continue;
-        }
-        if fit(every, 2) || room >= WIDE_NAME_MM {
-            return Names { every, first: 0, lines: 2 };
-        }
+    let tilted = tilted_every(names.len(), slot);
+    match (2..=tilted).find(|&k| fit(k, 1)) {
+        Some(every) => Names::level(every, 1),
+        None => Names { tilt: Some(f64::INFINITY), ..Names::level(tilted, 1) },
     }
-    Names { every: names.len().max(1), first: 0, lines: 2 }
+}
+
+/// The height the names take under a plot of a chart `h` high; tilted, it sets how long a name
+/// may be (`Names::tilt`): the longest written, up to `TILT_SHARE` of the chart.
+fn names_height(names: &[&str], fit: &mut Names, h: f64) -> f64 {
+    let Some(_) = fit.tilt else { return LABEL_MM + fit.lines.saturating_sub(1) as f64 * measure::line_mm(NAME_PT) };
+    let (sin, cos) = TILT_DEG.to_radians().sin_cos();
+    let line = measure::line_mm(NAME_PT);
+    let most = ((h * TILT_SHARE).max(LABEL_MM) - 0.5 - line * cos) / sin;
+    let longest = names.iter().step_by(fit.every.max(1)).map(|n| tilted_width(n)).fold(0.0, f64::max).min(most.max(0.0));
+    fit.tilt = Some(longest);
+    0.5 + longest * sin + line * cos
 }
 
 /// `name`'s words on lines `room` wide (a word wider than that alone on its line).
@@ -976,11 +1038,36 @@ fn first_name(categories: &[&str], names: Names, plot: &Plot<'_>, left: f64) -> 
     (0..names.every.min(categories.len())).find(|&i| categories.get(i).is_some_and(|label| name_box(label, i, names, plot).3.0 >= left)).unwrap_or(0)
 }
 
+/// Category `i`'s name tilted under its slot, starting at `y`: it ends under the category, its
+/// line's end centred there, and reads up to it from the lower left; shortened to `longest`, and
+/// to what stays right of the chart's left edge (`left`).
+fn tilted(items: &mut Vec<Item>, (i, label): (usize, &str), (longest, left, y): (f64, f64, f64), plot: &Plot<'_>) {
+    let (sin, cos) = TILT_DEG.to_radians().sin_cos();
+    let line = measure::line_mm(NAME_PT);
+    // The end of a turned line goes down and right of its top corner: half of it to the left
+    // puts its middle under the category.
+    let corner = plot.x0 + plot.slot * (i as f64 + 0.5) - line * sin / 2.0;
+    let room = longest.min((corner - left) / cos).max(0.0);
+    // Not a lone "…": a name with no room for a letter of it is left out.
+    if tilted_width(label) > room && tilted_width("W…") > room {
+        return;
+    }
+    let shown = if tilted_width(label) <= room { label.to_owned() } else { shortened(label, room - TILT_PAD_MM) };
+    let width = tilted_width(&shown);
+    let mut it = text((corner - width, y + 0.5, width, line), (NAME_PT, Align::Right, false), shown);
+    it.angle = Some(TILT_DEG);
+    items.push(it);
+}
+
 /// Category `i`'s name under its slot, starting at `y`. Thinned out, every few categories'
 /// names from `names.first` on, each centred under its category in the room of several, and
 /// only when it stays inside the chart (`chart`: its left and right edges).
 fn name(items: &mut Vec<Item>, (i, label): (usize, &str), (names, chart, y): (Names, (f64, f64), f64), plot: &Plot<'_>) {
     if i < names.first || (i - names.first) % names.every != 0 {
+        return;
+    }
+    if let Some(longest) = names.tilt {
+        tilted(items, (i, label), (longest, chart.0, y), plot);
         return;
     }
     let (x, width, lines, (start, end)) = name_box(label, i, names, plot);
@@ -1221,7 +1308,10 @@ fn pie(
 
 #[cfg(test)]
 mod tests {
-    use super::{NAME_GAP_MM, NAME_PT, Names, aligned_steps, data_steps, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+    use super::{
+        NAME_PT, Names, TILT_DEG, TILT_PAD_MM, aligned_steps, data_steps, decimals, measure, name_lines, names_fit, names_height, shortened, steps,
+        ticks, tilt_slot,
+    };
 
     #[test]
     fn a_scatter_scale_spans_its_values_without_reaching_for_zero() {
@@ -1250,13 +1340,15 @@ mod tests {
     }
 
     #[test]
-    fn names_take_two_lines_are_shortened_or_thinned_out_to_fit_their_slots() {
+    fn names_take_two_lines_are_tilted_or_thinned_out_to_fit_their_slots() {
         let wide = |t: &str| measure::width_mm(t, NAME_PT, false);
-        // Names that fit stay on one line; else two, cut between words.
-        assert_eq!(names_fit(&["Lyon", "Paris"], 20.0), Names { every: 1, first: 0, lines: 1 });
-        assert_eq!(names_fit(&["Pressure washer", "Lyon"], 12.0), Names { every: 1, first: 0, lines: 2 });
+        let level = |every, lines| Names { every, first: 0, lines, tilt: None };
+        // Names that fit stay on one line; else two, cut between words, when they fit whole.
+        assert_eq!(names_fit(&["Lyon", "Paris"], 20.0), level(1, 1));
+        assert_eq!(names_fit(&["Pressure washer", "Lyon"], 12.0), level(1, 2));
         assert_eq!(name_lines("Pressure washer", 11.0, 2), ["Pressure", "washer"]);
-        // A word too long, or a name needing a third line, is shortened with "…" to its room.
+        // A word too long, or a name needing a third line, is shortened with "…" to its room
+        // (names thinned out level on two lines).
         let long = name_lines("Supercalifragilisticexpialidocious crane", 11.0, 2);
         assert!(long[0].starts_with("Super") && long[0].ends_with('…') && long[1] == "crane", "{long:?}");
         let three = name_lines("Telescopic handler 14 m", 11.0, 2);
@@ -1264,20 +1356,34 @@ mod tests {
         assert!(long.iter().chain(&three).all(|l| wide(l) <= 11.0));
         assert_eq!(shortened("Lyon", 0.1), "…", "the ellipsis alone when nothing fits");
         assert_eq!(name_lines("", 10.0, 2), [""]);
-        // 31 dates in slots of 2.7 mm: every few, as few as leaves each date its line.
+        // Names that don't fit whole on two lines keep them in slots 10 mm wide, and are tilted
+        // in narrower ones, each slot taking one when it is a tilted line's room across.
+        let tilted = |every| Names { every, first: 0, lines: 1, tilt: Some(f64::INFINITY) };
+        assert_eq!(names_fit(&["Supercalifragilisticexpialidocious crane", "Lyon"], 11.0), level(1, 2));
+        assert_eq!(names_fit(&["Supercalifragilisticexpialidocious crane", "Lyon"], 8.0), tilted(1));
+        assert!(tilt_slot() > measure::line_mm(NAME_PT) && tilt_slot() < 5.0, "{}", tilt_slot());
+        // 31 dates in slots of 2.7 mm: tilted, every other (a slot is narrower than a line).
         let days: Vec<String> = (1..=31).map(|d| format!("2026-10-{d:02}")).collect();
         let days: Vec<&str> = days.iter().map(String::as_str).collect();
-        let fit = names_fit(&days, 2.7);
-        assert_eq!(fit.lines, 1);
-        let room = |every: usize| 2.7 * every as f64 - NAME_GAP_MM;
-        assert!(room(fit.every) >= wide("2026-10-01") && room(fit.every - 1) < wide("2026-10-01"), "{fit:?}");
+        assert_eq!(names_fit(&days, 2.7), tilted(2));
         // Short names fit as they are, however many: days of the month in 4 mm (2.75 mm each,
-        // with the gap between names); in 2.7 mm, every other.
+        // with the gap between names); in 2.7 mm, every other, level, as many as tilted.
         let numbers: Vec<String> = (1..=31).map(|d| d.to_string()).collect();
         let numbers: Vec<&str> = numbers.iter().map(String::as_str).collect();
-        assert_eq!(names_fit(&numbers, 4.0), Names { every: 1, first: 0, lines: 1 });
-        assert_eq!(names_fit(&numbers, 2.7), Names { every: 2, first: 0, lines: 1 });
-        assert_eq!(names_fit(&[], 1.0), Names { every: 1, first: 0, lines: 1 });
+        assert_eq!(names_fit(&numbers, 4.0), level(1, 1));
+        assert_eq!(names_fit(&numbers, 2.7), level(2, 1));
+        assert_eq!(names_fit(&[], 1.0), level(1, 1));
+        // Tilted names take the room of the longest's box, up to 40 % of the chart, where the
+        // longest is cut short.
+        let mut fit = tilted(1);
+        let (sin, cos) = TILT_DEG.to_radians().sin_cos();
+        let h = names_height(&["Lyon", "Pressure washer"], &mut fit, 60.0);
+        let longest = wide("Pressure washer") + TILT_PAD_MM;
+        assert!((h - (0.5 + longest * sin + measure::line_mm(NAME_PT) * cos)).abs() < 1e-9, "{h}");
+        assert_eq!(fit.tilt, Some(longest));
+        let mut fit = tilted(1);
+        assert!((names_height(&["Supercalifragilisticexpialidocious crane"], &mut fit, 30.0) - 12.0).abs() < 1e-9, "40 % of 30 mm");
+        assert!(fit.tilt.is_some_and(|t| t < wide("Supercalifragilisticexpialidocious crane")));
     }
 
     #[test]

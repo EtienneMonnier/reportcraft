@@ -107,10 +107,18 @@
   with the decimals the step needs, a light gridline across at each, below zero too; the totals
   over the bars can be left out (`hide_values`, "data labels" in the designer), and totals under
   bars that go below zero get their own room above the categories' names. Names wider than
-  their slot take two lines, cut between words, and what still doesn't fit ends with "…"; under
-  slots too narrow even for a few characters (31 days on 85 mm), only every few names are written,
-  as few as leaves each one its room, evenly spaced and centred under their category, from the
-  first that stays inside the chart. With `series` (a
+  their slot take two lines, cut between words, when they fit whole on two lines or the slots are
+  10 mm wide (a word still too long ends with "…"). Names that don't fit so are tilted at 45°,
+  whole, each ending under its category and reading up to it: every name when each slot has a
+  tilted line's room across, else every other or every few (31 dates on 85 mm: every other day).
+  They take the room of the longest, at most 40 % of the chart's height (a longer name is
+  shortened with "…"), and the plot moves right, by at most a quarter of the chart, so that the
+  first hangs inside the chart. Short names that fit level every few categories (days of the
+  month as numbers), as many as tilted names would show, stay level, evenly spaced and centred
+  under their category, from the first that stays inside the chart. Tilted names are turned text
+  in every writer: PDF, HTML (a CSS turn), DOCX (turned text boxes), the designer's preview (a
+  click on one picks along its turned line); XLSX charts are Excel's own, which tilts its names
+  itself. With `series` (a
   field), bars and lines split each category's total by that field's values: a bar per series
   side by side in the series' colour, or stacked (`stacked`: those above zero upwards, those below
   downwards, each total in white inside its part when it fits, and the stack's total over it, or
@@ -444,7 +452,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 415 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 38 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 421 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 38 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

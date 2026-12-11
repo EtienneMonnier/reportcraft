@@ -1014,10 +1014,35 @@ fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
         cell: None,
         pick: Some(reportcraft_layout::Pick { field: "f".into(), value: "v".into(), choices: None }),
         chart: None,
+        angle: None,
     };
     let items = [wedge];
     assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(13.0, 13.0), 1.0).is_some());
     assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(5.0, 5.0), 1.0).is_none(), "inside the box, outside the wedge");
+}
+
+#[test]
+fn a_turned_name_is_picked_along_its_turned_line_not_in_its_level_box() {
+    // "2026-10-01" turned 45° about its top right corner (30, 20): it runs down to the left.
+    let name = reportcraft_layout::Item {
+        x_mm: 10.0,
+        y_mm: 20.0,
+        width_mm: 20.0,
+        height_mm: 3.0,
+        style: reportcraft_model::TextStyle { align: reportcraft_model::Align::Right, ..reportcraft_model::TextStyle::default() },
+        text: "2026-10-01".into(),
+        shape: None,
+        cell: None,
+        pick: Some(reportcraft_layout::Pick { field: "day".into(), value: "2026-10-01".into(), choices: None }),
+        chart: None,
+        angle: Some(45.0),
+    };
+    let items = [name];
+    let s = std::f32::consts::FRAC_1_SQRT_2;
+    // 10 mm along its line and 1.5 mm across it, below the level box.
+    let along = egui::pos2(30.0 - 10.0 * s + 1.5 * s, 20.0 + 10.0 * s + 1.5 * s);
+    assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, along, 1.0).is_some(), "{along:?}");
+    assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(12.0, 21.5), 1.0).is_none(), "in the level box only");
 }
 
 /// The texts a frame of the designer paints (labels, buttons, check boxes).
