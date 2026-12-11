@@ -282,5 +282,20 @@ Anything marked **decision** waits for a maintainer.
     - [x] Filters interactive in HTML exports: every view a click or a bookmark shows laid out ahead, switched in the page by a few lines of script (`--interactive`, File ▸ Export interactive HTML…) (#23)
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)
 
+## R6 — Craft suite conformance (owner: open)
+The shared rules (`AGENTS.md`, from storytold/craft-contrib) apply here; these are the known
+departures, each its own PR.
+- [x] `AGENTS.md` carries the shared rules between their markers, then `## This repository`; the
+      README describes ReportCraft without comparisons with other products; `NOTICE` and
+      `ATTRIBUTION.md` record the fonts the designer embeds and the MPL-2.0 crate
+- [ ] User-visible names checked as `standards/naming.md` asks, with `docs/feature-names.md`
+      (labels naming other companies' products: the Excel and Word exports, the slicer, the QWeb import)
+- [ ] Integration tests in one binary per crate, `tests/it/main.rs` (rule 30)
+- [ ] `reportcraft-cli mcp` refuses to start without `--automation-read-root` and
+      `--automation-write-root` and refuses files outside them (rule 18), in place of `--allow-paths`
+- [ ] The designer draws with craft-ui's theme tokens and gives each control and drawn surface its
+      accessibility role and name (rules 14 and 21)
+- [ ] The French catalog `i18n/fr.tsv` moves to storytold/craft-i18n (rule 16)
+
 ## Order and dependencies
 R1.1 → R1.2 → R1.5; R1.7 after R1.1; R1.8 before R1.5. R2.1 before R2.6/R2.7; R2.2 before R2.10; R2.13 early, before layout grows (R2.3, R2.9). R3.1 needs R2.6 (shared fonts). R4 and R5 after R3.1.

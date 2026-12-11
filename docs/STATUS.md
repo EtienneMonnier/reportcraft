@@ -209,8 +209,8 @@
   range slicers stay in the designer. The bar and the lists are not printed; without script the
   first view shows. Every page, so not with `pages`.
 - Highlighting: a chart of the report header or footer whose category the viewer filters on keeps
-  every category, over the rows the other filters keep, and fades those its filter leaves out (as
-  Power BI highlights the visual a filter was picked from); the rest of the report stays filtered.
+  every category, over the rows the other filters keep, and fades those its filter leaves out (the
+  chart a filter was picked from stays whole, to pick another); the rest of the report stays filtered.
 - Dashboard pages: `"fit_to_content": true` in the page setup (Report ▸ "One page fitted to its
   content" in the designer, `report.setProperties`) lays the report out on one page as wide as its
   elements with the margins around them (an element past the paper widens it, without the "past
