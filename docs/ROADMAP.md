@@ -272,7 +272,8 @@ Anything marked **decision** waits for a maintainer.
     - [x] A dashboard page: one page fitted to its content, no paper size (#23)
       - [x] A width fitted to the content too, and a designer canvas that shows the page's size (#23)
     - [x] Highlighting: a report-level chart whose category is filtered shows every category, the left-out ones faded (#23)
-    - [ ] Filters saved with a view (bookmarks), and interactive in HTML exports
+    - [x] Bookmarks: the viewer's filters saved in the report under a name, applied back from the preview, `--bookmark` in the CLI and `view.applyBookmark` (#23)
+    - [ ] Filters interactive in HTML exports
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)
 
 ## Order and dependencies

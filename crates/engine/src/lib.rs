@@ -105,9 +105,8 @@ pub struct Session {
 /// a chart names its categories).
 pub use reportcraft_layout::Filter as ViewFilter;
 
-/// Most filters a view holds, and values one filter keeps.
-pub const MAX_FILTERS: usize = 32;
-pub const MAX_FILTER_VALUES: usize = 1000;
+/// Most filters a view holds, and values one filter keeps (a bookmark's as well).
+pub use reportcraft_model::{MAX_FILTER_VALUES, MAX_FILTERS};
 
 /// Report definitions kept for undo.
 pub const MAX_UNDO: usize = 100;
@@ -665,6 +664,53 @@ mod tests {
         s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon"]})).unwrap();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
         assert_eq!(s.execute("view.filters", &json!({})).unwrap()["filters"], json!([]));
+    }
+
+    #[test]
+    fn bookmarks_save_the_viewer_s_filters_in_the_report_and_apply_them_back() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let rows = |state: Json| state["rows"].clone();
+        s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon", "Annecy"]})).unwrap();
+        s.execute("view.setFilter", &json!({"field": "days", "from": 3})).unwrap();
+        let kept = s.execute("view.filters", &json!({})).unwrap();
+        // Saved in the report, as an edit that can be undone.
+        let saved = s.execute("view.saveBookmark", &json!({"name": " Lyon & Annecy "})).unwrap();
+        assert_eq!(saved["bookmarks"][0]["name"], "Lyon & Annecy");
+        assert_eq!(s.report.bookmarks.first().map(|b| b.filters.clone()), Some(s.filters.clone()));
+        assert_eq!(s.step_names().0, Some("Save filters as bookmark"));
+        // Cleared, then applied by its name whatever the case: the same filters and rows.
+        s.execute("view.clearFilters", &json!({})).unwrap();
+        let state = s.execute("view.applyBookmark", &json!({"name": "lyon & ANNECY"})).unwrap();
+        assert_eq!((rows(state.clone()), state["filters"].clone()), (rows(kept.clone()), kept["filters"].clone()));
+        // Applying one changes the view, not the report: nothing to undo.
+        assert_eq!(s.step_names().0, Some("Save filters as bookmark"));
+        // Saved again under its name: replaced; without filters, it shows every row.
+        s.execute("view.clearFilters", &json!({})).unwrap();
+        s.execute("view.saveBookmark", &json!({"name": "LYON & annecy"})).unwrap();
+        assert_eq!(s.report.bookmarks.len(), 1);
+        s.execute("view.setFilter", &json!({"field": "branch", "values": ["Lyon"]})).unwrap();
+        assert_eq!(rows(s.execute("view.applyBookmark", &json!({"name": "Lyon & Annecy"})).unwrap()), json!(7));
+        // Unknown and blank names; a bookmark is removed, and back with undo.
+        let unknown = s.execute("view.applyBookmark", &json!({"name": "nope"})).unwrap_err().to_string();
+        assert!(unknown.contains("no bookmark `nope` (bookmarks: LYON & annecy)"), "{unknown}");
+        assert!(s.execute("view.saveBookmark", &json!({"name": "  "})).is_err());
+        assert!(s.execute("view.saveBookmark", &json!({})).is_err() && s.execute("view.applyBookmark", &json!({})).is_err());
+        s.execute("view.removeBookmark", &json!({"name": "lyon & annecy"})).unwrap();
+        assert!(s.report.bookmarks.is_empty());
+        let none = s.execute("view.removeBookmark", &json!({"name": "x"})).unwrap_err().to_string();
+        assert!(none.contains("the report has none"), "{none}");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.execute("view.bookmarks", &json!({})).unwrap()["bookmarks"][0]["name"], "LYON & annecy");
+        // Kept in the report file.
+        assert_eq!(s.execute("report.get", &json!({})).unwrap()["bookmarks"][0]["filters"], json!([]));
+        // 64 at most: one more is refused, and the report stays as it was.
+        for i in 1..reportcraft_model::MAX_BOOKMARKS {
+            s.execute("view.saveBookmark", &json!({"name": format!("view {i}")})).unwrap();
+        }
+        let full = s.report.clone();
+        assert!(s.execute("view.saveBookmark", &json!({"name": "one more"})).unwrap_err().to_string().contains("more than 64 bookmarks"));
+        assert_eq!(s.report, full);
     }
 
     #[test]

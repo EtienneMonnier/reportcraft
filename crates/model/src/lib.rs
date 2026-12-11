@@ -7,9 +7,11 @@
 
 mod format;
 mod params;
+mod view;
 
 pub use format::{DateNumber, Format, LOCALES, LocaleStyle, MAX_DECIMALS, MAX_FORMAT_TEXT, TextCase, locale_or_default, locale_style};
 pub use params::{MAX_VALUES, ParamType, ParamValue, Parameter, resolve as resolve_parameters};
+pub use view::{Bookmark, Filter, MAX_BOOKMARK_NAME, MAX_BOOKMARKS, MAX_FILTER_VALUES, MAX_FILTERS, Range, bookmark_name_is_valid};
 
 pub use reportcraft_barcode::{EcLevel, Symbology};
 pub use reportcraft_core::image::ImageData;
@@ -55,6 +57,10 @@ pub struct Report {
     /// given when the report runs (a CSV file, a query on the command line…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<DataBinding>,
+    /// Viewers' filters saved under a name ("North, last quarter"): applying one replaces the
+    /// viewer's filters with its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<Bookmark>,
 }
 
 /// A report's data: the name of a saved connection (its address and password stay on each
@@ -938,6 +944,7 @@ impl Report {
             page_footer: Band::default(),
             report_footer: Band::default(),
             data: None,
+            bookmarks: Vec::new(),
         }
     }
 
@@ -1035,6 +1042,7 @@ impl Report {
         }
         self.validate_formulas()?;
         self.validate_results()?;
+        view::validate_bookmarks(&self.bookmarks)?;
         if let Some(data) = &self.data {
             data.validate()?;
         }
@@ -1366,6 +1374,23 @@ fn check_chart_values(
     out
 }
 
+/// Bookmarks' filters on a field that neither the data, nor a named formula, nor a subreport's
+/// result has: such a filter is ignored when the bookmark is applied.
+fn check_bookmarks(bookmarks: &[Bookmark], columns: Option<&[Column]>) -> Vec<Diagnostic> {
+    let Some(cols) = columns else { return Vec::new() };
+    let known = |field: &str| cols.iter().any(|c| c.name.eq_ignore_ascii_case(field));
+    let mut out = Vec::new();
+    for (i, b) in bookmarks.iter().enumerate() {
+        for f in b.filters.iter().filter(|f| !known(&f.field)) {
+            out.push(Diagnostic::warning(
+                format!("bookmarks[{i}]"),
+                format!("bookmark `{}` filters on `{}`, which the data doesn't have: that filter is ignored", b.name, f.field),
+            ));
+        }
+    }
+    out
+}
+
 /// A cross-tab's fields, the data's (a page header has no rows to sum up), and its values: no
 /// more than a cell shows.
 fn check_crosstab(
@@ -1504,6 +1529,7 @@ impl Report {
                 .collect()
         });
         let columns = extended.as_deref();
+        out.extend(check_bookmarks(&self.bookmarks, columns));
         for (i, f) in self.formulas.iter().enumerate() {
             out.extend(self.check_formula(&format!("formulas[{i}]"), &f.expression, columns, false));
             if reportcraft_expr::parse(&f.expression).is_ok_and(|e| e.uses_pages()) {
@@ -2957,6 +2983,44 @@ mod chart_tests {
         assert!(crowded.len() == 1 && crowded[0].0 == Severity::Warning && crowded[0].1.contains("at most 8 values in a cell"), "{crowded:?}");
         let full = [r#"{"value": "days"}"#; MAX_CROSSTAB_VALUES - 1].join(", ");
         assert!(messages(&report(&format!(r#", "more_values": [{full}]"#))).is_empty());
+    }
+
+    #[test]
+    fn bookmarks_are_saved_with_the_report_named_once_and_checked_against_the_data() {
+        use super::{Bookmark, Filter, MAX_BOOKMARKS, Range};
+        let filter = |field: &str, values: &[&str], range: Option<Range>| Filter {
+            field: field.into(),
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+            range,
+        };
+        let mut r = Report::new("t");
+        let spring = Range { from: Some("2026-03-01".into()), to: Some("2026-05-31".into()) };
+        r.bookmarks = vec![
+            Bookmark { name: "North".into(), filters: vec![filter("region", &["North"], None)] },
+            Bookmark { name: "Spring".into(), filters: vec![filter("day", &[], Some(spring))] },
+            Bookmark { name: "Everything".into(), filters: Vec::new() },
+        ];
+        // Saved and read back as given; a report without any saves none.
+        let saved = serde_json::to_string(&r).unwrap();
+        assert!(saved.contains(r#""bookmarks":[{"name":"North","filters":[{"field":"region","values":["North"]}]}"#), "{saved}");
+        assert_eq!(Report::from_json(&saved).map(|b| b.bookmarks).ok(), Some(r.bookmarks.clone()));
+        assert!(!serde_json::to_string(&Report::new("t")).unwrap().contains("bookmarks"));
+        // Blank or twice the same names (whatever the case), too many, two filters on a field.
+        let invalid = |bookmarks: Vec<Bookmark>| Report { bookmarks, ..Report::new("t") }.validate().is_err();
+        let named = |n: &str| Bookmark { name: n.into(), filters: Vec::new() };
+        assert!(invalid(vec![named("  ")]) && invalid(vec![named("a\nb")]) && invalid(vec![named(&"x".repeat(81))]));
+        assert!(invalid(vec![named("North"), named("north ")]));
+        assert!(invalid((0..=MAX_BOOKMARKS).map(|i| named(&format!("b{i}"))).collect()));
+        assert!(!invalid((0..MAX_BOOKMARKS).map(|i| named(&format!("b{i}"))).collect()));
+        assert!(invalid(vec![Bookmark { name: "x".into(), filters: vec![filter("a", &["1"], None), filter("A", &["2"], None)] }]));
+        // A filter on a field the data doesn't have is ignored when applied: a warning.
+        let columns = [Column { name: "region".into(), field_type: FieldType::Text }, Column { name: "day".into(), field_type: FieldType::Text }];
+        let about = |r: &Report| r.check(Some(&columns)).into_iter().filter(|d| d.location.starts_with("bookmarks")).collect::<Vec<_>>();
+        assert!(about(&r).is_empty(), "{:?}", about(&r));
+        r.bookmarks[0].filters[0].field = "regoin".into();
+        let found = about(&r);
+        assert!(found.len() == 1 && found[0].severity == Severity::Warning && found[0].message.contains("`regoin`"), "{found:?}");
+        assert_eq!(found[0].location, "bookmarks[0]");
     }
 
     #[test]

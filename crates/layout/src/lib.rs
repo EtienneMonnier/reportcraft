@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 pub use format::write as format_value;
 pub use html::to_html;
-pub use reportcraft_model::color_is_valid;
+pub use reportcraft_model::{Filter, Range, color_is_valid};
 pub use table::{DataTable, TableCell, TableColumn, detail_table};
 
 /// A laid-out report.
@@ -217,47 +217,24 @@ pub struct Choice {
     pub text: String,
 }
 
-/// A viewer's filter: the rows whose `field` reads one of `values` (as `Value::to_string` writes
-/// them, as `Pick::value` does), and lies within `range`. Either may be left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Filter {
-    pub field: String,
-    #[serde(default)]
-    pub values: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub range: Option<Range>,
+/// Whether `bound` can bound a filter's range: a number or a date.
+pub fn range_reads(bound: &str) -> bool {
+    number(bound).is_some() || day(bound).is_some()
 }
 
-/// The values a filter keeps between two bounds, both kept, either left open: a number is
-/// compared as a number, a date by its day (`2026-03-31` keeps the whole of that day).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Range {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
-}
-
-impl Range {
-    /// Whether `bound` can bound a range: a number or a date.
-    pub fn reads(bound: &str) -> bool {
-        number(bound).is_some() || day(bound).is_some()
-    }
-
-    /// Whether `v` lies within the range: a number between numbers, a text that reads as a date
-    /// between dates (by the day), else a text that reads as a number between numbers. A blank
-    /// value, or one a bound can't be compared with, is left out.
-    pub fn keeps(&self, v: &Value) -> bool {
-        let bounds = (self.from.as_deref(), self.to.as_deref());
-        match v {
-            Value::Int(_) | Value::Number(_) => v.as_f64().is_some_and(|n| within(n, bounds, number)),
-            Value::Text(t) => match (day(t), number(t)) {
-                (Some(d), _) => within(d, bounds, day),
-                (None, Some(n)) => within(n, bounds, number),
-                (None, None) => false,
-            },
-            Value::Null | Value::Bool(_) => false,
-        }
+/// Whether `v` lies within `range`: a number between numbers, a text that reads as a date
+/// between dates (by the day), else a text that reads as a number between numbers. A blank
+/// value, or one a bound can't be compared with, is left out.
+pub fn range_keeps(range: &Range, v: &Value) -> bool {
+    let bounds = (range.from.as_deref(), range.to.as_deref());
+    match v {
+        Value::Int(_) | Value::Number(_) => v.as_f64().is_some_and(|n| within(n, bounds, number)),
+        Value::Text(t) => match (day(t), number(t)) {
+            (Some(d), _) => within(d, bounds, day),
+            (None, Some(n)) => within(n, bounds, number),
+            (None, None) => false,
+        },
+        Value::Null | Value::Bool(_) => false,
     }
 }
 
@@ -289,7 +266,7 @@ pub fn filtered(rows: &RowSet, filters: &[Filter]) -> Option<RowSet> {
     let wanted = |f: &Filter, v: &Value| {
         let k = key(v);
         (f.values.is_empty() || f.values.iter().any(|w| if w.trim().is_empty() { k.is_empty() } else { *w == k }))
-            && f.range.as_ref().is_none_or(|r| r.keeps(v))
+            && f.range.as_ref().is_none_or(|r| range_keeps(r, v))
     };
     let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| row.get(*c).is_some_and(|v| wanted(f, v)));
     Some(RowSet { columns: rows.columns.clone(), rows: rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
@@ -4275,15 +4252,26 @@ mod tests {
         let range = |from: Option<&str>, to: Option<&str>| Range { from: from.map(str::to_owned), to: to.map(str::to_owned) };
         let text = |t: &str| Value::Text(t.into());
         let r = range(Some("2.5"), Some("10"));
-        assert!(r.keeps(&Value::Int(10)) && r.keeps(&Value::Number(2.5)) && r.keeps(&text(" 7 ")));
-        assert!(!r.keeps(&Value::Int(11)) && !r.keeps(&Value::Number(2.49)) && !r.keeps(&Value::Null) && !r.keeps(&Value::Bool(true)));
+        assert!(range_keeps(&r, &Value::Int(10)) && range_keeps(&r, &Value::Number(2.5)) && range_keeps(&r, &text(" 7 ")));
+        assert!(
+            !range_keeps(&r, &Value::Int(11))
+                && !range_keeps(&r, &Value::Number(2.49))
+                && !range_keeps(&r, &Value::Null)
+                && !range_keeps(&r, &Value::Bool(true))
+        );
         // The last day is kept whole; a bound that isn't a date keeps no date.
         let march = range(Some("2026-03-01"), Some("2026-03-31"));
-        assert!(march.keeps(&text("2026-03-31T23:59:00")) && march.keeps(&text("2026-03-01")) && !march.keeps(&text("2026-02-28 23:00")));
-        assert!(!march.keeps(&text("soon")) && !march.keeps(&text("")) && !march.keeps(&Value::Int(5)));
-        assert!(range(None, Some("2026-01-01")).keeps(&text("1999-12-31")) && range(Some("2026-01-01"), None).keeps(&text("2099-01-01")));
-        assert!(!range(Some("abc"), None).keeps(&Value::Int(5)));
-        assert!(Range::reads("2026-03-31") && Range::reads("-4.5") && !Range::reads("soon") && !Range::reads("NaN"));
+        assert!(
+            range_keeps(&march, &text("2026-03-31T23:59:00"))
+                && range_keeps(&march, &text("2026-03-01"))
+                && !range_keeps(&march, &text("2026-02-28 23:00"))
+        );
+        assert!(!range_keeps(&march, &text("soon")) && !range_keeps(&march, &text("")) && !range_keeps(&march, &Value::Int(5)));
+        assert!(
+            range_keeps(&range(None, Some("2026-01-01")), &text("1999-12-31")) && range_keeps(&range(Some("2026-01-01"), None), &text("2099-01-01"))
+        );
+        assert!(!range_keeps(&range(Some("abc"), None), &Value::Int(5)));
+        assert!(range_reads("2026-03-31") && range_reads("-4.5") && !range_reads("soon") && !range_reads("NaN"));
         // In a filter, with values or alone; the rows it keeps.
         let kept = |filter: Filter| filtered(&rows(), &[filter]).map(|rs| rs.rows.len());
         let f =
