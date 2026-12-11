@@ -225,7 +225,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.setProperties",
         label: "Report properties",
         menu: "Report",
-        params: r#"{"title"?: string, "locale"?: string (en, en-US, fr, de-CH…), "page"?: {"paper"?: "A4" | "A3" | "A5" | "Letter" | "Legal", "orientation"?: "portrait" | "landscape", "margin_mm"?: number, "columns"?: integer, "column_gap_mm"?: number, "width_mm"?: number, "height_mm"?: number, "fit_to_content"?: boolean (one page as tall as its content, for dashboards)}}"#,
+        params: r#"{"title"?: string, "locale"?: string (en, en-US, fr, de-CH…), "page"?: {"paper"?: "A4" | "A3" | "A5" | "Letter" | "Legal", "orientation"?: "portrait" | "landscape", "margin_mm"?: number, "columns"?: integer, "column_gap_mm"?: number, "width_mm"?: number, "height_mm"?: number, "fit_to_content"?: boolean (one page fitted to its content, as wide as its elements and as tall as its bands, for dashboards)}}"#,
         access: Access::Edit,
         run: report_set_properties,
     },

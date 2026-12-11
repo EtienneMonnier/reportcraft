@@ -344,13 +344,13 @@ pub fn render_view(
 }
 
 /// Tallest page a page fitted to its content grows to: the largest page `Report::validate` allows.
-const FITTED_PAGE_MAX_MM: f64 = 5_000.0;
+const FITTED_PAGE_MAX_MM: f64 = reportcraft_model::MAX_PAGE_MM;
 
-/// Lays out a report whose page fits its content (a dashboard): one page as wide as the report's,
-/// without page breaks, as tall as its bands with the page footer right below the last one.
-/// Content taller than 5 m is cut into pages of 5 m, with a warning.
+/// Lays out a report whose page fits its content (a dashboard): one page as wide as its elements
+/// with the margins around them, without page breaks, as tall as its bands with the page footer
+/// right below the last one. Content taller than 5 m is cut into pages of 5 m, with a warning.
 fn fitted_page(report: &Report, rows: &RowSet, ctx: &Context<'_>) -> Result<Document> {
-    let (width_mm, _) = report.page.size();
+    let width_mm = report.fitted_width_mm();
     let page = reportcraft_model::PageSetup {
         paper: None,
         orientation: reportcraft_model::Orientation::Portrait,
@@ -2441,7 +2441,7 @@ mod tests {
         });
         let doc = layout(&r, &rows(), &Params::new()).unwrap();
         assert_eq!(doc.pages.len(), 1);
-        assert_eq!(doc.width_mm, 297.0, "the paper's width");
+        assert_eq!(doc.width_mm, 70.0, "as wide as its elements (50 mm) with the margins, not the paper");
         // Margin, header, three rows, report footer, margin.
         assert!((doc.height_mm - (10.0 + 10.0 + 60.0 + 15.0 + 10.0)).abs() < 1e-9, "{}", doc.height_mm);
         assert_eq!(texts(&doc), ["Sales", "10", "2.5", "5", "End"]);
@@ -2455,6 +2455,18 @@ mod tests {
         assert!((footer.y_mm - 95.0).abs() < 1e-9, "{}", footer.y_mm);
         assert!(footer.text.starts_with('1'), "{}", footer.text);
         assert!(doc.warnings.is_empty());
+
+        // An element past the paper's right edge widens the page, and is no mistake there.
+        r.report_footer.elements.push(Element { x_mm: 300.0, width_mm: 40.0, ..el(Content::Text { text: "Far".into() }) });
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        assert_eq!(doc.width_mm, 360.0);
+        let far = doc.pages.iter().flat_map(|p| &p.items).find(|i| i.text == "Far").unwrap();
+        assert!((far.x_mm - 310.0).abs() < 1e-9 && far.x_mm + far.width_mm <= doc.width_mm - 10.0 + 1e-9, "{far:?}");
+        assert!(!r.check(None).iter().any(|d| d.message.contains("right margin")), "{:?}", r.check(None));
+        r.page.fit_to_content = false;
+        assert!(r.check(None).iter().any(|d| d.message.contains("past the right margin")));
+        r.page.fit_to_content = true;
+        r.report_footer.elements.pop();
 
         // Taller than 5 m: cut into pages of 5 m.
         let many = RowSet { rows: (0..300).map(|i| vec![Value::Text("Lyon".into()), Value::Number(f64::from(i))]).collect(), ..rows() };

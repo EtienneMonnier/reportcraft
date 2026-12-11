@@ -543,6 +543,10 @@ impl Designer {
             ui.horizontal(|ui| {
                 ui.heading(self.session.report.title.clone());
                 ui.add(egui::Slider::new(&mut self.zoom, 1.0..=5.0).text(tl!("zoom")));
+                // A page fitted to its content: the size the preview gave it.
+                if let Some(size) = self.fitted_size() {
+                    ui.label(size).on_hover_text(tl!("The page is fitted to its content: this is its size in the preview."));
+                }
             });
             let events = canvas::show(ui, &self.session.report, self.zoom, self.selected.as_ref(), &mut self.canvas);
             for e in events {
@@ -553,6 +557,12 @@ impl Designer {
         self.structure_window(ui);
         self.print_window(ui);
         self.connections_window(ui);
+    }
+
+    /// The size of a page fitted to its content, as the preview laid it out (`page 297 × 187 mm`).
+    pub(crate) fn fitted_size(&self) -> Option<String> {
+        let doc = self.preview.document.as_ref().filter(|_| self.session.report.page.fit_to_content)?;
+        Some(format!("{} {:.0} × {:.0} mm", tl!("page"), doc.width_mm, doc.height_mm))
     }
 
     fn open_print(&mut self) {

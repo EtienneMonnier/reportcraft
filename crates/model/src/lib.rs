@@ -163,8 +163,9 @@ pub struct PageSetup {
     /// bands, then the next row (labels); group headers and footers start a new row.
     #[serde(default, skip_serializing_if = "ColumnOrder::is_down")]
     pub column_order: ColumnOrder,
-    /// One page as tall as its content (a dashboard): the width is the paper's or `width_mm`,
-    /// the height and the page breaks are ignored.
+    /// One page fitted to its content (a dashboard): as wide as its bands' elements with the
+    /// margins around them, as tall as the bands laid out; the paper's size and the page breaks
+    /// are ignored.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fit_to_content: bool,
 }
@@ -184,6 +185,9 @@ impl ColumnOrder {
 }
 
 /// Most columns a page may have.
+/// The largest page side (mm): 5 m, a little under PDF's own limit of 200 inches.
+pub const MAX_PAGE_MM: f64 = 5_000.0;
+
 pub const MAX_COLUMNS: u8 = 16;
 
 fn a4_width() -> f64 {
@@ -912,6 +916,18 @@ impl Report {
         serde_json::to_string_pretty(self).map_err(|e| Error::Invalid(e.to_string()))
     }
 
+    /// How far right the bands' elements reach from the left margin (mm); `None` without any.
+    pub fn content_right_mm(&self) -> Option<f64> {
+        self.bands().iter().flat_map(|(_, b)| &b.elements).map(|e| e.x_mm + e.width_mm).filter(|r| r.is_finite()).reduce(f64::max)
+    }
+
+    /// The width of a page fitted to its content: the margins around its elements, at most the
+    /// largest page (5 m); the paper's width when it has none.
+    pub fn fitted_width_mm(&self) -> f64 {
+        let paper = self.page.size().0;
+        self.content_right_mm().filter(|right| *right > 0.0).map_or(paper, |right| (right + 2.0 * self.page.margin_mm).min(MAX_PAGE_MM))
+    }
+
     /// Every band in print order with its name, for checks and tools.
     pub fn bands(&self) -> Vec<(String, &Band)> {
         let mut out = vec![("report_header".to_owned(), &self.report_header), ("page_header".to_owned(), &self.page_header)];
@@ -959,7 +975,7 @@ impl Report {
         if !(finite_pos(width) && finite_pos(height) && finite_pos(p.margin_mm) && finite_pos(p.column_gap_mm)) {
             return Err(Error::Invalid("page sizes must be finite and not negative".into()));
         }
-        if width > 5_000.0 || height > 5_000.0 {
+        if width > MAX_PAGE_MM || height > MAX_PAGE_MM {
             return Err(Error::TooLarge("page larger than 5 m".into()));
         }
         let body = height - 2.0 * p.margin_mm;
@@ -1468,7 +1484,8 @@ impl Report {
                 elements += 1;
                 let at = format!("{band_name}.elements[{i}]");
                 let right = el.x_mm + el.width_mm;
-                if right > width + 1e-9 {
+                // A page fitted to its content grows to hold what reaches past the margin.
+                if right > width + 1e-9 && !self.page.fit_to_content {
                     out.push(Diagnostic::warning(&at, format!("extends {:.1} mm past {edge}", right - width)));
                 }
                 if el.y_mm + el.height_mm > band.height_mm + 1e-9 {

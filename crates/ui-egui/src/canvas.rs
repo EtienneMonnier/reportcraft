@@ -185,9 +185,16 @@ pub(crate) fn snap(v: f64) -> f64 {
     ((v / SNAP_MM).round() * SNAP_MM).max(0.0)
 }
 
+/// How wide the bands are drawn (mm): the page's body; a page fitted to its content grows with
+/// elements placed past it, and keeps the paper's body as room to place more.
+pub(crate) fn canvas_width(report: &Report) -> f64 {
+    let body = report.page.body_width();
+    if report.page.fit_to_content { report.content_right_mm().map_or(body, |right| right.max(body)) } else { body }
+}
+
 /// Draws the canvas; returns what the person did this frame.
 pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Option<&(String, usize)>, state: &mut State) -> Vec<Event> {
-    let width_mm = report.page.body_width() as f32;
+    let width_mm = canvas_width(report) as f32;
     let bands = report.bands();
     let mut events = Vec::new();
     egui::ScrollArea::both().show(ui, |ui| {

@@ -149,6 +149,8 @@
 	line, right scale	courbe, échelle à droite
 	line format	format de la courbe
 	formula	formule
+	page	page
+	The page is fitted to its content: this is its size in the preview.	La page est ajustée à son contenu : voici sa taille dans l'aperçu.
 	trend	tendance
 	day	jour
 	week	semaine
@@ -274,5 +276,5 @@
 	Clear filters	Enlever les filtres
 	Slicer	Segment (slicer)
 	values of	valeurs de
-	One page as tall as its content	Une seule page, aussi haute que son contenu
-	For a dashboard: no paper height and no page breaks; the page footer goes right below the last band.	Pour un tableau de bord : ni hauteur de papier ni saut de page ; le pied de page vient juste sous la dernière bande.
+	One page fitted to its content	Une seule page, ajustée à son contenu
+	For a dashboard: no paper size and no page breaks; the page is as wide as its elements, and the page footer goes right below the last band.	Pour un tableau de bord : ni format de papier ni saut de page ; la page est aussi large que ses éléments, et le pied de page vient juste sous la dernière bande.

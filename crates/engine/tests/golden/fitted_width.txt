@@ -1,0 +1,11 @@
+document "Fitted width" 141.00x52.00mm, 1 page(s)
+page 1 (7 items)
+     8.00    8.00  60.00x26.00 rect 0.30mm #d0d4da fill none
+    10.00   10.00  56.00x3.81   9.0pt L "Revenue"
+          colour #555b66 on -
+    10.00   13.81  56.00x18.19 43.0ptBL "6,084"
+    73.00    8.00  60.00x26.00 rect 0.30mm #d0d4da fill none
+    75.00   10.00  56.00x3.81   9.0pt L "Rentals"
+          colour #555b66 on -
+    75.00   13.81  56.00x18.19 43.0ptBL "24"
+     8.00   39.00 125.00x5.00  10.0pt R "1 / 1"

@@ -828,6 +828,26 @@ fn a_kpi_target_is_a_number_or_a_formula_from_the_panel() {
 }
 
 #[test]
+fn a_page_fitted_to_its_content_shows_its_size_and_widens_the_canvas() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.run("report.load", serde_json::json!({"json": r#"{"format_version": 1, "title": "Board", "page": {"margin_mm": 10, "fit_to_content": true}, "report_header": {"height_mm": 30, "elements": [{"x_mm": 0, "y_mm": 0, "width_mm": 120, "height_mm": 20, "content": {"kind": "text", "text": "Sales"}}]}}"#}));
+    // A4 is 190 mm wide inside its margins: room to place more, though the page is 140 mm.
+    assert_eq!(canvas::canvas_width(&d.session().report), 190.0);
+    let doc = d.preview().map(|doc| (doc.width_mm, doc.height_mm));
+    assert_eq!(doc, Ok((140.0, 50.0)));
+    assert!(painted_texts(&mut d).iter().any(|t| t == "page 140 × 50 mm"), "{:?}", painted_texts(&mut d));
+    // An element placed past the paper widens the canvas with the page.
+    let far = serde_json::json!({"x_mm": 200, "y_mm": 0, "width_mm": 60, "height_mm": 20, "content": {"kind": "text", "text": "Far"}});
+    d.run("report.addElement", serde_json::json!({"band": "report_header", "element": far}));
+    assert_eq!(canvas::canvas_width(&d.session().report), 260.0);
+    assert_eq!(d.preview().map(|doc| doc.width_mm), Ok(280.0));
+    // A page on paper says nothing of its size and keeps the paper's body.
+    d.run("report.setProperties", serde_json::json!({"page": {"fit_to_content": false}}));
+    assert_eq!(canvas::canvas_width(&d.session().report), 190.0);
+    assert!(!painted_texts(&mut d).iter().any(|t| t.starts_with("page ")));
+}
+
+#[test]
 fn a_kpi_trend_is_a_date_field_and_a_period_from_the_panel() {
     use reportcraft_model::{Period, Trend};
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
