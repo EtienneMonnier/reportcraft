@@ -1908,3 +1908,21 @@ label style per series.
 - Only for stacked bars with their values shown, not at 100 % (each total would be 100 %).
 - **Faded labels**: when a highlighted chart fades some parts of a series, those points get a
   custom data label, dark; the others keep the series' white one.
+
+## Legends placed at will (R5.1)
+
+Series legends sat above the plot and a pie's on its right, whatever room the chart had: a tall
+narrow chart lost lines of plot to a legend of many series, a wide one wasted its side.
+
+- **`legend`**: top, bottom, left, right or none (`"none"`, `LegendPosition::Hidden` in code), on
+  bars, lines and pies; absent means the chart's default (above the series, right of a pie), so
+  every older report draws as before.
+- **Above or below**, entries side by side on at most three lines (and half the chart's height),
+  as above today; below, under the categories' names with 1 mm between. **Left or right**, one
+  entry per line, top-aligned, at most a third of the chart's width (a pie's at most 45 %, as
+  its default legend has), entries that don't fit left out; the plot or pie takes the rest. With
+  none, a pie is centred in its box.
+- Entries keep their picks wherever they are: a click on one filters on its series or category.
+- XLSX charts get the same position (`c:legendPos`), or no legend.
+- One layout serves every side (`place_legend`), so a pie's legend and the series' share the
+  rules: the pie's default column keeps the place it had beside the pie.

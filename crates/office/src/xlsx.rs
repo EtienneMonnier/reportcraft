@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use reportcraft_core::{Cancel, Error, Result, Value};
 use reportcraft_layout::{ChartData, ChartPart, DataTable, Document, Item, TableCell};
-use reportcraft_model::{Align, ChartKind, Format};
+use reportcraft_model::{Align, ChartKind, Format, LegendPosition};
 use rust_xlsxwriter::{
     Chart, ChartDataLabel, ChartDataLabelPosition, ChartFont, ChartFormat, ChartLegendPosition, ChartLine, ChartMarker, ChartMarkerType, ChartPoint,
     ChartSolidFill, ChartType, DocProperties, Format as XFormat, FormatAlign, Table, TableColumn, Workbook, Worksheet,
@@ -298,14 +298,29 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
             chart.title().set_hidden();
         }
     }
-    if data.kind == ChartKind::Pie {
-        chart.legend().set_position(ChartLegendPosition::Right).set_font(ChartFont::new().set_size(8));
-    } else {
-        if data.series_field.is_some() || data.series.len() > 1 {
-            chart.legend().set_position(ChartLegendPosition::Top).set_font(ChartFont::new().set_size(8));
-        } else {
+    // The legend where the chart has it: right of a pie, above series, none for one series.
+    let several = data.series_field.is_some() || data.series.len() > 1;
+    let side = match data.kind {
+        ChartKind::Pie => Some(data.legend.unwrap_or(LegendPosition::Right)),
+        _ if several => Some(data.legend.unwrap_or(LegendPosition::Top)),
+        _ => None,
+    };
+    let position = match side {
+        Some(LegendPosition::Top) => Some(ChartLegendPosition::Top),
+        Some(LegendPosition::Bottom) => Some(ChartLegendPosition::Bottom),
+        Some(LegendPosition::Left) => Some(ChartLegendPosition::Left),
+        Some(LegendPosition::Right) => Some(ChartLegendPosition::Right),
+        Some(LegendPosition::Hidden) | None => None,
+    };
+    match position {
+        Some(position) => {
+            chart.legend().set_position(position).set_font(ChartFont::new().set_size(8));
+        }
+        None => {
             chart.legend().set_hidden();
         }
+    }
+    if data.kind != ChartKind::Pie {
         chart.x_axis().set_font(ChartFont::new().set_size(7));
         if data.axis {
             let axis = chart.y_axis();

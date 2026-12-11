@@ -91,6 +91,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             stacked: false,
             percent: false,
             more_values: Vec::new(),
+            legend: None,
         },
         _ => from.clone(),
     }
@@ -368,7 +369,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Chart { chart, category, value, more_values, function, title, axis, hide_values, series, stacked, percent } => {
+        Content::Chart { chart, category, value, more_values, function, title, axis, hide_values, series, stacked, percent, legend } => {
             ui.horizontal(|ui| {
                 for (k, label) in [
                     (reportcraft_model::ChartKind::Bar, "bars"),
@@ -439,6 +440,26 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                         *hide_values = !labels;
                         done = true;
                     }
+                });
+            }
+            // A legend: a pie's categories, or the series when there are some.
+            if *chart == reportcraft_model::ChartKind::Pie || series.is_some() || !more_values.is_empty() {
+                use reportcraft_model::LegendPosition as At;
+                let name = |at: Option<At>| match at {
+                    None => tl!("auto"),
+                    Some(At::Top) => tl!("top"),
+                    Some(At::Bottom) => tl!("bottom"),
+                    Some(At::Left) => tl!("left"),
+                    Some(At::Right) => tl!("right"),
+                    Some(At::Hidden) => tl!("hidden"),
+                };
+                ui.horizontal(|ui| {
+                    ui.label(tl!("legend"));
+                    egui::ComboBox::from_id_salt("chart legend").selected_text(name(*legend)).show_ui(ui, |ui| {
+                        for at in [None, Some(At::Top), Some(At::Bottom), Some(At::Left), Some(At::Right), Some(At::Hidden)] {
+                            done |= ui.selectable_value(legend, at, name(at)).clicked();
+                        }
+                    });
                 });
             }
             let mut t = title.clone().unwrap_or_default();

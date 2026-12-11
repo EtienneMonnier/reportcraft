@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{
-    AggregateFn, Align, ChartKind, Color, Content, Element, Format, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle,
+    AggregateFn, Align, ChartKind, Color, Content, Element, Format, LegendPosition, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle,
 };
 
 use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, key, measure, named, row_of};
@@ -38,6 +38,10 @@ const SWATCH_MM: f64 = 2.6;
 const LEGEND_PT: f64 = 7.0;
 /// Most lines a legend of series takes (the series that don't fit are left out of it).
 const MAX_LEGEND_LINES: usize = 3;
+/// Room between a legend below the plot and the categories' names.
+const LEGEND_GAP_MM: f64 = 1.0;
+/// Room between a legend in a column and the plot.
+const LEGEND_SIDE_GAP_MM: f64 = 2.0;
 
 /// A chart's totals: its categories in the order they first appear, its series likewise (a
 /// single one named "" without a series field, and in a pie), and each category's total in each
@@ -215,7 +219,8 @@ fn colour_of(i: usize) -> &'static str {
 /// frame, holding its totals, then the items drawing it. With `kept`, the chart shows every
 /// category and series and fades those the viewer's filters leave out.
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle, kept: Kept<'_>) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, .. } = &el.content else {
+    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, legend: legend_at, .. } = &el.content
+    else {
         return Vec::new();
     };
     let (x0, mut top, w) = area;
@@ -256,6 +261,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         values: !hide_values,
         stacked: *stacked && several,
         percent: *percent && *stacked && several && *kind == ChartKind::Bar,
+        legend: *legend_at,
     };
     match kind {
         ChartKind::Pie => {
@@ -265,7 +271,8 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 .zip(&grid.cells)
                 .filter_map(|(c, cells)| cells.first().cloned().flatten().map(|(n, t)| ((*c).to_owned(), n, t)))
                 .collect();
-            pie(&mut items, &values, (category, kept.categories, locale.blank), (x0, top, w, bottom - top));
+            let side = legend_at.unwrap_or(LegendPosition::Right);
+            pie(&mut items, &values, (category, kept.categories, locale.blank), side, (x0, top, w, bottom - top));
             // The wedges: the totals above zero, each in its own colour.
             for (i, (name, v, _)) in values.iter().filter(|v| v.1 > 0.0).enumerate() {
                 totals.categories.push(named(name, locale.blank).to_owned());
@@ -282,8 +289,10 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 let colour = |(j, s): (usize, &String)| shade(colour_of(j), kept.keeps(name, s));
                 totals.colours.push(grid.series.iter().enumerate().map(colour).collect());
             }
+            let mut area = (x0, top, w, bottom - top);
             if several {
-                top = legend(&mut items, grid.series, (split, kept.series, locale.blank), (x0, top, w, bottom - top));
+                let side = legend_at.unwrap_or(LegendPosition::Top);
+                area = legend(&mut items, grid.series, (split, kept.series, locale.blank), side, area);
             }
             // 100 %: each part as its share of the category's parts (their sizes, below zero too).
             let format = if totals.percent {
@@ -303,7 +312,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 total: (totals.stacked && !totals.percent).then_some(&write_total as &dyn Fn(f64) -> String),
                 blank: locale.blank,
             };
-            axes(&mut items, &grid, &style, (x0, top, w, bottom - top));
+            axes(&mut items, &grid, &style, area);
         }
     }
     for it in &mut items {
@@ -315,20 +324,21 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
     items
 }
 
-/// The series' names after a swatch of their colour, side by side above the plot and on more
-/// lines when they need them (at most three, and half the chart's height: the series that don't
-/// fit are left out of it). A click on one filters on its series, when they are a `field`'s
-/// values (not several value fields). Returns where the plot starts.
-fn legend(
-    items: &mut Vec<Item>,
-    names: &[String],
-    (field, kept, blank): (Option<&str>, Option<&[String]>, &str),
-    (x0, top, w, h): (f64, f64, f64, f64),
-) -> f64 {
+/// A rectangle on the page: left, top, width, height (mm).
+type Area = (f64, f64, f64, f64);
+
+/// Where a legend entry goes: its swatch's left edge, its line (or its line's top) and its
+/// text's width; `None` for an entry left out.
+type Placed<Y> = Vec<Option<(f64, Y, f64)>>;
+
+/// Where a legend's entries flowing side by side go, `w` wide from `x0`: each one's left edge,
+/// line and text width (`None` for those left out: at most three lines, and half of `h`), and
+/// how many lines they take.
+fn flow(texts: &[&str], (x0, w, h): (f64, f64, f64)) -> (Placed<usize>, usize) {
     let (mut x, mut line, mut lines) = (x0, 0usize, 0usize);
-    for (i, name) in names.iter().enumerate() {
-        let shown = named(name, blank);
-        let label_w = measure::width_mm(shown, LEGEND_PT, false) + 0.5;
+    let mut placed = vec![None; texts.len()];
+    for (i, t) in texts.iter().enumerate() {
+        let label_w = measure::width_mm(t, LEGEND_PT, false) + 0.5;
         let entry = SWATCH_MM + 1.0 + label_w;
         if x > x0 && x + entry > x0 + w {
             (x, line) = (x0, line + 1);
@@ -336,19 +346,89 @@ fn legend(
         if line >= MAX_LEGEND_LINES || (line + 1) as f64 * LEGEND_MM > h / 2.0 {
             break;
         }
-        let y = top + line as f64 * LEGEND_MM;
-        let first = items.len();
-        let colour = shade(colour_of(i), kept.is_none_or(|k| k.iter().any(|v| v == name)));
-        items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, &colour));
         let room = (x0 + w - x - SWATCH_MM - 1.0).max(0.0);
-        items.push(text((x + SWATCH_MM + 1.0, y, label_w.min(room), LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), shown.to_owned()));
-        if let Some(field) = field {
-            pick_from(items, first, field, name);
+        if let Some(p) = placed.get_mut(i) {
+            *p = Some((x, line, label_w.min(room)));
         }
         x += entry + 3.0;
         lines = line + 1;
     }
-    top + lines as f64 * LEGEND_MM
+    (placed, lines)
+}
+
+/// How wide a column legend of `texts` is: its widest entry, at most `max`.
+fn column_width(texts: &[&str], max: f64) -> f64 {
+    texts.iter().map(|t| SWATCH_MM + 1.0 + measure::width_mm(t, LEGEND_PT, false) + 0.5).fold(0.0, f64::max).min(max)
+}
+
+/// Where a legend's entries in a column go: one per line from (`x`, `top`), `w` wide, as many as
+/// fit in `h` (the rest left out).
+fn column(texts: &[&str], (x, top, w, h): Area) -> Placed<f64> {
+    (0..texts.len())
+        .map(|i| {
+            let y = top + i as f64 * LEGEND_MM;
+            (y + LEGEND_MM - 0.5 <= top + h).then_some((x, y, (w - SWATCH_MM - 1.0).max(0.0)))
+        })
+        .collect()
+}
+
+/// Where a legend of `texts` on `side` of `area` puts its entries (each swatch's left edge, its
+/// line's top and its text's width; `None` for those left out), and the room it leaves: side by
+/// side above or below, or in a column left or right at most a third of the width.
+fn place_legend(texts: &[&str], side: LegendPosition, (x0, top, w, h): Area) -> (Placed<f64>, Area) {
+    match side {
+        LegendPosition::Top | LegendPosition::Bottom => {
+            let (placed, lines) = flow(texts, (x0, w, h));
+            let taken = lines as f64 * LEGEND_MM;
+            let below = side == LegendPosition::Bottom;
+            let y0 = if below { top + h - taken } else { top };
+            let placed = placed.into_iter().map(|p| p.map(|(x, line, tw)| (x, y0 + line as f64 * LEGEND_MM, tw))).collect();
+            let gap = if below && lines > 0 { LEGEND_GAP_MM } else { 0.0 };
+            let rest = if below { (x0, top, w, (h - taken - gap).max(0.0)) } else { (x0, top + taken, w, (h - taken).max(0.0)) };
+            (placed, rest)
+        }
+        LegendPosition::Left | LegendPosition::Right => {
+            let cw = column_width(texts, w / 3.0);
+            let rest_w = (w - cw - LEGEND_SIDE_GAP_MM).max(0.0);
+            if side == LegendPosition::Left {
+                (column(texts, (x0, top, cw, h)), (x0 + w - rest_w, top, rest_w, h))
+            } else {
+                (column(texts, (x0 + w - cw, top, cw, h)), (x0, top, rest_w, h))
+            }
+        }
+        LegendPosition::Hidden => (vec![None; texts.len()], (x0, top, w, h)),
+    }
+}
+
+/// A legend entry at `at` (its swatch's left edge, its line's top, its text's width): a swatch of
+/// `colour`, then `label`.
+fn legend_entry(items: &mut Vec<Item>, (x, y, text_w): (f64, f64, f64), colour: &str, label: String) {
+    items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, colour));
+    items.push(text((x + SWATCH_MM + 1.0, y, text_w, LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), label));
+}
+
+/// The series' names after a swatch of their colour, on `side` of `area` (above the plot by
+/// default; the series that don't fit are left out of it). A click on one filters on its series,
+/// when they are a `field`'s values (not several value fields). Returns the room left for the plot.
+fn legend(
+    items: &mut Vec<Item>,
+    names: &[String],
+    (field, kept, blank): (Option<&str>, Option<&[String]>, &str),
+    side: LegendPosition,
+    area: Area,
+) -> Area {
+    let texts: Vec<&str> = names.iter().map(|n| named(n, blank)).collect();
+    let (placed, rest) = place_legend(&texts, side, area);
+    for (i, ((name, shown), at)) in names.iter().zip(&texts).zip(placed).enumerate() {
+        let Some(at) = at else { continue };
+        let first = items.len();
+        let colour = shade(colour_of(i), kept.is_none_or(|k| k.iter().any(|v| v == name)));
+        legend_entry(items, at, &colour, (*shown).to_owned());
+        if let Some(field) = field {
+            pick_from(items, first, field, name);
+        }
+    }
+    rest
 }
 
 /// Marks the items from `first` on as picking `field` = `value` (a click filters on that category).
@@ -793,18 +873,40 @@ fn pie(
     items: &mut Vec<Item>,
     values: &[(String, f64, String)],
     (field, kept, blank): (&str, Option<&[String]>, &str),
-    (x0, top, w, h): (f64, f64, f64, f64),
+    side: LegendPosition,
+    (x0, top, w, h): Area,
 ) {
     let positive: Vec<&(String, f64, String)> = values.iter().filter(|v| v.1 > 0.0).collect();
     let total: f64 = positive.iter().map(|v| v.1).sum();
-    let r = (h.min(w * 0.55) / 2.0 - 0.5).max(0.0);
-    if total <= 0.0 || r <= 0.5 {
+    if total <= 0.0 {
         return;
     }
-    let (cx, cy) = (x0 + r + 0.5, top + h / 2.0);
+    let shares: Vec<String> = positive.iter().map(|(label, v, _)| format!("{}  {:.1} %", named(label, blank), v / total * 100.0)).collect();
+    let texts: Vec<&str> = shares.iter().map(String::as_str).collect();
+    // The pie's radius and centre, and its legend's entries: right of the pie by default.
+    let (r, (cx, cy), placed) = match side {
+        LegendPosition::Right => {
+            let r = (h.min(w * 0.55) / 2.0 - 0.5).max(0.0);
+            let legend_x = x0 + 2.0 * r + 4.5;
+            (r, (x0 + r + 0.5, top + h / 2.0), column(&texts, (legend_x, top, x0 + w - legend_x, h)))
+        }
+        LegendPosition::Left => {
+            let cw = column_width(&texts, w * 0.45);
+            let left = x0 + cw + 4.0;
+            let r = (h.min(x0 + w - left) / 2.0 - 0.5).max(0.0);
+            (r, (left + r + 0.5, top + h / 2.0), column(&texts, (x0, top, cw, h)))
+        }
+        LegendPosition::Top | LegendPosition::Bottom => {
+            let (placed, (rx, ry, rw, rh)) = place_legend(&texts, side, (x0, top, w, h));
+            ((rh.min(rw) / 2.0 - 0.5).max(0.0), (rx + rw / 2.0, ry + rh / 2.0), placed)
+        }
+        LegendPosition::Hidden => ((h.min(w) / 2.0 - 0.5).max(0.0), (x0 + w / 2.0, top + h / 2.0), vec![None; texts.len()]),
+    };
+    if r <= 0.5 {
+        return;
+    }
     let mut angle = -std::f64::consts::FRAC_PI_2;
-    let legend_x = cx + r + 4.0;
-    for (i, (label, v, _)) in positive.iter().enumerate() {
+    for (i, ((label, v, _), share)) in positive.iter().zip(&shares).enumerate() {
         let first = items.len();
         let colour = shade(colour_of(i), kept.is_none_or(|k| k.iter().any(|v| v == label)));
         let sweep = v / total * std::f64::consts::TAU;
@@ -817,11 +919,8 @@ fn pie(
         }
         angle += sweep;
         items.push(shape(cx - r, cy - r, 2.0 * r, 2.0 * r, Shape::Polygon { points, fill: colour.clone() }));
-        let row_y = top + i as f64 * 4.5;
-        if row_y + 4.0 <= top + h {
-            items.push(filled(legend_x, row_y + 0.8, 2.6, 2.6, &colour));
-            let share = format!("{}  {:.1} %", named(label, blank), v / total * 100.0);
-            items.push(text((legend_x + 3.6, row_y, (x0 + w - legend_x - 3.6).max(0.0), 4.0), (7.0, Align::Left, false), share));
+        if let Some(Some(at)) = placed.get(i) {
+            legend_entry(items, *at, &colour, share.clone());
         }
         pick_from(items, first, field, label);
     }
