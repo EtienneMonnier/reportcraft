@@ -1971,6 +1971,71 @@ fn chart_series() {
     check("chart_series", &r, &rentals(24), &Params::new());
 }
 
+/// KPI trends (R5.1), in French: the revenue by month against a target, rentals counted by
+/// quarter, the average days by week (lower being better), each period's name beside the
+/// caption, the change from the period before and a sparkline; a short tile without sparkline.
+#[test]
+fn kpi_trend() {
+    use reportcraft_model::{Period, Trend};
+    let col = |name: &str, t| Column { name: name.into(), field_type: t };
+    // A rental every 8 days from January 3rd, 2026, to late November.
+    let rows = RowSet {
+        columns: vec![col("date", FieldType::Text), col("amount", FieldType::Number), col("days", FieldType::Integer)],
+        rows: (0..41_i64)
+            .map(|i| {
+                let date = chrono::NaiveDate::from_ymd_opt(2026, 1, 3).and_then(|d| d.checked_add_days(chrono::Days::new(i as u64 * 8)));
+                let days = i * 5 % 9 + 1;
+                vec![
+                    Value::Text(date.map(|d| d.to_string()).unwrap_or_default()),
+                    Value::Number(days as f64 * 40.0 + (i % 3) as f64 * 15.0),
+                    Value::Int(days),
+                ]
+            })
+            .collect(),
+    };
+    let tile = |(x, y, h): (f64, f64, f64),
+                (label, value, function): (&str, &str, AggregateFn),
+                (period, target, lower_is_better): (Period, Option<f64>, bool)| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 58.0,
+        height_mm: h,
+        style: TextStyle::default(),
+        content: Content::Kpi {
+            value: value.into(),
+            function,
+            label: Some(label.into()),
+            target: target.map(Target::Value),
+            lower_is_better,
+            trend: Some(Trend { date: "date".into(), period }),
+        },
+        format: (value == "amount" && function != AggregateFn::Count).then(|| Format::Currency {
+            symbol: "€".into(),
+            decimals: 0,
+            symbol_after: true,
+        }),
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let mut r = Report::new("KPI trend");
+    r.locale = "fr".into();
+    r.report_header = Band {
+        height_mm: 56.0,
+        elements: vec![
+            tile((0.0, 0.0, 34.0), ("Chiffre d'affaires", "amount", AggregateFn::Sum), (Period::Month, Some(600.0), false)),
+            tile((61.0, 0.0, 34.0), ("Locations", "amount", AggregateFn::Count), (Period::Quarter, None, false)),
+            tile((122.0, 0.0, 34.0), ("Durée moyenne", "days", AggregateFn::Avg), (Period::Week, None, true)),
+            tile((0.0, 37.0, 18.0), ("Chiffre d'affaires", "amount", AggregateFn::Sum), (Period::Month, None, false)),
+        ],
+        ..Band::default()
+    };
+    check("kpi_trend", &r, &rows, &Params::new());
+}
+
 /// KPI targets from formulas (R5.1): over every row, the target a parameter gives (its default)
 /// and a formula that gives no number (no target shown); per region, 250 € per rental there.
 #[test]
@@ -1988,6 +2053,7 @@ fn kpi_targets() {
             label: Some(label.into()),
             target: Some(Target::Formula(target.into())),
             lower_is_better: false,
+            trend: None,
         },
         format: Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
         visible_if: None,
@@ -2027,7 +2093,14 @@ fn kpi_tiles() {
         width_mm: 42.0,
         height_mm: 24.0,
         style: TextStyle::default(),
-        content: Content::Kpi { value: value.into(), function, label: label.map(str::to_owned), target: target.map(Target::Value), lower_is_better },
+        content: Content::Kpi {
+            value: value.into(),
+            function,
+            label: label.map(str::to_owned),
+            target: target.map(Target::Value),
+            lower_is_better,
+            trend: None,
+        },
         format,
         visible_if: None,
         color_formula: None,
@@ -2119,7 +2192,7 @@ fn filtered_dashboard() {
                 1.0,
                 50.0,
                 24.0,
-                Content::Kpi { value: "amount".into(), function: AggregateFn::Sum, label: None, target: None, lower_is_better: false },
+                Content::Kpi { value: "amount".into(), function: AggregateFn::Sum, label: None, target: None, lower_is_better: false, trend: None },
             ),
             block(
                 98.0,
@@ -2248,6 +2321,7 @@ fn fitted_dashboard() {
         label: Some(label.into()),
         target: None,
         lower_is_better: false,
+        trend: None,
     };
     let mut r = Report::new("Fitted dashboard");
     r.page = reportcraft_model::PageSetup {

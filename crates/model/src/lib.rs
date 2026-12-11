@@ -654,6 +654,10 @@ pub enum Content {
         target: Option<Target>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         lower_is_better: bool,
+        /// Totals per period of a date field: the tile then shows the last period's total (its
+        /// name beside the caption), the change from the period before and a sparkline of them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trend: Option<Trend>,
     },
     /// A slicer, as dashboards have them: the values of `field` over all the data, one per line in
     /// ascending order under its caption (`label`, else the field's name), each with a box ticked
@@ -762,6 +766,26 @@ pub enum LegendPosition {
 pub enum Target {
     Value(f64),
     Formula(String),
+}
+
+/// A KPI tile's trend: its total per period of the `date` field (ISO dates or date-times).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trend {
+    pub date: String,
+    #[serde(default)]
+    pub period: Period,
+}
+
+/// A stretch of the calendar a trend totals: weeks start on Monday (ISO weeks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    Day,
+    Week,
+    #[default]
+    Month,
+    Quarter,
+    Year,
 }
 
 /// A value a chart totals beside its own, with its own function and format: the line drawn
@@ -1288,6 +1312,22 @@ fn check_chart_values(
 }
 
 /// A KPI tile's field: known, and a number unless it is counted.
+/// A KPI tile's trend: its date field must be in the data, and hold text (where dates are).
+fn check_trend(at: &str, trend: &Trend, columns: Option<&[Column]>) -> Option<Diagnostic> {
+    let cols = columns?;
+    let at = format!("{at}.trend");
+    match cols.iter().find(|c| c.name.eq_ignore_ascii_case(&trend.date)) {
+        None => {
+            let names: Vec<&str> = cols.iter().map(|c| c.name.as_str()).collect();
+            Some(Diagnostic::error(at, format!("unknown field `{}` (the data has: {})", trend.date, names.join(", "))))
+        }
+        Some(c) if c.field_type != FieldType::Text => {
+            Some(Diagnostic::warning(at, format!("`{}` holds no dates (dates are text such as 2026-10-31): the tile shows no trend", trend.date)))
+        }
+        Some(_) => None,
+    }
+}
+
 fn check_kpi_value(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = check_chart(at, &[value], columns, no_rows).into_iter().take(1).collect();
     let column = columns.and_then(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(value)));
@@ -1451,8 +1491,9 @@ impl Report {
                         out.extend(check_chart(&at, &fields, columns, no_rows));
                         out.extend(check_chart_values(&at, *chart, series.as_deref(), (more_values, line.as_deref(), x.as_deref())));
                     }
-                    Content::Kpi { value, function, target, .. } => {
-                        out.extend(self.check_kpi(&at, (value, *function, target.as_ref()), columns, no_rows))
+                    Content::Kpi { value, function, target, trend, .. } => {
+                        out.extend(self.check_kpi(&at, (value, *function, target.as_ref()), columns, no_rows));
+                        out.extend(trend.as_ref().and_then(|t| check_trend(&at, t, columns)));
                     }
                     Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
@@ -2561,7 +2602,8 @@ mod tests {
                 function: AggregateFn::Sum,
                 label: None,
                 target: Some(Target::Value(1000.0)),
-                lower_is_better: false
+                lower_is_better: false,
+                trend: None
             }
         );
         assert!(!serde_json::to_string(&tile).unwrap().contains("lower_is_better"), "left out when false");
@@ -2587,7 +2629,8 @@ mod tests {
             [Column { name: "amount".into(), field_type: FieldType::Number }, Column { name: "branch".into(), field_type: FieldType::Text }];
         assert!(r.check(Some(&columns)).is_empty(), "{:?}", r.check(Some(&columns)));
         // A text field summed shows nothing (counted, it is fine); an unknown field is an error.
-        let kpi = |value: &str, function| Content::Kpi { value: value.into(), function, label: None, target: None, lower_is_better: false };
+        let kpi =
+            |value: &str, function| Content::Kpi { value: value.into(), function, label: None, target: None, lower_is_better: false, trend: None };
         r.report_footer.elements = vec![el(kpi("branch", AggregateFn::Sum))];
         assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Warning && d.message.contains("count it instead")));
         r.report_footer.elements = vec![el(kpi("branch", AggregateFn::Count))];
@@ -2601,6 +2644,7 @@ mod tests {
             label: None,
             target: Some(Target::Value(f64::NAN)),
             lower_is_better: false,
+            trend: None,
         })];
         assert!(r.validate().unwrap_err().to_string().contains("target"));
         // A target formula: read from a string, checked as a formula of the band.
@@ -2628,8 +2672,43 @@ mod tests {
             label: Some("x".repeat(MAX_KPI_LABEL + 1)),
             target: None,
             lower_is_better: false,
+            trend: None,
         })];
         assert!(r.validate().unwrap_err().to_string().contains("caption"));
+    }
+
+    #[test]
+    fn a_kpi_trend_is_a_date_field_by_month_unless_told_otherwise() {
+        let read = |trend: &str| -> Report {
+            let json = format!(
+                r#"{{"format_version": 1, "title": "t", "report_footer": {{"height_mm": 30, "elements": [{{"x_mm": 0, "y_mm": 0, "width_mm": 60, "height_mm": 30, "content": {{"kind": "kpi", "value": "amount", "trend": {trend}}}}}]}}}}"#
+            );
+            serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+        };
+        let trend_of = |r: &Report| match r.report_footer.elements.first().map(|e| &e.content) {
+            Some(Content::Kpi { trend: Some(t), .. }) => t.clone(),
+            other => panic!("no trend: {other:?}"),
+        };
+        assert_eq!(trend_of(&read(r#"{"date": "day"}"#)), Trend { date: "day".into(), period: Period::Month });
+        let weekly = read(r#"{"date": "day", "period": "week"}"#);
+        assert_eq!(trend_of(&weekly).period, Period::Week);
+        assert!(serde_json::to_string(&weekly).unwrap_or_default().contains(r#""trend":{"date":"day","period":"week"}"#));
+        // Its field must be in the data, and hold text (dates are written as text).
+        let columns = [
+            Column { name: "day".into(), field_type: FieldType::Text },
+            Column { name: "days".into(), field_type: FieldType::Integer },
+            Column { name: "amount".into(), field_type: FieldType::Number },
+        ];
+        let messages = |r: &Report| r.check(Some(&columns)).into_iter().map(|d| (d.severity, d.location, d.message)).collect::<Vec<_>>();
+        assert!(messages(&weekly).is_empty(), "{:?}", messages(&weekly));
+        let unknown = messages(&read(r#"{"date": "when"}"#));
+        assert!(
+            unknown.len() == 1 && unknown[0].0 == Severity::Error && unknown[0].1.ends_with(".trend") && unknown[0].2.contains("`when`"),
+            "{unknown:?}"
+        );
+        let number = messages(&read(r#"{"date": "days"}"#));
+        assert!(number.len() == 1 && number[0].0 == Severity::Warning && number[0].2.contains("holds no dates"), "{number:?}");
+        assert!(serde_json::from_str::<Trend>(r#"{"date": "day", "period": "fortnight"}"#).is_err());
     }
 
     #[test]

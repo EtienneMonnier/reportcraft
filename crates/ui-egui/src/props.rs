@@ -77,7 +77,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
         // A slicer lists categories: the first field, as a chart's category.
         "Slicer" => Content::Slicer { field: first_field.to_owned(), label: None },
-        "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false },
+        "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false, trend: None },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,
             category: first_field.to_owned(),
@@ -335,7 +335,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
             });
             *label = (!t.is_empty()).then_some(t);
         }
-        Content::Kpi { value, function, label, target, lower_is_better } => {
+        Content::Kpi { value, function, label, target, lower_is_better, trend } => {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("kpi function").selected_text(crate::canvas::aggregate_name(*function)).show_ui(ui, |ui| {
                     for f in [AggregateFn::Sum, AggregateFn::Count, AggregateFn::Avg, AggregateFn::Min, AggregateFn::Max] {
@@ -352,6 +352,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
             });
             *label = (!t.is_empty()).then_some(t);
             done |= kpi_target(ui, target, lower_is_better);
+            done |= kpi_trend(ui, trend, fields);
         }
         Content::Chart { .. } => done |= chart(ui, c, fields, locale),
         Content::Line { thickness_mm, color } => {
@@ -460,6 +461,46 @@ fn kpi_target(ui: &mut Ui, target: &mut Option<reportcraft_model::Target>, lower
         }
         if target.is_some() {
             done |= ui.checkbox(lower_is_better, tl!("lower is better")).changed();
+        }
+    });
+    done
+}
+
+/// A KPI tile's trend: none, or a date field and the periods it is totalled by.
+fn kpi_trend(ui: &mut Ui, trend: &mut Option<reportcraft_model::Trend>, fields: &[String]) -> bool {
+    use reportcraft_model::{Period, Trend};
+    let mut done = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("trend"));
+        let shown = trend.as_ref().map_or_else(|| tl!("none").to_owned(), |t| t.date.clone());
+        egui::ComboBox::from_id_salt("kpi trend").selected_text(shown).show_ui(ui, |ui| {
+            if ui.selectable_label(trend.is_none(), tl!("none")).clicked() && trend.is_some() {
+                *trend = None;
+                done = true;
+            }
+            for f in fields {
+                if ui.selectable_label(trend.as_ref().is_some_and(|t| &t.date == f), f).clicked() {
+                    match trend {
+                        Some(t) => t.date.clone_from(f),
+                        None => *trend = Some(Trend { date: f.clone(), period: Period::Month }),
+                    }
+                    done = true;
+                }
+            }
+        });
+        if let Some(t) = trend.as_mut() {
+            let name = |p: Period| match p {
+                Period::Day => tl!("day"),
+                Period::Week => tl!("week"),
+                Period::Month => tl!("month"),
+                Period::Quarter => tl!("quarter"),
+                Period::Year => tl!("year"),
+            };
+            egui::ComboBox::from_id_salt("kpi period").selected_text(name(t.period)).show_ui(ui, |ui| {
+                for p in [Period::Day, Period::Week, Period::Month, Period::Quarter, Period::Year] {
+                    done |= ui.selectable_value(&mut t.period, p, name(p)).clicked();
+                }
+            });
         }
     });
     done

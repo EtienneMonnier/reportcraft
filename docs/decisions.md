@@ -2009,3 +2009,33 @@ column, a figure the reader passes in, last year's total plus ten percent.
   English and one in French.
 - **COUNT counts numbers**, as in spreadsheets; a target per row of text fields needs COUNTA
   (`report.validate` warns when COUNT is given a text field).
+
+## KPI trends and sparklines (R5.1)
+
+A tile said how much in total; dashboards also say how it is going: this month against the last,
+and the months before.
+
+- **`trend: {"date": field, "period": "month"}`**: periods of a date field (ISO text, as the data
+  sources write dates): day, week (ISO, from Monday), month (the default), quarter, year. The
+  tile then shows the **last period's** total, as dashboards' KPI cards do, with the period's name
+  beside the caption so that the reader knows which total it is. Its target, when it has one,
+  is compared with that total.
+- **The change** is the last period against the one just before it in the calendar (not the
+  previous one with rows): in percent of it, one decimal under 10 %, written with the word for
+  "compared with" and that period's name (`▲ 25% vs Oct 2026`). None when either has no total or
+  the one before is 0. Green when it goes the good way (up, or down with `lower_is_better`), red
+  otherwise, grey when nothing changed.
+- **The arrow is a shape**, a filled triangle, not a ▲ character: the fonts the writers embed or
+  name need not have the glyph, and a shape draws the same in PDF, HTML, DOCX and the preview.
+- **The sparkline** spans every period from the first with a row to the last, at most 120 (the
+  latest), evenly spaced. A period without rows counts and sums 0 (no rentals is a total of
+  none), while an average, minimum or maximum has none there and the line breaks. The last point
+  is marked in the total's colour.
+- **Room**: the change takes a caption line under the total and the sparkline about a fifth of
+  the tile above the footer; when the total would fall under 10 pt, the sparkline goes first,
+  then the change.
+- **Words per language** in `LocaleStyle`: `versus` ("vs", "ggü.", "t.o.v.", "rispetto a"…),
+  and the letters before a quarter's and a week's number ("Q"/"T"/"K", "W"/"S"/"KW"); month names
+  come from chrono's locales (`nov. 2026`).
+- **Not chosen**: comparing with the same period a year before (`vs N-1`), and a trend over a
+  date stored as a number (serial dates); both can come as options of `trend`.
