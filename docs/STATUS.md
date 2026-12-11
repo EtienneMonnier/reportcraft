@@ -129,6 +129,14 @@
   entry now is). Its values make way for the bars' (under its point, else left out). In XLSX
   it is a line on the secondary axis, its totals in a column of their own; the designer's
   panel has it under "line, right scale".
+  A scatter (`chart: "scatter"`) puts each category at two totals: `x` (a field, its own
+  function and format) across and `value` up, each on a scale over its own values (zero not
+  added), with gridlines both ways and the fields named beside them; a series field gives a
+  point per category and series, a colour each and a legend. Each point's name is written
+  beside it (right, left, above or below, wherever it overlaps no other point or text; left
+  out otherwise). A click on a point or a name filters on its category, and a report-level
+  scatter highlights a filter (the others faded). In XLSX it is a native scatter chart, the
+  points named by their category's cell; the designer's panel has "scatter" and an "x axis" row.
   With `more_values` (fields), the series are `value` and those fields instead, each totalled by
   the chart's function and named by its field (sales and costs side by side, cost and margin
   stacked to the price, a line each); their legend picks nothing, and a split field beside them
@@ -418,7 +426,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 391 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 33 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 399 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 34 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

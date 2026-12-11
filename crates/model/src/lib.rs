@@ -634,7 +634,11 @@ pub enum Content {
         /// Bars and lines: another value drawn as a line over them, on its own scale on the
         /// right (with the value scale), named in the legend beside the series.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        line: Option<LineValue>,
+        line: Option<Box<ChartValue>>,
+        /// Scatter: the value totalled across (`value` is totalled up); with the value scale,
+        /// both scales and their fields' names.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<ChartValue>>,
     },
     /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
     /// summarises, in large type under its caption (`label`, else the total's name). With a
@@ -729,6 +733,8 @@ pub enum ChartKind {
     Bar,
     Line,
     Pie,
+    /// A point per category (and series): its `x` total across, its value's up.
+    Scatter,
 }
 
 /// Where a chart's legend goes.
@@ -748,10 +754,10 @@ pub enum LegendPosition {
     Hidden,
 }
 
-/// A value drawn as a line over a chart's bars (or its lines), on a scale of its own on the
-/// right: sales in bars with the days rented as a line, each read on its scale.
+/// A value a chart totals beside its own, with its own function and format: the line drawn
+/// over bars on a scale of its own (the days rented over the sales), a scatter's value across.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LineValue {
+pub struct ChartValue {
     /// The field totalled for each category.
     pub value: String,
     /// How it is totalled: the chart's own function when absent.
@@ -1231,18 +1237,31 @@ fn check_chart(at: &str, fields: &[&String], columns: Option<&[Column]>, no_rows
     out
 }
 
-/// A chart's several values: what they leave out (a split field, the pie's other values, a
-/// pie's line).
-fn check_chart_values(at: &str, chart: ChartKind, series: Option<&str>, (more_values, line): (&[String], Option<&LineValue>)) -> Vec<Diagnostic> {
+/// A chart's several values: what they leave out (a split field, a pie's or a scatter's other
+/// values and line), and a scatter's value across, which it needs.
+fn check_chart_values(
+    at: &str,
+    chart: ChartKind,
+    series: Option<&str>,
+    (more_values, line, x): (&[String], Option<&ChartValue>, Option<&ChartValue>),
+) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    if chart == ChartKind::Pie && line.is_some() {
-        out.push(Diagnostic::warning(at, "a pie draws no line: its `line` is ignored"));
+    let name = match chart {
+        ChartKind::Pie => "a pie",
+        ChartKind::Scatter => "a scatter",
+        ChartKind::Bar | ChartKind::Line => "",
+    };
+    if !name.is_empty() && line.is_some() {
+        out.push(Diagnostic::warning(at, format!("{name} draws no line: its `line` is ignored")));
+    }
+    if chart == ChartKind::Scatter && x.is_none() {
+        out.push(Diagnostic::warning(at, "a scatter needs a value across (`x`): it draws nothing without one"));
     }
     if more_values.is_empty() {
         return out;
     }
-    if chart == ChartKind::Pie {
-        out.push(Diagnostic::warning(at, "a pie shows its first value only: its other values are ignored"));
+    if !name.is_empty() {
+        out.push(Diagnostic::warning(at, format!("{name} shows its first value only: its other values are ignored")));
     } else if let Some(field) = series {
         out.push(Diagnostic::warning(at, format!("with several values, the series are the values: `{field}` splits nothing")));
     }
@@ -1406,14 +1425,15 @@ impl Report {
                     Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } if column(field) == Some(None) => {
                         out.push(Diagnostic::error(&at, unknown(field)));
                     }
-                    Content::Chart { chart, category, value, series, more_values, line, .. } => {
-                        let fields: Vec<&String> = [Some(category), Some(value), series.as_ref(), line.as_ref().map(|l| &l.value)]
-                            .into_iter()
-                            .flatten()
-                            .chain(more_values)
-                            .collect();
+                    Content::Chart { chart, category, value, series, more_values, line, x, .. } => {
+                        let fields: Vec<&String> =
+                            [Some(category), Some(value), series.as_ref(), line.as_ref().map(|l| &l.value), x.as_ref().map(|x| &x.value)]
+                                .into_iter()
+                                .flatten()
+                                .chain(more_values)
+                                .collect();
                         out.extend(check_chart(&at, &fields, columns, no_rows));
-                        out.extend(check_chart_values(&at, *chart, series.as_deref(), (more_values, line.as_ref())));
+                        out.extend(check_chart_values(&at, *chart, series.as_deref(), (more_values, line.as_deref(), x.as_deref())));
                     }
                     Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
                     Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
@@ -2636,7 +2656,7 @@ mod chart_tests {
 
     #[test]
     fn a_chart_line_on_the_right_scale_is_a_field_of_the_data_and_a_pie_draws_none() {
-        use super::{AggregateFn, Content, LineValue};
+        use super::{AggregateFn, ChartValue, Content};
         let report = |kind: &str, line: &str| -> Report {
             let chart = format!(r#"{{"kind": "chart", "chart": "{kind}", "category": "branch", "value": "amount", "line": {line}}}"#);
             let json = format!(
@@ -2653,7 +2673,7 @@ mod chart_tests {
         // Its field, its own function and format; saved as they were given.
         let r = report("bar", r#"{"value": "days", "function": "count"}"#);
         let Some(Content::Chart { line: Some(line), .. }) = r.report_footer.elements.first().map(|e| &e.content) else { panic!("no line") };
-        assert_eq!(line, &LineValue { value: "days".into(), function: Some(AggregateFn::Count), format: None });
+        assert_eq!(**line, ChartValue { value: "days".into(), function: Some(AggregateFn::Count), format: None });
         assert!(messages(&r).is_empty(), "{:?}", messages(&r));
         let saved = serde_json::to_string(&r).unwrap_or_default();
         assert!(saved.contains(r#""line":{"value":"days","function":"count"}"#), "{saved}");
@@ -2663,5 +2683,45 @@ mod chart_tests {
         assert!(wrong.len() == 1 && wrong[0].0 == Severity::Error && wrong[0].1.contains("unknown field `dayz`"), "{wrong:?}");
         let pie = messages(&report("pie", r#"{"value": "days"}"#));
         assert!(pie.len() == 1 && pie[0].0 == Severity::Warning && pie[0].1.contains("a pie draws no line"), "{pie:?}");
+    }
+
+    #[test]
+    fn a_scatter_totals_a_field_across_and_warns_without_one() {
+        use super::{ChartKind, ChartValue, Content};
+        let report = |chart: &str| -> Report {
+            let json = format!(
+                r#"{{"format_version": 1, "title": "t", "report_footer": {{"height_mm": 50, "elements": [{{"x_mm": 0, "y_mm": 0, "width_mm": 90, "height_mm": 40, "content": {{"kind": "chart", "chart": "scatter", "category": "branch", "value": "amount"{chart}}}}}]}}}}"#
+            );
+            serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+        };
+        let columns = [
+            Column { name: "branch".into(), field_type: FieldType::Text },
+            Column { name: "days".into(), field_type: FieldType::Integer },
+            Column { name: "amount".into(), field_type: FieldType::Number },
+        ];
+        let messages = |r: &Report| r.check(Some(&columns)).into_iter().map(|d| (d.severity, d.message)).collect::<Vec<_>>();
+        // Its value across, saved as given.
+        let r = report(r#", "x": {"value": "days", "format": {"kind": "number", "decimals": 1}}"#);
+        let Some(Content::Chart { chart, x: Some(x), .. }) = r.report_footer.elements.first().map(|e| &e.content) else { panic!("no x") };
+        assert!(*chart == ChartKind::Scatter && x.value == "days" && x.function.is_none() && x.format.is_some(), "{x:?}");
+        assert!(messages(&r).is_empty(), "{:?}", messages(&r));
+        let saved = serde_json::to_string(&r).unwrap_or_default();
+        assert!(saved.contains(r#""chart":"scatter""#) && saved.contains(r#""x":{"value":"days","#), "{saved}");
+        let back: Report = serde_json::from_str(&saved).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            matches!(back.report_footer.elements.first().map(|e| &e.content), Some(Content::Chart { x: Some(b), .. }) if **b == ChartValue { value: "days".into(), function: None, format: x.format.clone() })
+        );
+        // A field the data doesn't have.
+        let wrong = messages(&report(r#", "x": {"value": "dayz"}"#));
+        assert!(wrong.len() == 1 && wrong[0].0 == Severity::Error && wrong[0].1.contains("unknown field `dayz`"), "{wrong:?}");
+        // Without a value across, a scatter draws nothing; with a line or more values, those go unused.
+        let bare = messages(&report(""));
+        assert!(bare.len() == 1 && bare[0].0 == Severity::Warning && bare[0].1.contains("a scatter needs a value across"), "{bare:?}");
+        let more = messages(&report(r#", "x": {"value": "days"}, "more_values": ["days"], "line": {"value": "days"}"#));
+        assert!(more.len() == 2 && more.iter().all(|m| m.0 == Severity::Warning), "{more:?}");
+        assert!(
+            more.iter().any(|m| m.1.contains("a scatter draws no line")) && more.iter().any(|m| m.1.contains("a scatter shows its first value only")),
+            "{more:?}"
+        );
     }
 }

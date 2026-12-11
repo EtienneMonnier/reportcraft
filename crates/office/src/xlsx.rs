@@ -133,22 +133,30 @@ impl ChartSheet {
             self.text(row, 0, title, Some(&bold)).map_err(fail)?;
             row += 1;
         }
-        // The headings: the category field, then each series (the value field when there's one).
+        // The headings: the category field, then each series (the value field when there's one),
+        // a scatter's after its value across.
         let header = row;
+        let scatter = data.x.as_ref().filter(|_| data.kind == ChartKind::Scatter);
         self.text(header, 0, &data.category, Some(&bold)).map_err(fail)?;
         for (j, name) in data.series.iter().enumerate() {
             // A field's values, or several value fields; one unnamed series is the value's.
             let name = if data.series_field.is_some() || data.series.len() > 1 { name } else { &data.value };
-            self.text(header, column(j), name, Some(&bold)).map_err(fail)?;
+            if let Some(x) = scatter {
+                self.text(header, column(2 * j), &x.value, Some(&bold)).map_err(fail)?;
+            }
+            self.text(header, value_column(data, j), name, Some(&bold)).map_err(fail)?;
         }
-        let number = data.format.as_ref().and_then(excel_format).map_or_else(XFormat::new, |code| XFormat::new().set_num_format(code));
+        let number_of = |format: Option<&Format>| format.and_then(excel_format).map_or_else(XFormat::new, |code| XFormat::new().set_num_format(code));
+        let (number, across) = (number_of(data.format.as_ref()), number_of(scatter.and_then(|x| x.format.as_ref())));
         for (i, (name, totals)) in data.categories.iter().zip(&data.totals).enumerate() {
             let r = header + 1 + u32::try_from(i).map_err(|_| too_large())?;
             self.text(r, 0, name, None).map_err(fail)?;
             for (j, total) in totals.iter().enumerate() {
-                if let Some(v) = total.filter(|v| v.is_finite()) {
-                    self.sheet.write_number_with_format(r, column(j), v, &number).map_err(fail)?;
+                let Some(v) = total.filter(|v| v.is_finite()) else { continue };
+                if let Some(x) = scatter.and_then(|x| x.totals.get(i)).and_then(|row| row.get(j).copied().flatten()).filter(|v| v.is_finite()) {
+                    self.sheet.write_number_with_format(r, column(2 * j), x, &across).map_err(fail)?;
                 }
+                self.sheet.write_number_with_format(r, value_column(data, j), v, &number).map_err(fail)?;
             }
         }
         // Stacked bars with their values: each stack's total (its parts added up) in a column of its
@@ -235,6 +243,16 @@ fn column(j: usize) -> u16 {
     u16::try_from(j + 1).unwrap_or(u16::MAX)
 }
 
+/// The column of series `j`'s totals: a scatter's after each series' totals across.
+fn value_column(data: &ChartData, j: usize) -> u16 {
+    if data.kind == ChartKind::Scatter && data.x.is_some() { column(2 * j + 1) } else { column(j) }
+}
+
+/// A sheet's name as a formula writes it.
+fn sheet_ref(name: &str) -> String {
+    format!("'{}'", name.replace('\'', "''"))
+}
+
 /// A colour of the layout (`#rgb` or `#rrggbb`) for a chart; black when it isn't one.
 fn chart_colour(colour: &str) -> rust_xlsxwriter::Color {
     let c = reportcraft_model::Color::parse(colour).unwrap_or(reportcraft_model::Color(0, 0, 0));
@@ -256,9 +274,14 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
         (ChartKind::Bar, false) => ChartType::Column,
         (ChartKind::Line, _) => ChartType::Line,
         (ChartKind::Pie, _) => ChartType::Pie,
+        (ChartKind::Scatter, _) => ChartType::Scatter,
     });
+    if data.kind == ChartKind::Scatter {
+        scatter_series(&mut chart, data, (name, header, first, last));
+    }
     let code = data.format.as_ref().and_then(excel_format);
-    for (j, base) in data.series.iter().enumerate().map(|(j, _)| (j, data.series_colours.get(j).map_or("#000000", String::as_str))) {
+    let drawn = if data.kind == ChartKind::Scatter { 0 } else { data.series.len() };
+    for (j, base) in data.series.iter().take(drawn).enumerate().map(|(j, _)| (j, data.series_colours.get(j).map_or("#000000", String::as_str))) {
         let c = column(j);
         let parts: Vec<&str> = data.colours.iter().map(|row| row.get(j).map_or(base, String::as_str)).collect();
         let series = chart.add_series();
@@ -290,6 +313,7 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
                 series.set_points(&points);
                 series.set_data_label(ChartDataLabel::new().show_percentage().set_num_format("0.0%"));
             }
+            ChartKind::Scatter => {}
         }
         if data.values && data.kind != ChartKind::Pie {
             let mut label = ChartDataLabel::new();
@@ -341,7 +365,9 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
             chart.legend().set_hidden();
         }
     }
-    if data.kind != ChartKind::Pie {
+    if data.kind == ChartKind::Scatter {
+        scatter_axes(&mut chart, data);
+    } else if data.kind != ChartKind::Pie {
         chart.x_axis().set_font(ChartFont::new().set_size(7));
         if data.axis {
             let axis = chart.y_axis();
@@ -357,6 +383,58 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
     }
     chart.set_width(px(width_mm).max(1)).set_height(px(height_mm).max(1));
     chart
+}
+
+/// A scatter's series: each series' points (its totals across and up, columns `2j` and `2j + 1`
+/// of the chart's table) as round markers in its colour, each named by its category (the
+/// table's first column) when the chart writes its values.
+fn scatter_series(chart: &mut Chart, data: &ChartData, (name, header, first, last): (&str, u32, u32, u32)) {
+    let sheet = sheet_ref(name);
+    for (j, colour) in data.series_colours.iter().enumerate() {
+        let (xc, yc) = (column(2 * j), column(2 * j + 1));
+        let series = chart.add_series();
+        series.set_categories((name, first, xc, last, xc)).set_values((name, first, yc, last, yc)).set_name((name, header, yc));
+        let mut fill = ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(colour))).set_no_line().clone();
+        series.set_marker(ChartMarker::new().set_type(ChartMarkerType::Circle).set_size(5).set_format(&mut fill));
+        if data.values {
+            let names: Vec<ChartDataLabel> = (first..=last)
+                .map(|r| {
+                    ChartDataLabel::new()
+                        .set_value(&format!("={sheet}!$A${}", r + 1))
+                        .set_position(ChartDataLabelPosition::Right)
+                        .set_font(ChartFont::new().set_size(7))
+                        .to_custom()
+                })
+                .collect();
+            series.set_custom_data_labels(&names);
+        }
+    }
+}
+
+/// A scatter's scales: across and up, each named by its field and written in its format, with
+/// gridlines; hidden without the chart's value scale.
+fn scatter_axes(chart: &mut Chart, data: &ChartData) {
+    if !data.axis {
+        chart.x_axis().set_hidden(true);
+        chart.y_axis().set_hidden(true).set_major_gridlines(false);
+        return;
+    }
+    let grid = ChartLine::new().set_color(GRIDLINE).clone();
+    let small = ChartFont::new().set_size(7).clone();
+    let across = data.x.as_ref();
+    let axis = chart.x_axis();
+    axis.set_font(&small).set_major_gridlines(true).set_major_gridlines_line(&grid).set_name_font(&small);
+    if let Some(x) = across {
+        axis.set_name(&x.value);
+        if let Some(code) = x.format.as_ref().and_then(excel_format) {
+            axis.set_num_format(code);
+        }
+    }
+    let axis = chart.y_axis();
+    axis.set_font(&small).set_major_gridlines(true).set_major_gridlines_line(&grid).set_name(&data.value).set_name_font(&small);
+    if let Some(code) = data.format.as_ref().and_then(excel_format) {
+        axis.set_num_format(code);
+    }
 }
 
 /// A line series in `base` colour, 1.5 points wide with square markers, its points in their

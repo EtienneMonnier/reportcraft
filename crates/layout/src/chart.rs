@@ -8,7 +8,9 @@ use reportcraft_model::{
     AggregateFn, Align, ChartKind, Color, Content, Element, Format, LegendPosition, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle,
 };
 
-use crate::{ChartData, ChartPart, Item, LineData, Pick, Shape, aggregate, format, key, measure, named, row_of};
+use crate::{ChartData, ChartPart, Item, LineData, Pick, ScatterX, Shape, aggregate, format, key, measure, named, row_of};
+
+mod scatter;
 
 /// The colours series and wedges take, in turn (chosen for contrast on white and with each other).
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
@@ -52,6 +54,8 @@ pub(crate) struct Table {
     pub(crate) series: Vec<String>,
     /// `totals[category][series]`.
     pub(crate) totals: Vec<Vec<Option<Value>>>,
+    /// A scatter's totals across, likewise (empty for other charts).
+    pub(crate) x: Vec<Vec<Option<Value>>>,
 }
 
 /// Values numbered in the order they first appear, at most `cap` of them.
@@ -84,7 +88,7 @@ impl Index {
 /// has), for bars and lines with more values; else none (one value, maybe split by `series`).
 pub(crate) fn value_series<'a>(el: &'a Element, rows: &RowSet) -> Vec<(&'a str, usize)> {
     let Content::Chart { chart, value, more_values, .. } = &el.content else { return Vec::new() };
-    if *chart == ChartKind::Pie || more_values.is_empty() {
+    if matches!(chart, ChartKind::Pie | ChartKind::Scatter) || more_values.is_empty() {
         return Vec::new();
     }
     std::iter::once(value).chain(more_values).filter_map(|f| rows.column_index(f).map(|c| (f.as_str(), c))).take(MAX_CHART_SERIES).collect()
@@ -92,7 +96,7 @@ pub(crate) fn value_series<'a>(el: &'a Element, rows: &RowSet) -> Vec<(&'a str, 
 
 /// The totals of the chart `el` over the rows `summary` names.
 pub(crate) fn table(el: &Element, rows: &RowSet, summary: &[usize]) -> Table {
-    let Content::Chart { category, value, function, series, chart, .. } = &el.content else { return Table::default() };
+    let Content::Chart { category, value, function, series, chart, x, .. } = &el.content else { return Table::default() };
     let (Some(c), Some(v)) = (rows.column_index(category), rows.column_index(value)) else { return Table::default() };
     let values = value_series(el, rows);
     if !values.is_empty() {
@@ -108,9 +112,16 @@ pub(crate) fn table(el: &Element, rows: &RowSet, summary: &[usize]) -> Table {
         let Some(si) = names.of(s.map(|s| key(rows.value(row, s))).unwrap_or_default()) else { continue };
         members.entry((ci, si)).or_default().push(r);
     }
-    let total = |ci: usize, si: usize| members.get(&(ci, si)).map(|rs| aggregate(*function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))));
-    let totals = (0..categories.order.len()).map(|ci| (0..names.order.len()).map(|si| total(ci, si)).collect()).collect();
-    Table { categories: categories.order, series: names.order, totals }
+    let total = |(c, f): (usize, AggregateFn), ci: usize, si: usize| {
+        members.get(&(ci, si)).map(|rs| aggregate(f, rs.iter().map(|&r| rows.value(row_of(rows, r), c))))
+    };
+    let all = |column: (usize, AggregateFn)| {
+        (0..categories.order.len()).map(|ci| (0..names.order.len()).map(|si| total(column, ci, si)).collect()).collect()
+    };
+    // A scatter's value across, totalled over the same rows by its own function or the chart's.
+    let across =
+        x.as_ref().filter(|_| *chart == ChartKind::Scatter).and_then(|x| rows.column_index(&x.value).map(|c| (c, x.function.unwrap_or(*function))));
+    Table { totals: all((v, *function)), x: across.map(all).unwrap_or_default(), categories: categories.order, series: names.order }
 }
 
 /// The totals of several value fields (`values`, each a series named by its field) for each
@@ -129,7 +140,7 @@ fn value_table(rows: &RowSet, summary: &[usize], (c, values): (usize, &[(&str, u
     }
     let total = |rs: &[usize], v: usize| Some(aggregate(function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))));
     let totals = members.iter().map(|rs| values.iter().map(|(_, v)| total(rs, *v)).collect()).collect();
-    Table { categories: categories.order, series: values.iter().map(|(f, _)| (*f).to_owned()).collect(), totals }
+    Table { categories: categories.order, series: values.iter().map(|(f, _)| (*f).to_owned()).collect(), totals, x: Vec::new() }
 }
 
 /// The totals of a chart's line (its field, totalled by its own function or the chart's) for
@@ -138,7 +149,7 @@ fn value_table(rows: &RowSet, summary: &[usize], (c, values): (usize, &[(&str, u
 fn line_table(el: &Element, rows: &RowSet, summary: &[usize], categories: &[String]) -> Vec<Option<Value>> {
     let Content::Chart { chart, category, function, line: Some(line), .. } = &el.content else { return Vec::new() };
     let (Some(c), Some(v)) = (rows.column_index(category), rows.column_index(&line.value)) else { return Vec::new() };
-    if *chart == ChartKind::Pie {
+    if !matches!(chart, ChartKind::Bar | ChartKind::Line) {
         return Vec::new();
     }
     let at: HashMap<&str, usize> = categories.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
@@ -245,7 +256,7 @@ fn colour_of(i: usize) -> &'static str {
 /// frame, holding its totals, then the items drawing it. With `kept`, the chart shows every
 /// category and series and fades those the viewer's filters leave out.
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle, kept: Kept<'_>) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, legend: legend_at, line, .. } =
+    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, legend: legend_at, line, x, .. } =
         &el.content
     else {
         return Vec::new();
@@ -295,12 +306,38 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         format: el.format.clone(),
         axis: *axis,
         values: !hide_values,
-        stacked: *stacked && several,
+        stacked: *stacked && several && *kind != ChartKind::Scatter,
         percent: *percent && *stacked && several && *kind == ChartKind::Bar,
         legend: *legend_at,
         line: None,
+        x: None,
     };
     match kind {
+        ChartKind::Scatter => {
+            let x_format = x.as_ref().and_then(|x| x.format.as_ref());
+            let across = |v: &Value| v.as_f64().map(|n| (n, format::write(v, x_format, locale)));
+            let dots = scatter::dots(&data.categories, (&data.totals, &data.x), (&write, &across));
+            scatter_totals(&mut totals, &dots, (&data.series, x.as_deref()), (kept, locale.blank));
+            let mut area = (x0, top, w, bottom - top);
+            if let Some(field) = split {
+                let entries: Vec<Entry> = grid
+                    .series
+                    .iter()
+                    .enumerate()
+                    .map(|(j, s)| Entry {
+                        label: named(s, locale.blank).to_owned(),
+                        colour: shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s))),
+                        pick: Some(Pick { field: field.to_owned(), value: s.clone() }),
+                        line: false,
+                    })
+                    .collect();
+                area = legend(&mut items, &entries, legend_at.unwrap_or(LegendPosition::Top), area);
+            }
+            let fields = (x.as_ref().map_or("", |x| x.value.as_str()), value.as_str());
+            let scales = axis.then_some(scatter::Scales { formats: (x_format, el.format.as_ref()), locale, fields });
+            let style = scatter::Style { field: category, series: grid.series, kept, scales, names: !hide_values, blank: locale.blank };
+            scatter::draw(&mut items, &dots, &style, area);
+        }
         ChartKind::Pie => {
             let values: Vec<(String, f64, String)> = grid
                 .categories
@@ -383,6 +420,35 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
     frame.chart = Some(ChartPart::Frame(Box::new(totals)));
     items.insert(0, frame);
     items
+}
+
+/// A scatter's frame: its categories with a point (as shown), the totals up and across where
+/// they have one, their colours (faded where the viewer's filters leave them out; `series`: the
+/// series' keys).
+fn scatter_totals(
+    totals: &mut ChartData,
+    dots: &[scatter::Dot<'_>],
+    (series, x): (&[String], Option<&reportcraft_model::ChartValue>),
+    (kept, blank): (Kept<'_>, &str),
+) {
+    let mut across: Vec<Vec<Option<f64>>> = Vec::new();
+    let mut last: Option<&str> = None;
+    for d in dots {
+        if last != Some(d.category) {
+            totals.categories.push(named(d.category, blank).to_owned());
+            totals.totals.push(vec![None; series.len()]);
+            across.push(vec![None; series.len()]);
+            totals.colours.push(series.iter().enumerate().map(|(j, s)| shade(colour_of(j), kept.keeps(d.category, s))).collect());
+            last = Some(d.category);
+        }
+        if let Some(cell) = totals.totals.last_mut().and_then(|r| r.get_mut(d.series)) {
+            *cell = Some(d.y.0);
+        }
+        if let Some(cell) = across.last_mut().and_then(|r| r.get_mut(d.series)) {
+            *cell = Some(d.x.0);
+        }
+    }
+    totals.x = x.map(|x| ScatterX { value: x.value.clone(), totals: across, format: x.format.clone() });
 }
 
 /// A rectangle on the page: left, top, width, height (mm).
@@ -577,7 +643,19 @@ fn range(grid: &Grid<'_>, stacked: bool) -> (f64, f64) {
 /// each a whole number of steps of 1, 2, 2.5 or 5 times a power of ten, at most `most` steps
 /// (one more when the ends fall between steps). `None` when the values aren't finite.
 pub(crate) fn steps(lo: f64, hi: f64, most: usize) -> Option<(f64, f64, f64)> {
-    let (lo, hi) = (lo.min(0.0), hi.max(0.0));
+    round_steps(lo.min(0.0), hi.max(0.0), most)
+}
+
+/// A value scale over `lo..hi` as they are, zero not added (a scatter's): as `steps`, around a
+/// single value a tenth of it (at least 1) either side.
+pub(crate) fn data_steps(lo: f64, hi: f64, most: usize) -> Option<(f64, f64, f64)> {
+    let half = if hi > lo { 0.0 } else { lo.abs().max(1.0) / 10.0 };
+    round_steps(lo - half, hi + half, most)
+}
+
+/// A value scale over `lo..hi` in round steps, at most `most` of them (one more when the ends
+/// fall between steps).
+fn round_steps(lo: f64, hi: f64, most: usize) -> Option<(f64, f64, f64)> {
     let span = if hi > lo { hi - lo } else { 1.0 };
     let raw = span / most.max(1) as f64;
     if !raw.is_finite() || raw <= 0.0 {
@@ -1143,7 +1221,20 @@ fn pie(
 
 #[cfg(test)]
 mod tests {
-    use super::{NAME_GAP_MM, NAME_PT, Names, aligned_steps, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+    use super::{NAME_GAP_MM, NAME_PT, Names, aligned_steps, data_steps, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+
+    #[test]
+    fn a_scatter_scale_spans_its_values_without_reaching_for_zero() {
+        // 120..160: in steps of 10 from 120, where a bar's scale starts at zero.
+        assert_eq!(data_steps(120.0, 160.0, 5), Some((120.0, 160.0, 10.0)));
+        assert_eq!(steps(120.0, 160.0, 5).map(|s| s.0), Some(0.0));
+        // Values all below zero stay below it.
+        assert_eq!(data_steps(-30.0, -10.0, 4), Some((-30.0, -10.0, 5.0)));
+        // A single value: a tenth of it either side (a tenth of 1 when it is smaller).
+        assert_eq!(data_steps(5.0, 5.0, 4), Some((4.5, 5.5, 0.25)));
+        assert_eq!(data_steps(200.0, 200.0, 4), Some((180.0, 220.0, 10.0)));
+        assert_eq!(data_steps(0.0, f64::INFINITY, 4), None);
+    }
 
     #[test]
     fn a_right_scale_takes_as_many_round_steps_as_the_left_one() {

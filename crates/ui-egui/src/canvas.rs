@@ -115,17 +115,24 @@ pub(crate) fn label(content: &Content) -> String {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
         },
-        Content::Chart { chart, category, value, more_values, function, series, line, .. } => {
+        Content::Chart { chart, category, value, more_values, function, series, line, x, .. } => {
             let kind = match chart {
                 reportcraft_model::ChartKind::Bar => tl!("Bar chart"),
                 reportcraft_model::ChartKind::Line => tl!("Line chart"),
                 reportcraft_model::ChartKind::Pie => tl!("Pie chart"),
+                reportcraft_model::ChartKind::Scatter => tl!("Scatter chart"),
             };
-            let pie = *chart == reportcraft_model::ChartKind::Pie;
+            let pie = matches!(chart, reportcraft_model::ChartKind::Pie | reportcraft_model::ChartKind::Scatter);
             let more = if pie { &[][..] } else { more_values.as_slice() };
             let values: Vec<String> = std::iter::once(value).chain(more).map(|v| format!("[{v}]")).collect();
             let values = values.join(", ");
-            let mut label = match series.as_deref().filter(|_| !pie && more.is_empty()) {
+            // A scatter's value across beside its value up.
+            let values = match x.as_ref().filter(|_| *chart == reportcraft_model::ChartKind::Scatter) {
+                Some(x) => format!("{values}) × {}([{}]", aggregate_name(x.function.unwrap_or(*function)), x.value),
+                None => values,
+            };
+            let split = series.as_deref().filter(|_| *chart == reportcraft_model::ChartKind::Scatter || (!pie && more.is_empty()));
+            let mut label = match split {
                 Some(s) => format!("{kind}: {}({values}) / [{category}], [{s}]", aggregate_name(*function)),
                 None => format!("{kind}: {}({values}) / [{category}]", aggregate_name(*function)),
             };

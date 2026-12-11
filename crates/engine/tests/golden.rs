@@ -89,9 +89,22 @@ fn chart_frame(c: &ChartData) -> String {
         let _ = write!(out, " values [{}]", series.join(", "));
     }
     let _ = write!(out, " [{}] title {:?}", flags.join(" "), c.title.as_deref().unwrap_or(""));
-    for ((name, totals), colours) in c.categories.iter().zip(&c.totals).zip(&c.colours) {
-        let cells: Vec<String> =
-            totals.iter().zip(colours).map(|(t, colour)| format!("{} {colour}", t.map_or("-".into(), |t| format!("{t:.2}")))).collect();
+    if let Some(x) = &c.x {
+        let _ = write!(out, " across {:?}", x.value);
+    }
+    let number = |t: &Option<f64>| t.map_or("-".into(), |t| format!("{t:.2}"));
+    for (k, ((name, totals), colours)) in c.categories.iter().zip(&c.totals).zip(&c.colours).enumerate() {
+        // A scatter's points: across and up.
+        let across = c.x.as_ref().and_then(|x| x.totals.get(k));
+        let cells: Vec<String> = totals
+            .iter()
+            .zip(colours)
+            .enumerate()
+            .map(|(j, (t, colour))| match across.and_then(|a| a.get(j)) {
+                Some(x) => format!("({}, {}) {colour}", number(x), number(t)),
+                None => format!("{} {colour}", number(t)),
+            })
+            .collect();
         let _ = write!(out, "\n                                 {name:?}: {}", cells.join(", "));
     }
     if let Some(line) = &c.line {
@@ -1549,6 +1562,7 @@ fn charts() {
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1609,6 +1623,7 @@ fn chart_scales() {
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         },
         format: Some(format),
         visible_if: None,
@@ -1662,6 +1677,7 @@ fn chart_values() {
                 percent: false,
                 legend: None,
                 line: None,
+                x: None,
             },
             TextStyle::default(),
         )
@@ -1688,9 +1704,9 @@ fn chart_values() {
 /// are written (its values make way for theirs); the days over lines by region, legend right.
 #[test]
 fn chart_line() {
-    use reportcraft_model::{ChartKind, LegendPosition, LineValue};
+    use reportcraft_model::{ChartKind, ChartValue, LegendPosition};
     let euros = Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true };
-    let chart = |(x, y): (f64, f64), kind, series: Option<&str>, line: LineValue, (values, legend): (bool, Option<LegendPosition>)| Element {
+    let chart = |(x, y): (f64, f64), kind, series: Option<&str>, line: Box<ChartValue>, (values, legend): (bool, Option<LegendPosition>)| Element {
         x_mm: x,
         y_mm: y,
         width_mm: 85.0,
@@ -1713,11 +1729,12 @@ fn chart_line() {
                 percent: false,
                 legend,
                 line: Some(line),
+                x: None,
             },
             TextStyle::default(),
         )
     };
-    let line = |value: &str, function, format| LineValue { value: value.into(), function, format };
+    let line = |value: &str, function, format| Box::new(ChartValue { value: value.into(), function, format });
     let mut r = Report::new("Chart line");
     r.report_footer = Band {
         height_mm: 130.0,
@@ -1735,6 +1752,60 @@ fn chart_line() {
         ..Band::default()
     };
     check("chart_line", &r, &rentals(24), &Params::new());
+}
+
+/// Scatter charts (R5.1): each item at its days (across) and amount (up), on scales over their
+/// own range, its name beside it; each branch by region at its average days and largest amount,
+/// a colour per region; the same with neither scales nor names, the legend below.
+#[test]
+fn chart_scatter() {
+    use reportcraft_model::{ChartKind, ChartValue, LegendPosition};
+    let euros = Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true };
+    type Across = (AggregateFn, Box<ChartValue>);
+    let chart =
+        |(x, y): (f64, f64), (category, series): (&str, Option<&str>), (function, across): Across, (axis, legend): (bool, Option<LegendPosition>)| {
+            Element {
+                x_mm: x,
+                y_mm: y,
+                width_mm: 85.0,
+                height_mm: 60.0,
+                format: Some(euros.clone()),
+                ..el(
+                    0.0,
+                    0.0,
+                    Content::Chart {
+                        chart: ChartKind::Scatter,
+                        category: category.into(),
+                        value: "amount".into(),
+                        more_values: Vec::new(),
+                        function,
+                        title: Some(format!("amount by {} and days", series.unwrap_or(category))),
+                        axis,
+                        hide_values: !axis,
+                        series: series.map(str::to_owned),
+                        stacked: false,
+                        percent: false,
+                        legend,
+                        line: None,
+                        x: Some(across),
+                    },
+                    TextStyle::default(),
+                )
+            }
+        };
+    let days = |function, format| Box::new(ChartValue { value: "days".into(), function, format });
+    let average = || days(Some(AggregateFn::Avg), Some(Format::Number { decimals: 1, grouping: true }));
+    let mut r = Report::new("Chart scatter");
+    r.report_footer = Band {
+        height_mm: 130.0,
+        elements: vec![
+            chart((0.0, 0.0), ("item", None), (AggregateFn::Sum, days(None, None)), (true, None)),
+            chart((95.0, 0.0), ("branch", Some("region")), (AggregateFn::Max, average()), (true, None)),
+            chart((0.0, 65.0), ("branch", Some("region")), (AggregateFn::Max, average()), (false, Some(LegendPosition::Bottom))),
+        ],
+        ..Band::default()
+    };
+    check("chart_scatter", &r, &rentals(24), &Params::new());
 }
 
 /// Legends placed at will (R5.1): series below the plot, in a column on the right and on the
@@ -1765,6 +1836,7 @@ fn chart_legends() {
                 percent: false,
                 legend: Some(legend),
                 line: None,
+                x: None,
             },
             TextStyle::default(),
         )
@@ -1811,6 +1883,7 @@ fn chart_category_names() {
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1874,6 +1947,7 @@ fn chart_series() {
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -2020,6 +2094,7 @@ fn filtered_dashboard() {
                     more_values: Vec::new(),
                     legend: None,
                     line: None,
+                    x: None,
                 },
             ),
         ],
@@ -2076,6 +2151,7 @@ fn blank_values() {
                     more_values: Vec::new(),
                     legend: None,
                     line: None,
+                    x: None,
                 },
             ),
             block(
@@ -2158,6 +2234,7 @@ fn fitted_dashboard() {
                     more_values: Vec::new(),
                     legend: None,
                     line: None,
+                    x: None,
                 },
             ),
         ],

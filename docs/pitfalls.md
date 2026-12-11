@@ -41,3 +41,6 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
 - **A line's legend entry is drawn like the line**: a 0.5 mm stroke through a 1.2 mm point. A
   test counting a chart's segments or points must leave the legend out (its items pick the
   series, or nothing for a value series and a chart's line), or it counts the swatches too.
+- **`Content` is one enum for every element**: a field added to a variant counts against every
+  element's size. A new optional struct on `Content::Chart` goes in a `Box` (clippy's
+  `large_enum_variant` fails the gate otherwise); serde doesn't see the box.
