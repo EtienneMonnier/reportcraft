@@ -246,7 +246,8 @@ Anything marked **decision** waits for a maintainer.
 - [ ] R5.1 KPI tiles, charts, pivot tables, filters
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
   - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
-    - [ ] A category axis that tilts or thins out long names (today cut to their slot), and a scale on the right for a second series
+    - [x] Category names that don't fit their slot: on two lines cut between words, the rest shortened with "…"; under slots too narrow, every few names, evenly spaced (#23)
+      - [ ] Names tilted at 45° (rotated text in every writer), and a scale on the right for a second series
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
     - [ ] A total over each stacked bar, and 100 % stacked bars
     - [ ] Series as several value fields (sales and costs side by side) rather than one field's values

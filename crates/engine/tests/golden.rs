@@ -1613,6 +1613,65 @@ fn chart_scales() {
     check("chart_scales", &r, &rentals(24), &Params::new());
 }
 
+/// Long and many category names under bars and lines (R5.1): 31 days, every few written, with a
+/// value scale (from the first day) and without (from the first that fits inside the chart);
+/// items whose names take two lines, a word too long shortened with "…".
+#[test]
+fn chart_category_names() {
+    use reportcraft_model::ChartKind;
+    let chart = |(x, y, w): (f64, f64, f64), kind, category: &str, axis| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: 50.0,
+        style: TextStyle::default(),
+        content: Content::Chart {
+            chart: kind,
+            category: category.into(),
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            title: Some(format!("Amount by {category}")),
+            axis,
+            hide_values: true,
+            series: None,
+            stacked: false,
+        },
+        format: Some(Format::Number { decimals: 0, grouping: true }),
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let items =
+        ["Telescopic handler 14 m", "Scissor lift", "Supercalifragilisticexpialidocious crane", "Pressure washer", "Floor sander", "Mini excavator"];
+    let col = |name: &str, t| Column { name: name.into(), field_type: t };
+    let rows = RowSet {
+        columns: vec![col("day", FieldType::Text), col("item", FieldType::Text), col("amount", FieldType::Number)],
+        rows: (0..31)
+            .map(|i: usize| {
+                vec![
+                    Value::Text(format!("2026-10-{:02}", i + 1)),
+                    Value::Text(items[i % items.len()].into()),
+                    Value::Number((i * 37 % 90 + 10) as f64),
+                ]
+            })
+            .collect(),
+    };
+    let mut r = Report::new("Chart category names");
+    r.report_footer = Band {
+        height_mm: 110.0,
+        elements: vec![
+            chart((0.0, 0.0, 85.0), ChartKind::Bar, "day", true),
+            chart((95.0, 0.0, 85.0), ChartKind::Bar, "day", false),
+            chart((0.0, 55.0, 85.0), ChartKind::Line, "item", true),
+        ],
+        ..Band::default()
+    };
+    check("chart_category_names", &r, &rows, &Params::new());
+}
+
 /// Charts split into series (R5.1): bars side by side (each item's days in both regions),
 /// stacked bars (each branch's amount by item, with a value scale) and a line per region.
 #[test]

@@ -1,5 +1,5 @@
 document "Charts" 210.00x297.00mm, 1 page(s)
-page 1 (56 items)
+page 1 (57 items)
     15.00   15.50  60.00x5.00  10.0ptBL "North"
     15.00   23.00 120.00x46.00 chart Bar of "amount" by "branch" [values] title "Amount by branch"
                                  "Annecy": 1350.00 #3b6ea8
@@ -31,26 +31,27 @@ page 1 (56 items)
                                  "Mini excavator": 1464.25 #3b6ea8
                                  "Scissor lift": 1164.75 #3b6ea8
     15.00  130.00  85.00x5.00   9.0ptBC "By item"
-    15.00  181.00  85.00x0.00  line 0.20mm #666666
-    22.90  148.86   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    15.00  145.96  17.00x3.50   6.5pt C "1,126"
-    15.00  181.50  17.00x3.50   7.0pt C "Generator"
-    23.50  149.46  17.00x-5.26 line 0.50mm #3b6ea8
-    39.90  143.59   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    32.00  140.69  17.00x3.50   6.5pt C "1,314"
-    32.00  181.50  17.00x3.50   7.0pt C "Scaffold tower"
-    40.50  144.19  17.00x8.41  line 0.50mm #3b6ea8
-    56.90  152.01   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    49.00  149.11  17.00x3.50   6.5pt C "1,014"
-    49.00  181.50  17.00x3.50   7.0pt C "Pressure washer"
-    57.50  152.61  17.00x-12.61 line 0.50mm #3b6ea8
+    15.00  178.04  85.00x0.00  line 0.20mm #666666
+    22.90  148.17   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    15.00  145.27  17.00x3.50   6.5pt C "1,126"
+    15.00  178.54  17.00x3.50   7.0pt C "Generator"
+    23.50  148.77  17.00x-4.88 line 0.50mm #3b6ea8
+    39.90  143.29   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    32.00  140.39  17.00x3.50   6.5pt C "1,314"
+    32.00  178.54  17.00x3.50   7.0pt C "Scaffold tower"
+    40.50  143.89  17.00x7.81  line 0.50mm #3b6ea8
+    56.90  151.10   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    49.00  148.20  17.00x3.50   6.5pt C "1,014"
+    49.00  178.54  17.00x3.50   7.0pt C "Pressure"
+    49.00  181.50  17.00x3.50   7.0pt C "washer"
+    57.50  151.70  17.00x-11.70 line 0.50mm #3b6ea8
     73.90  139.40   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
     66.00  136.50  17.00x3.50   6.5pt C "1,464"
-    66.00  181.50  17.00x3.50   7.0pt C "Mini excavator"
-    74.50  140.00  17.00x8.39  line 0.50mm #3b6ea8
-    90.90  147.79   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    83.00  144.89  17.00x3.50   6.5pt C "1,165"
-    83.00  181.50  17.00x3.50   7.0pt C "Scissor lift"
+    66.00  178.54  17.00x3.50   7.0pt C "Mini excavator"
+    74.50  140.00  17.00x7.78  line 0.50mm #3b6ea8
+    90.90  147.18   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    83.00  144.28  17.00x3.50   6.5pt C "1,165"
+    83.00  178.54  17.00x3.50   7.0pt C "Scissor lift"
    110.00  130.00  85.00x55.00 chart Pie of "amount" by "branch" [values] title "Share by branch"
                                  "Annecy": 1350.00 #3b6ea8
                                  "Lyon": 1578.00 #e08a2e

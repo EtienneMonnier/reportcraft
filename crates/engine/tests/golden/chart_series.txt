@@ -1,5 +1,5 @@
 document "Chart series" 210.00x297.00mm, 1 page(s)
-page 1 (132 items)
+page 1 (134 items)
     15.00   15.00  85.00x55.00 chart Bar of "days" by "item" and "region" ["North" #3b6ea8, "South" #e08a2e] [values] title "days by item and region"
                                  "Generator": 18.00 #3b6ea8, 12.00 #e08a2e
                                  "Mini excavator": 13.00 #3b6ea8, 26.00 #e08a2e
@@ -11,32 +11,33 @@ page 1 (132 items)
     18.60   21.00   6.54x4.00   7.0pt L "North"
     28.14   21.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
     31.74   21.00   6.95x4.00   7.0pt L "South"
-    15.00   66.00  85.00x0.00  line 0.20mm #666666
-    17.55   40.73   5.95x25.27 rect 0.00mm #3b6ea8 fill #3b6ea8
-    17.55   37.23   5.95x3.50   6.5pt C "18"
-    23.50   49.15   5.95x16.85 rect 0.00mm #e08a2e fill #e08a2e
-    23.50   45.65   5.95x3.50   6.5pt C "12"
-    15.00   66.50  17.00x3.50   7.0pt C "Generator"
-    34.55   47.75   5.95x18.25 rect 0.00mm #3b6ea8 fill #3b6ea8
-    34.55   44.25   5.95x3.50   6.5pt C "13"
-    40.50   29.50   5.95x36.50 rect 0.00mm #e08a2e fill #e08a2e
+    15.00   63.04  85.00x0.00  line 0.20mm #666666
+    17.55   39.82   5.95x23.22 rect 0.00mm #3b6ea8 fill #3b6ea8
+    17.55   36.32   5.95x3.50   6.5pt C "18"
+    23.50   47.56   5.95x15.48 rect 0.00mm #e08a2e fill #e08a2e
+    23.50   44.06   5.95x3.50   6.5pt C "12"
+    15.00   63.54  17.00x3.50   7.0pt C "Generator"
+    34.55   46.27   5.95x16.77 rect 0.00mm #3b6ea8 fill #3b6ea8
+    34.55   42.77   5.95x3.50   6.5pt C "13"
+    40.50   29.50   5.95x33.54 rect 0.00mm #e08a2e fill #e08a2e
     40.50   26.00   5.95x3.50   6.5pt C "26"
-    32.00   66.50  17.00x3.50   7.0pt C "Mini excavator"
-    51.55   36.52   5.95x29.48 rect 0.00mm #3b6ea8 fill #3b6ea8
-    51.55   33.02   5.95x3.50   6.5pt C "21"
-    57.50   46.35   5.95x19.65 rect 0.00mm #e08a2e fill #e08a2e
-    57.50   42.85   5.95x3.50   6.5pt C "14"
-    49.00   66.50  17.00x3.50   7.0pt C "Scaffold tower"
-    68.55   44.94   5.95x21.06 rect 0.00mm #3b6ea8 fill #3b6ea8
-    68.55   41.44   5.95x3.50   6.5pt C "15"
-    74.50   43.54   5.95x22.46 rect 0.00mm #e08a2e fill #e08a2e
-    74.50   40.04   5.95x3.50   6.5pt C "16"
-    66.00   66.50  17.00x3.50   7.0pt C "Scissor lift"
-    85.55   50.56   5.95x15.44 rect 0.00mm #3b6ea8 fill #3b6ea8
-    85.55   47.06   5.95x3.50   6.5pt C "11"
-    91.50   43.54   5.95x22.46 rect 0.00mm #e08a2e fill #e08a2e
-    91.50   40.04   5.95x3.50   6.5pt C "16"
-    83.00   66.50  17.00x3.50   7.0pt C "Pressure washer"
+    32.00   63.54  17.00x3.50   7.0pt C "Mini excavator"
+    51.55   35.95   5.95x27.09 rect 0.00mm #3b6ea8 fill #3b6ea8
+    51.55   32.45   5.95x3.50   6.5pt C "21"
+    57.50   44.98   5.95x18.06 rect 0.00mm #e08a2e fill #e08a2e
+    57.50   41.48   5.95x3.50   6.5pt C "14"
+    49.00   63.54  17.00x3.50   7.0pt C "Scaffold tower"
+    68.55   43.69   5.95x19.35 rect 0.00mm #3b6ea8 fill #3b6ea8
+    68.55   40.19   5.95x3.50   6.5pt C "15"
+    74.50   42.40   5.95x20.64 rect 0.00mm #e08a2e fill #e08a2e
+    74.50   38.90   5.95x3.50   6.5pt C "16"
+    66.00   63.54  17.00x3.50   7.0pt C "Scissor lift"
+    85.55   48.85   5.95x14.19 rect 0.00mm #3b6ea8 fill #3b6ea8
+    85.55   45.35   5.95x3.50   6.5pt C "11"
+    91.50   42.40   5.95x20.64 rect 0.00mm #e08a2e fill #e08a2e
+    91.50   38.90   5.95x3.50   6.5pt C "16"
+    83.00   63.54  17.00x3.50   7.0pt C "Pressure"
+    83.00   66.50  17.00x3.50   7.0pt C "washer"
    110.00   15.00  85.00x55.00 chart Bar of "amount" by "branch" and "item" ["Generator" #3b6ea8, "Mini excavator" #e08a2e, "Scaffold tower" #4c9a5b, "Scissor lift" #c44e52, "Pressure washer" #8172b2] [axis values stacked] title "amount by branch and item"
                                  "Annecy": 450.00 #3b6ea8, 337.50 #e08a2e, 262.50 #4c9a5b, 187.50 #c44e52, 112.50 #8172b2
                                  "Valence": 375.25 #3b6ea8, 488.00 #e08a2e, 112.75 #4c9a5b, 37.75 #c44e52, 450.25 #8172b2
@@ -126,37 +127,38 @@ page 1 (132 items)
     18.60   81.00   6.54x4.00   7.0pt L "North"
     28.14   81.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
     31.74   81.00   6.95x4.00   7.0pt L "South"
-    15.00  126.00  85.00x0.00  line 0.20mm #666666
-    22.90  100.13   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    15.00   97.23  17.00x3.50   6.5pt C "18"
-    22.90  108.55   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
-    15.00  105.65  17.00x3.50   6.5pt C "12"
-    15.00  126.50  17.00x3.50   7.0pt C "Generator"
-    23.50  100.73  17.00x7.02  line 0.50mm #3b6ea8
-    39.90  107.15   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    32.00  104.25  17.00x3.50   6.5pt C "13"
-    23.50  109.15  17.00x-19.65 line 0.50mm #e08a2e
+    15.00  123.04  85.00x0.00  line 0.20mm #666666
+    22.90   99.22   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    15.00   96.32  17.00x3.50   6.5pt C "18"
+    22.90  106.96   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    15.00  104.06  17.00x3.50   6.5pt C "12"
+    15.00  123.54  17.00x3.50   7.0pt C "Generator"
+    23.50   99.82  17.00x6.45  line 0.50mm #3b6ea8
+    39.90  105.67   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    32.00  102.77  17.00x3.50   6.5pt C "13"
+    23.50  107.56  17.00x-18.06 line 0.50mm #e08a2e
     39.90   88.90   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
     32.00   86.00  17.00x3.50   6.5pt C "26"
-    32.00  126.50  17.00x3.50   7.0pt C "Mini excavator"
-    40.50  107.75  17.00x-11.23 line 0.50mm #3b6ea8
-    56.90   95.92   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    49.00   93.02  17.00x3.50   6.5pt C "21"
-    40.50   89.50  17.00x16.85 line 0.50mm #e08a2e
-    56.90  105.75   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
-    49.00  102.85  17.00x3.50   6.5pt C "14"
-    49.00  126.50  17.00x3.50   7.0pt C "Scaffold tower"
-    57.50   96.52  17.00x8.42  line 0.50mm #3b6ea8
-    73.90  104.34   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    66.00  101.44  17.00x3.50   6.5pt C "15"
-    57.50  106.35  17.00x-2.81 line 0.50mm #e08a2e
-    73.90  102.94   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
-    66.00  100.04  17.00x3.50   6.5pt C "16"
-    66.00  126.50  17.00x3.50   7.0pt C "Scissor lift"
-    74.50  104.94  17.00x5.62  line 0.50mm #3b6ea8
-    90.90  109.96   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
-    83.00  107.06  17.00x3.50   6.5pt C "11"
-    74.50  103.54  17.00x0.00  line 0.50mm #e08a2e
-    90.90  102.94   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
-    83.00  100.04  17.00x3.50   6.5pt C "16"
-    83.00  126.50  17.00x3.50   7.0pt C "Pressure washer"
+    32.00  123.54  17.00x3.50   7.0pt C "Mini excavator"
+    40.50  106.27  17.00x-10.32 line 0.50mm #3b6ea8
+    56.90   95.35   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    49.00   92.45  17.00x3.50   6.5pt C "21"
+    40.50   89.50  17.00x15.48 line 0.50mm #e08a2e
+    56.90  104.38   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    49.00  101.48  17.00x3.50   6.5pt C "14"
+    49.00  123.54  17.00x3.50   7.0pt C "Scaffold tower"
+    57.50   95.95  17.00x7.74  line 0.50mm #3b6ea8
+    73.90  103.09   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    66.00  100.19  17.00x3.50   6.5pt C "15"
+    57.50  104.98  17.00x-2.58 line 0.50mm #e08a2e
+    73.90  101.80   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    66.00   98.90  17.00x3.50   6.5pt C "16"
+    66.00  123.54  17.00x3.50   7.0pt C "Scissor lift"
+    74.50  103.69  17.00x5.16  line 0.50mm #3b6ea8
+    90.90  108.25   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    83.00  105.35  17.00x3.50   6.5pt C "11"
+    74.50  102.40  17.00x0.00  line 0.50mm #e08a2e
+    90.90  101.80   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    83.00   98.90  17.00x3.50   6.5pt C "16"
+    83.00  123.54  17.00x3.50   7.0pt C "Pressure"
+    83.00  126.50  17.00x3.50   7.0pt C "washer"
