@@ -139,6 +139,8 @@ pub struct LocaleStyle {
     /// What a blank value is called where it names something: a chart's category or series, a
     /// cross-tab's heading, a slicer's line.
     pub blank: &'static str,
+    /// What a total is called where it heads one (the stacks' totals of a chart's data).
+    pub total: &'static str,
 }
 
 const NNBSP: char = '\u{202F}';
@@ -157,6 +159,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Target",
         chart_data: "Chart data",
         blank: "(blank)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "en-US",
@@ -170,6 +173,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Target",
         chart_data: "Chart data",
         blank: "(blank)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "en-GB",
@@ -183,6 +187,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Target",
         chart_data: "Chart data",
         blank: "(blank)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "fr",
@@ -196,6 +201,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Objectif",
         chart_data: "Données des graphiques",
         blank: "(vide)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -209,6 +215,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Objectif",
         chart_data: "Données des graphiques",
         blank: "(vide)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "de",
@@ -222,6 +229,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Ziel",
         chart_data: "Diagrammdaten",
         blank: "(leer)",
+        total: "Gesamt",
     },
     LocaleStyle {
         tag: "de-CH",
@@ -235,6 +243,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Ziel",
         chart_data: "Diagrammdaten",
         blank: "(leer)",
+        total: "Gesamt",
     },
     LocaleStyle {
         tag: "es",
@@ -248,6 +257,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Objetivo",
         chart_data: "Datos de los gráficos",
         blank: "(vacío)",
+        total: "Total",
     },
     LocaleStyle {
         tag: "it",
@@ -261,6 +271,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Obiettivo",
         chart_data: "Dati dei grafici",
         blank: "(vuoto)",
+        total: "Totale",
     },
     LocaleStyle {
         tag: "nl",
@@ -274,6 +285,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Doel",
         chart_data: "Grafiekgegevens",
         blank: "(leeg)",
+        total: "Totaal",
     },
     LocaleStyle {
         tag: "pt",
@@ -287,6 +299,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         target: "Meta",
         chart_data: "Dados dos gráficos",
         blank: "(vazio)",
+        total: "Total",
     },
 ];
 
@@ -318,6 +331,7 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     target: "Target",
     chart_data: "Chart data",
     blank: "(blank)",
+    total: "Total",
 };
 
 #[cfg(test)]

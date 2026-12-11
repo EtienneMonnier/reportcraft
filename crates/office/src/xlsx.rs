@@ -97,6 +97,8 @@ pub fn to_xlsx(doc: &Document, cancel: &Cancel) -> Result<Output> {
 struct ChartSheet {
     sheet: Worksheet,
     name: String,
+    /// The heading of a column of stack totals, in the report's language.
+    total: &'static str,
     /// The next table's first row, and how many charts were written.
     next: u32,
     charts: usize,
@@ -107,9 +109,10 @@ struct ChartSheet {
 impl ChartSheet {
     /// The sheet, named in the report's language (never as the report's sheet).
     fn new(report_sheet: &str, locale: &str) -> Self {
-        let word = reportcraft_model::locale_or_default(locale).chart_data;
+        let style = reportcraft_model::locale_or_default(locale);
+        let word = style.chart_data;
         let name = if word.eq_ignore_ascii_case(report_sheet) { format!("{word} 2") } else { word.to_owned() };
-        Self { sheet: Worksheet::new(), name, next: 0, charts: 0, widths: Vec::new() }
+        Self { sheet: Worksheet::new(), name, total: style.total, next: 0, charts: 0, widths: Vec::new() }
     }
 
     /// Writes the totals of the chart `frame` (`data`) below the previous chart's, and returns a
@@ -148,10 +151,27 @@ impl ChartSheet {
                 }
             }
         }
+        // Stacked bars with their values: each stack's total (its parts added up) in a column of its
+        // own, which a line with no stroke carries over the stack, as the layout writes it.
+        let stack_totals = (data.kind == ChartKind::Bar && data.stacked && !data.percent && data.values).then(|| column(data.series.len()));
+        if let Some(tc) = stack_totals {
+            self.text(header, tc, self.total, Some(&bold)).map_err(fail)?;
+            for (i, totals) in data.totals.iter().enumerate() {
+                let parts: Vec<f64> = totals.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+                if !parts.is_empty() {
+                    let r = header + 1 + u32::try_from(i).map_err(|_| too_large())?;
+                    self.sheet.write_number_with_format(r, tc, parts.iter().sum::<f64>(), &number).map_err(fail)?;
+                }
+            }
+        }
         let (first, last) = (header + 1, header + u32::try_from(data.categories.len()).map_err(|_| too_large())?);
         self.next = last + 2;
         self.charts += 1;
-        Ok(Some(native_chart(data, (&self.name, header, first, last), (frame.width_mm, frame.height_mm))))
+        let mut chart = native_chart(data, (&self.name, header, first, last), (frame.width_mm, frame.height_mm));
+        if let Some(tc) = stack_totals {
+            stack_total_line(&mut chart, data, (&self.name, header, first, last), tc);
+        }
+        Ok(Some(chart))
     }
 
     /// A text cell, its length counted for the column's width.
@@ -197,6 +217,8 @@ fn chart_colour(colour: &str) -> rust_xlsxwriter::Color {
 
 /// The light grey of a chart's gridlines, as the layout draws them.
 const GRIDLINE: u32 = 0x00d9_d9d9;
+/// A data label on a faded part of a stack (nearly white), as the layout writes it.
+const DARK_LABEL: u32 = 0x0033_3333;
 
 /// A native chart of `data`, whose totals are on the sheet `name`: headings on row `header`,
 /// categories from row `first` to row `last`. `size` is the chart's box in millimetres.
@@ -256,9 +278,14 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
                 label.set_num_format(code);
             }
             if data.stacked {
-                // White inside the parts; dark when the viewer's filter fades some, nearly white.
-                let colour = if parts.iter().all(|c| *c == base) { 0x00ff_ffff } else { 0x0033_3333 };
-                label.set_position(ChartDataLabelPosition::Center).set_font(ChartFont::new().set_size(7).set_color(colour));
+                // White inside the parts; dark on a part the viewer's filter fades, nearly white.
+                label.set_position(ChartDataLabelPosition::Center).set_font(ChartFont::new().set_size(7).set_color(0x00ff_ffff));
+                if parts.iter().any(|c| *c != base) {
+                    let mut dark = label.clone();
+                    dark.set_font(ChartFont::new().set_size(7).set_color(DARK_LABEL));
+                    let custom: Vec<ChartDataLabel> = parts.iter().map(|c| if *c == base { ChartDataLabel::new() } else { dark.clone() }).collect();
+                    series.set_custom_data_labels(&custom);
+                }
             }
             series.set_data_label(&label);
         }
@@ -294,6 +321,34 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
     }
     chart.set_width(px(width_mm).max(1)).set_height(px(height_mm).max(1));
     chart
+}
+
+/// Carries each stack's total (column `tc` of the chart's table) over its stack: a line with
+/// neither stroke nor markers, its values written above its points (under them for a stack with
+/// no part above zero), left out of the legend.
+fn stack_total_line(chart: &mut Chart, data: &ChartData, (name, header, first, last): (&str, u32, u32, u32), tc: u16) {
+    let mut line = Chart::new(ChartType::Line);
+    let mut label = ChartDataLabel::new();
+    label.show_value().set_position(ChartDataLabelPosition::Above).set_font(ChartFont::new().set_size(7));
+    if let Some(code) = data.format.as_ref().and_then(excel_format) {
+        label.set_num_format(code);
+    }
+    let series = line.add_series();
+    series
+        .set_categories((name, first, 0, last, 0))
+        .set_values((name, first, tc, last, tc))
+        .set_name((name, header, tc))
+        .set_format(ChartFormat::new().set_no_line())
+        .set_marker(ChartMarker::new().set_none())
+        .set_data_label(&label);
+    let below: Vec<bool> = data.totals.iter().map(|row| !row.iter().flatten().any(|v| *v > 0.0) && row.iter().flatten().any(|v| *v < 0.0)).collect();
+    if below.iter().any(|b| *b) {
+        let mut under = label.clone();
+        under.set_position(ChartDataLabelPosition::Below);
+        series.set_custom_data_labels(&below.iter().map(|b| if *b { under.clone() } else { ChartDataLabel::new() }).collect::<Vec<_>>());
+    }
+    chart.combine(&line);
+    chart.legend().delete_entries(&[data.series.len()]);
 }
 
 /// Gives the points of `series` whose colour isn't the series' own their colour (the parts a
