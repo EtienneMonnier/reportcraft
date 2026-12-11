@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=ReportCraft
+GenericName=Report Designer
+Comment=Design reports and dashboards from your data, then print or export them
+Exec=reportcraft %f
+TryExec=reportcraft
+Icon=io.github.etiennemonnier.reportcraft
+Terminal=false
+StartupNotify=true
+StartupWMClass=reportcraft
+Categories=Office;Database;
+MimeType=application/x-reportcraft-report+json;
+Keywords=report;invoice;label;dashboard;chart;database;sql;csv;pdf;

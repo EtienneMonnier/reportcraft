@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- ReportCraft app icon: original work, ReportCraft contributors (MIT OR Apache-2.0).
+       A report page with a heading, a caption and a bar chart on its baseline, on a rounded tile.
+       Rendered to PNG by packaging/icons.sh. -->
+  <title>ReportCraft</title>
+  <rect width="512" height="512" rx="112" fill="#1d6f8f"/>
+  <path d="M128 72 H308 L384 148 V440 H128 Z" fill="#ffffff" stroke="#ffffff" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M308 72 V148 H384 Z" fill="#a9d3e2" stroke="#a9d3e2" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="160" y="108" width="124" height="22" rx="7" fill="#1d6f8f"/>
+  <rect x="160" y="146" width="88" height="12" rx="6" fill="#9db6c2"/>
+  <rect x="152" y="320" width="40" height="80" rx="6" fill="#4b9fbd"/>
+  <rect x="208" y="262" width="40" height="138" rx="6" fill="#4b9fbd"/>
+  <rect x="264" y="292" width="40" height="108" rx="6" fill="#4b9fbd"/>
+  <rect x="320" y="206" width="40" height="194" rx="6" fill="#f09a35"/>
+  <rect x="144" y="404" width="224" height="8" rx="4" fill="#1d6f8f"/>
+</svg>

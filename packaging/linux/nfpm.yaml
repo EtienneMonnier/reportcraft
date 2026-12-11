@@ -1,0 +1,75 @@
+# .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages the
+# file tree, writes its path for ${STAGE} and the glibc floor for ${GLIBC_FLOOR} into a copy of
+# this file (nfpm doesn't expand env vars in `src`) and exports VERSION and NFPM_ARCH.
+#
+# Adapted from storytold/gridcraft packaging/linux/nfpm.yaml at
+# 03dafaa5efd2a06a7d987f394dcdf5b35adc4fe1 (Copyright (c) 2026 ArtCraft Team and the GridCraft
+# contributors, MIT OR Apache-2.0). Changed: ReportCraft's names and description, no nightly
+# channel, the glibc floor as a placeholder, CUPS client tools recommended for printing.
+name: reportcraft
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+# semver: 0.2.0-rc.1 becomes 0.2.0~rc.1 in deb/rpm, so pre-releases sort before the release.
+version_schema: semver
+release: 1
+section: misc
+priority: optional
+maintainer: ${REPORTCRAFT_MAINTAINER}
+vendor: ReportCraft contributors
+homepage: https://github.com/EtienneMonnier/reportcraft
+license: MIT OR Apache-2.0
+description: |-
+  Open-source, native reporting tool. Designs paginated reports (lists,
+  invoices, labels, grouped totals) and dashboards over CSV files, SQLite,
+  PostgreSQL and SQL Server data, and exports them to PDF, HTML, XLSX and DOCX.
+  Includes reportcraft-cli, a headless renderer, command runner and MCP server.
+
+# The binaries link only glibc and libgcc_s directly. Windowing (X11/Wayland, xkbcommon) and the
+# GPU (Vulkan, EGL/GL) are loaded at runtime, so they are dependencies/recommendations here
+# rather than ELF NEEDED entries. Printing runs the CUPS client tools (lp, lpstat).
+overrides:
+  deb:
+    depends:
+      - libc6 (>= ${GLIBC_FLOOR})
+      - libgcc-s1
+      - libxkbcommon0
+      - libvulkan1 | libegl1
+    recommends:
+      - libwayland-client0
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxrandr2
+      - mesa-vulkan-drivers
+      - xdg-desktop-portal
+      - cups-client
+  rpm:
+    depends:
+      - libxkbcommon
+      - (vulkan-loader or libglvnd-egl)
+    recommends:
+      - libwayland-client
+      - libX11
+      - libXcursor
+      - libXi
+      - libXrandr
+      - mesa-vulkan-drivers
+      - xdg-desktop-portal
+      - cups-client
+
+contents:
+  - src: ${STAGE}/usr/bin/reportcraft
+    dst: /usr/bin/reportcraft
+    file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/bin/reportcraft-cli
+    dst: /usr/bin/reportcraft-cli
+    file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/share/
+    dst: /usr/share/
+    type: tree
+
+scripts:
+  postinstall: packaging/linux/postinst.sh
+  postremove: packaging/linux/postinst.sh

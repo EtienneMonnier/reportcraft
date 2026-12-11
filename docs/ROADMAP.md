@@ -298,5 +298,25 @@ departures, each its own PR.
       accessibility role and name (rules 14 and 21)
 - [ ] The French catalog `i18n/fr.tsv` moves to storytold/craft-i18n (rule 16)
 
+## R7 — Releases and packaging (owner: maintainers)
+Published builds of ReportCraft, so the suite's launcher can list it as a community app. Release
+assets are named `reportcraft-<version>-<os>-<arch>.<ext>`, with a `SHA256SUMS.txt`; the shared
+release workflow (storytold/craft-common-actions, `release.yml`) builds them through the scripts
+in `packaging/`.
+- [x] Linux packaging: `packaging/env.sh`, `packaging/linux/package.sh` (tar.gz, deb and rpm
+      through nfpm, AppImage), the desktop entry, AppStream metadata and file type
+      (`io.github.etiennemonnier.reportcraft`, reports `*.rcr.json`), the Flatpak bundle the
+      shared workflow builds from the tarball, and an original app icon (`assets/app-icon/`)
+  - [ ] The deb, rpm, AppImage and Flatpak built and installed once (a dry run of the release
+        workflow): only the tar.gz has been built so far
+  - [ ] The designer's window names itself by the app id (`with_app_id`), so desktops match it
+        without `StartupWMClass`
+- [ ] Windows: an MSI and a portable zip (`packaging/windows/package.ps1`, WiX), the `.ico`
+- [ ] macOS: an app bundle and disk image (`packaging/macos/package.sh`, `verify.sh`); unsigned
+      until there is an Apple team, and the launcher installs no macOS app without one
+- [ ] `.github/workflows/release.yml` calling the shared workflow, in its own `ci:` PR (rule 17)
+- [ ] First release (the version and its platforms are the maintainer's decision)
+- [ ] An entry in storytold/craft-launcher-assets (`catalog.toml`, `kind = "community"`)
+
 ## Order and dependencies
 R1.1 → R1.2 → R1.5; R1.7 after R1.1; R1.8 before R1.5. R2.1 before R2.6/R2.7; R2.2 before R2.10; R2.13 early, before layout grows (R2.3, R2.9). R3.1 needs R2.6 (shared fonts). R4 and R5 after R3.1.

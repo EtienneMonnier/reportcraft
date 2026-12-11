@@ -6,6 +6,10 @@ See LICENSE-MIT and LICENSE-APACHE. Third-party assets are listed in ATTRIBUTION
 
 Third-party material
 
+The packaging scripts in packaging/ are adapted from GridCraft (https://github.com/storytold/gridcraft),
+Copyright (c) 2026 ArtCraft Team and the GridCraft contributors, under the MIT License or the
+Apache License, Version 2.0; ATTRIBUTION.md lists the files and the commit.
+
 The designer (apps/reportcraft) embeds three fonts through egui's default fonts
 (epaint_default_fonts), each under its own licence, reproduced below:
 - Ubuntu-Light.ttf, the interface font: Copyright 2011 Canonical Ltd., Ubuntu Font Licence 1.0.

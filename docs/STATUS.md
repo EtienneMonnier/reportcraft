@@ -498,8 +498,13 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
+- Linux packages (`packaging/linux/package.sh`): a tar.gz with both programs, the desktop entry,
+  AppStream metadata, the report file type (`*.rcr.json`) and the app icon; deb and rpm through
+  nfpm, an AppImage and a Flatpak bundle from the same tree, named
+  `reportcraft-<version>-linux-<arch>.<ext>`. No release is published yet (R7).
 - CLI and MCP server reaching every command. 459 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
 - Not yet built or tested on Windows, macOS, BSD or wasm.
+- The deb, rpm, AppImage and Flatpak have not been built here yet: only the tar.gz (R7).

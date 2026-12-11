@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ReportCraft's own file type: a report definition (JSON, *.rcr.json), opened by the designer. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-reportcraft-report+json">
+    <comment>ReportCraft report</comment>
+    <sub-class-of type="application/json"/>
+    <generic-icon name="x-office-document"/>
+    <glob pattern="*.rcr.json" weight="60"/>
+  </mime-type>
+</mime-info>

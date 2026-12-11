@@ -2388,3 +2388,30 @@ answers.
   back to the last clicked element rather than pointing at the wrong ones; moves of the selection
   re-select the same elements.
 - Next: align and distribute (they are `report.setElements` too), copy and paste of several.
+
+## Linux packaging (R7)
+- **The suite's layout**: `packaging/env.sh` and `packaging/linux/` follow storytold/gridcraft's
+  (same licence; source and commit in `ATTRIBUTION.md`), because the shared release workflow
+  (storytold/craft-common-actions, `release.yml`) calls these scripts by path and reads the
+  `REPORTCRAFT_` prefix from the `VERSION` line of `env.sh`. GridCraft's nightly channel is left
+  out: ReportCraft has none.
+- **One tarball, both programs**: `reportcraft-<version>-linux-<arch>.tar.gz` holds `bin/reportcraft`
+  and `bin/reportcraft-cli`, as the launcher and the workflow's Flatpak and Arch jobs expect one
+  app tarball per architecture (a `-cli-` tarball is skipped by them).
+- **App id** `io.github.etiennemonnier.reportcraft`: community apps are named after their own
+  repository, not the suite's `ai.storyteller.*`. The designer's window still calls itself
+  `reportcraft`, so the desktop entry says `StartupWMClass=reportcraft`; giving the window the app
+  id is a code change of its own (R7).
+- **A file type**: reports (`*.rcr.json`) get `application/x-reportcraft-report+json`, a kind of
+  JSON, so a file manager opens them in the designer (`Exec=reportcraft %f`: it takes one report).
+- **Dependencies**: the binaries link only glibc and libgcc_s; windowing, the GPU and the CUPS
+  client tools (printing) are loaded or run at runtime, so the deb and rpm declare them as
+  dependencies or recommendations. The glibc floor is written into `nfpm.yaml` by `package.sh`
+  (`GLIBC_FLOOR`, 2.35 for the Ubuntu 22.04 build host, 2.39 for the workflow's riscv64 job).
+- **Flatpak**: the shared workflow builds a bundle from the tarball on every run, with no input to
+  turn it off, so `packaging/linux/flatpak-bundle.sh` is needed for any release. The sandbox gets
+  the network (PostgreSQL, SQL Server), the keychain (`org.freedesktop.secrets`, saved
+  connections' passwords), CUPS (printing), Documents and Downloads; not the home folder.
+- **Icon**: an original drawing (a report page with a heading and a bar chart, `assets/app-icon/`),
+  hand-written SVG rendered by `packaging/icons.sh`; the PNGs are committed so packaging needs
+  no renderer.

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata (software centres). Template: package.sh substitutes @VERSION@ and @DATE@
+     from Cargo.toml and the build date. Shape adapted from storytold/gridcraft (see
+     ATTRIBUTION.md); the text is ReportCraft's own. -->
+<component type="desktop-application">
+  <id>io.github.etiennemonnier.reportcraft</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>ReportCraft</name>
+  <summary>Design reports and dashboards from your data</summary>
+  <developer id="io.github.etiennemonnier">
+    <name>ReportCraft contributors</name>
+  </developer>
+  <description>
+    <p>
+      ReportCraft is an open-source, native reporting tool. It lays out paginated reports, such as
+      lists, invoices, labels and grouped totals, and dashboards with charts, cross-tabs and KPI
+      tiles, over CSV files and SQLite, PostgreSQL or SQL Server databases.
+    </p>
+    <p>
+      Reports print directly or export to PDF, HTML, XLSX and DOCX. Database access is read-only,
+      and saved connections keep their passwords in the system keychain.
+    </p>
+    <p>
+      Every action is a command that the included reportcraft-cli tool and AI agents (over MCP)
+      can run too, so reports can be rendered and checked without opening a window.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.etiennemonnier.reportcraft.desktop</launchable>
+  <icon type="stock">io.github.etiennemonnier.reportcraft</icon>
+  <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, the release build host). -->
+  <url type="homepage">https://github.com/EtienneMonnier/reportcraft</url>
+  <url type="bugtracker">https://github.com/EtienneMonnier/reportcraft/issues</url>
+  <url type="help">https://github.com/EtienneMonnier/reportcraft</url>
+  <categories>
+    <category>Office</category>
+    <category>Database</category>
+  </categories>
+  <keywords>
+    <keyword>report</keyword>
+    <keyword>invoice</keyword>
+    <keyword>label</keyword>
+    <keyword>dashboard</keyword>
+    <keyword>database</keyword>
+  </keywords>
+  <!-- The app icon's tile colour (#1d6f8f), lighter for light themes. -->
+  <branding>
+    <color type="primary" scheme_preference="light">#a9d3e2</color>
+    <color type="primary" scheme_preference="dark">#1d6f8f</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">760</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>reportcraft</binary>
+    <binary>reportcraft-cli</binary>
+    <mediatype>application/x-reportcraft-report+json</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
