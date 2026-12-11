@@ -404,6 +404,17 @@ fn run_paged<'a>(report: &'a Report, rows: &'a RowSet, ctx: &Context<'a>) -> Res
     Ok(w)
 }
 
+/// A formula's result as a finite number: a number, or text that reads as one (a parameter
+/// passed without being declared); `None` for anything else.
+fn number_of(v: &reportcraft_expr::Val) -> Option<f64> {
+    match v {
+        reportcraft_expr::Val::Number(n) => Some(*n),
+        reportcraft_expr::Val::Text(t) => t.trim().parse().ok(),
+        _ => None,
+    }
+    .filter(|n: &f64| n.is_finite())
+}
+
 /// Whether a formula of the report's bands (elements and conditions) shows `TOTALPAGES()`.
 fn uses_total_pages(report: &Report) -> bool {
     let uses = |f: &String| reportcraft_expr::parse(f).is_ok_and(|e| e.uses_total_pages());
@@ -1693,8 +1704,13 @@ impl<'a> Writer<'a> {
                 self.page.items.extend(items);
                 continue;
             }
-            if let Content::Kpi { .. } = &el.content {
-                let items = kpi::draw(el, self.rows, scope.group.unwrap_or(scope.rows), (x, y, width), &self.locale);
+            if let Content::Kpi { target, .. } = &el.content {
+                let target = match target {
+                    Some(reportcraft_model::Target::Value(t)) => Some(*t),
+                    Some(reportcraft_model::Target::Formula(f)) => self.value_of(f, scope).and_then(|v| number_of(&v)),
+                    None => None,
+                };
+                let items = kpi::draw(el, (self.rows, scope.group.unwrap_or(scope.rows)), target, (x, y, width), &self.locale);
                 self.page.items.extend(items);
                 continue;
             }
@@ -3677,7 +3693,13 @@ mod tests {
         let tile = |function, label: Option<&str>, target: Option<f64>, lower_is_better| Element {
             width_mm: 60.0,
             height_mm: 25.0,
-            ..el(Content::Kpi { value: "amount".into(), function, label: label.map(str::to_owned), target, lower_is_better })
+            ..el(Content::Kpi {
+                value: "amount".into(),
+                function,
+                label: label.map(str::to_owned),
+                target: target.map(reportcraft_model::Target::Value),
+                lower_is_better,
+            })
         };
         let mut r = Report::new("t");
         r.report_footer = Band { height_mm: 25.0, elements: vec![tile(AggregateFn::Sum, Some("Revenue"), Some(20.0), false)], ..Band::default() };
@@ -3722,6 +3744,53 @@ mod tests {
         });
         let totals: Vec<String> = items(&r).iter().filter(|i| i.style.bold).map(|i| i.text.clone()).collect();
         assert_eq!(totals, ["12.50", "5"]);
+    }
+
+    #[test]
+    fn a_kpi_target_formula_is_worked_out_for_each_band_it_totals() {
+        use reportcraft_model::{ParamType, Parameter, Target};
+        let tile = |target: &str| Element {
+            width_mm: 60.0,
+            height_mm: 25.0,
+            ..el(Content::Kpi {
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                label: Some("Revenue".into()),
+                target: Some(Target::Formula(target.into())),
+                lower_is_better: false,
+            })
+        };
+        let footers = |r: &Report, params: &Params| -> Vec<(String, Option<reportcraft_model::Color>)> {
+            let doc = layout(r, &rows(), params).unwrap();
+            doc.pages.into_iter().flat_map(|p| p.items).filter(|i| i.text.starts_with("Target")).map(|i| (i.text, i.style.color)).collect()
+        };
+        // In each branch's footer, a target of 4 per rental there: Lyon 12.5 of 8, Paris 5 of 4.
+        let mut r = Report::new("t");
+        r.groups.push(Group {
+            field: "branch".into(),
+            keep_together: false,
+            repeat_header: false,
+            page_break_before: false,
+            header: Band::default(),
+            footer: Band { height_mm: 25.0, elements: vec![tile("COUNT([amount]) * 4")], ..Band::default() },
+            restart_page_numbers: false,
+            min_rows: None,
+        });
+        let good = Some(kpi::GOOD);
+        assert_eq!(footers(&r, &Params::new()), [("Target 8 · 156%".to_owned(), good), ("Target 4 · 125%".to_owned(), good)]);
+        // A parameter: its default, or the value passed; one passed undeclared reads as a number too.
+        r.groups.clear();
+        r.parameters.push(Parameter { kind: ParamType::Number, ..Parameter::text("goal", "Goal", Some("30".into())) });
+        r.report_footer = Band { height_mm: 25.0, elements: vec![tile(r#"PARAM("goal")"#)], ..Band::default() };
+        assert_eq!(footers(&r, &Params::new()), [("Target 30 · 58%".to_owned(), Some(kpi::BAD))]);
+        assert_eq!(footers(&r, &Params::from([("goal".to_owned(), "15".to_owned())])), [("Target 15 · 117%".to_owned(), good)]);
+        r.parameters.clear();
+        assert_eq!(footers(&r, &Params::from([("goal".to_owned(), " 17.5 ".to_owned())])), [("Target 17.50 · 100%".to_owned(), good)]);
+        // A formula that gives no number: no target, no colour.
+        r.report_footer.elements = vec![tile(r#""a lot""#)];
+        let doc = layout(&r, &rows(), &Params::new()).unwrap();
+        let drawn: Vec<&Item> = doc.pages.iter().flat_map(|p| &p.items).collect();
+        assert!(drawn.iter().all(|i| !i.text.starts_with("Target")) && drawn.iter().all(|i| i.style.color != Some(kpi::BAD)), "{drawn:?}");
     }
 
     #[test]

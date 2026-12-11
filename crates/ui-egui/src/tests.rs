@@ -803,6 +803,31 @@ fn a_kpi_tile_is_inserted_named_and_drawn() {
 }
 
 #[test]
+fn a_kpi_target_is_a_number_or_a_formula_from_the_panel() {
+    use reportcraft_model::Target;
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("KPI tile");
+    d.sync_draft();
+    // No target: the choice says so, and nothing about lower being better.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "target") && !panel.iter().any(|t| t == "lower is better"), "{panel:?}");
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the tile is selected") };
+    let Content::Kpi { target, .. } = &mut el.content else { panic!("a tile") };
+    *target = Some(Target::Formula("SUM([days]) * 1.1".into()));
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    // A formula, written in its field; the preview shows the target it works out.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "formula") && panel.iter().any(|t| t == "SUM([days]) * 1.1"), "{panel:?}");
+    assert!(panel.iter().any(|t| t == "lower is better"), "{panel:?}");
+    d.refresh_preview();
+    let doc = d.preview.document.clone().unwrap_or_else(|| panic!("no preview: {:?}", d.preview.error));
+    assert!(doc.pages.iter().flat_map(|p| &p.items).any(|i| i.text.starts_with("Target ") && i.text.ends_with(" · 91%")), "{doc:?}");
+}
+
+#[test]
 fn clicking_a_chart_category_filters_the_preview() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

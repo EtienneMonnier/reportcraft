@@ -1,0 +1,27 @@
+document "KPI targets" 210.00x297.00mm, 1 page(s)
+page 1 (15 items)
+    15.00   16.00  60.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   18.00  56.00x3.81   9.0pt L "Revenue"
+          colour #555b66 on -
+    17.00   21.81  56.00x12.38 29.2ptBL "6,084\u{a0}€"
+          colour #c62828 on -
+    17.00   34.19  56.00x3.81   9.0pt L "Target 9,000\u{a0}€ · 68%"
+          colour #c62828 on -
+    80.00   16.00  60.00x24.00 rect 0.30mm #d0d4da fill none
+    82.00   18.00  56.00x3.81   9.0pt L "Revenue, no target yet"
+          colour #555b66 on -
+    82.00   21.81  56.00x16.19 38.2ptBL "6,084\u{a0}€"
+    15.00   43.00  60.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   45.00  56.00x3.81   9.0pt L "Region"
+          colour #555b66 on -
+    17.00   48.81  56.00x12.38 29.2ptBL "2,928\u{a0}€"
+          colour #c62828 on -
+    17.00   61.19  56.00x3.81   9.0pt L "Target 3,000\u{a0}€ · 98%"
+          colour #c62828 on -
+    15.00   70.00  60.00x24.00 rect 0.30mm #d0d4da fill none
+    17.00   72.00  56.00x3.81   9.0pt L "Region"
+          colour #555b66 on -
+    17.00   75.81  56.00x12.38 29.2ptBL "3,156\u{a0}€"
+          colour #2e7d32 on -
+    17.00   88.19  56.00x3.81   9.0pt L "Target 3,000\u{a0}€ · 105%"
+          colour #2e7d32 on -

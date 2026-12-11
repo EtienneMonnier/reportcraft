@@ -651,7 +651,7 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        target: Option<f64>,
+        target: Option<Target>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         lower_is_better: bool,
     },
@@ -752,6 +752,16 @@ pub enum LegendPosition {
     /// No legend.
     #[serde(rename = "none")]
     Hidden,
+}
+
+/// A KPI tile's target: a number (`1000`), or a formula (`"SUM([budget])"`, `"PARAM(\"goal\")"`,
+/// `"[last_year] * 1.1"`) worked out over the rows the tile totals, as a formula element in its
+/// band would be. A formula whose result isn't a number gives the tile no target.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Target {
+    Value(f64),
+    Formula(String),
 }
 
 /// A value a chart totals beside its own, with its own function and format: the line drawn
@@ -1070,8 +1080,14 @@ impl Report {
                     return Err(Error::Invalid(format!("{name}: a slicer's caption is at most {MAX_KPI_LABEL} characters")));
                 }
                 if let Content::Kpi { target, label, .. } = &el.content {
-                    if target.is_some_and(|t| !t.is_finite()) {
-                        return Err(Error::Invalid(format!("{name}: a KPI tile's target must be a number")));
+                    match target {
+                        Some(Target::Value(t)) if !t.is_finite() => {
+                            return Err(Error::Invalid(format!("{name}: a KPI tile's target must be a number")));
+                        }
+                        Some(Target::Formula(f)) => {
+                            reportcraft_expr::parse(f).map_err(|e| Error::Invalid(format!("{name}: KPI target `{f}`: {e}")))?;
+                        }
+                        _ => {}
                     }
                     if label.as_ref().is_some_and(|l| l.chars().count() > MAX_KPI_LABEL) {
                         return Err(Error::Invalid(format!("{name}: a KPI tile's caption is at most {MAX_KPI_LABEL} characters")));
@@ -1272,7 +1288,7 @@ fn check_chart_values(
 }
 
 /// A KPI tile's field: known, and a number unless it is counted.
-fn check_kpi(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
+fn check_kpi_value(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = check_chart(at, &[value], columns, no_rows).into_iter().take(1).collect();
     let column = columns.and_then(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(value)));
     if function != AggregateFn::Count && column.is_some_and(|c| matches!(c.field_type, FieldType::Text | FieldType::Bool)) {
@@ -1435,7 +1451,9 @@ impl Report {
                         out.extend(check_chart(&at, &fields, columns, no_rows));
                         out.extend(check_chart_values(&at, *chart, series.as_deref(), (more_values, line.as_deref(), x.as_deref())));
                     }
-                    Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
+                    Content::Kpi { value, function, target, .. } => {
+                        out.extend(self.check_kpi(&at, (value, *function, target.as_ref()), columns, no_rows))
+                    }
                     Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
                     Content::Crosstab { rows, columns: across, value, .. } => {
                         out.extend(check_chart(&at, &[rows, across], columns, no_rows));
@@ -1569,6 +1587,21 @@ impl Report {
 
     /// A formula's fields against the data, its parameters against the declarations; `no_rows`
     /// in a band that totals no rows (the page header).
+    /// A KPI tile's value against the data, and its target formula as a formula of its band.
+    fn check_kpi(
+        &self,
+        at: &str,
+        (value, function, target): (&String, AggregateFn, Option<&Target>),
+        columns: Option<&[Column]>,
+        no_rows: bool,
+    ) -> Vec<Diagnostic> {
+        let mut out = check_kpi_value(at, value, function, columns, no_rows);
+        if let Some(Target::Formula(f)) = target {
+            out.extend(self.check_formula(&format!("{at}.target"), f, columns, no_rows));
+        }
+        out
+    }
+
     fn check_formula(&self, at: &str, expression: &str, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         let expr = match reportcraft_expr::parse(expression) {
@@ -2523,7 +2556,13 @@ mod tests {
         let tile: Content = serde_json::from_str(r#"{"kind": "kpi", "value": "amount", "target": 1000}"#).unwrap();
         assert_eq!(
             tile,
-            Content::Kpi { value: "amount".into(), function: AggregateFn::Sum, label: None, target: Some(1000.0), lower_is_better: false }
+            Content::Kpi {
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                label: None,
+                target: Some(Target::Value(1000.0)),
+                lower_is_better: false
+            }
         );
         assert!(!serde_json::to_string(&tile).unwrap().contains("lower_is_better"), "left out when false");
         let el = |content: Content| Element {
@@ -2560,10 +2599,29 @@ mod tests {
             value: "amount".into(),
             function: AggregateFn::Sum,
             label: None,
-            target: Some(f64::NAN),
+            target: Some(Target::Value(f64::NAN)),
             lower_is_better: false,
         })];
         assert!(r.validate().unwrap_err().to_string().contains("target"));
+        // A target formula: read from a string, checked as a formula of the band.
+        let tile = |target: &str| -> Content {
+            serde_json::from_str(&format!(r#"{{"kind": "kpi", "value": "amount", "target": {target}}}"#)).unwrap_or_else(|e| panic!("{e}"))
+        };
+        let goal = tile(r#""SUM([amount]) * 1.1""#);
+        assert!(matches!(&goal, Content::Kpi { target: Some(Target::Formula(f)), .. } if f == "SUM([amount]) * 1.1"), "{goal:?}");
+        assert!(serde_json::to_string(&goal).unwrap().contains(r#""target":"SUM([amount]) * 1.1""#));
+        r.report_footer.elements = vec![el(goal)];
+        assert!(r.validate().is_ok() && r.check(Some(&columns)).is_empty(), "{:?}", r.check(Some(&columns)));
+        r.report_footer.elements = vec![el(tile(r#""SUM([budget])""#))];
+        let unknown = r.check(Some(&columns));
+        assert!(
+            unknown.len() == 1 && unknown[0].location.ends_with(".target") && unknown[0].message.contains("unknown field `budget`"),
+            "{unknown:?}"
+        );
+        r.report_footer.elements = vec![el(tile(r#""PARAM(\"goal\")""#))];
+        assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Warning && d.message.contains("parameter `goal` is not declared")));
+        r.report_footer.elements = vec![el(tile(r#""SUM([amount]""#))];
+        assert!(r.validate().unwrap_err().to_string().contains("KPI target"));
         r.report_footer.elements = vec![el(Content::Kpi {
             value: "amount".into(),
             function: AggregateFn::Sum,
