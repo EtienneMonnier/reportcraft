@@ -195,7 +195,8 @@ Anything marked **decision** waits for a maintainer.
   - [ ] Keep the history with the file (today it lasts for the session)
 - [x] R3.5 Interface translations through craft-i18n (#19)
   - [ ] Move `i18n/fr.tsv` to craft-i18n (`locales/fr/reportcraft.tsv`, with its `tools/sync_app.py`) and add other languages there
-  - [ ] Remember the chosen language (craft-settings) and offer right-to-left languages once the layout mirrors
+  - [x] Remember the chosen language (craft-settings, beside the saved connections); View ▸ Language offers the system's (#19)
+  - [ ] Offer right-to-left languages once the layout mirrors
   - [ ] Translate engine messages (errors and diagnostics are English today)
 
 ## R4 — Formats and migration (owner: open)

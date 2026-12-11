@@ -1515,3 +1515,26 @@ fn an_element_clicked_on_the_canvas_then_moved_with_the_arrows() {
     }
     assert_eq!(d.session().report.detail.elements.get(last).map(|e| e.x_mm), Some(el.x_mm - 1.5));
 }
+
+#[test]
+fn the_language_chosen_in_the_view_menu_is_kept_for_the_next_start() {
+    let mut settings = reportcraft_connections::Connections::in_memory();
+    assert!(settings.set_language(Some("de")).is_ok());
+    let mut d = Designer::new(Session::with_saved_connections(settings), Box::new(NoDialogs));
+    // At start, the one chosen last time.
+    d.use_saved_language();
+    assert_eq!(d.saved_language.as_deref(), Some("de"));
+    // Chosen from the menu: kept in the settings at once.
+    d.choose_language(Some("fr"));
+    assert_eq!(d.session().saved_language().as_deref(), Some("fr"));
+    assert_eq!(d.saved_language.as_deref(), Some("fr"));
+    // Back to the system's: nothing kept.
+    d.choose_language(None);
+    assert_eq!(d.session().saved_language(), None);
+    assert_eq!(d.saved_language, None);
+    // A code the settings refuse says why and changes nothing.
+    d.choose_language(Some("fr\nx = 1"));
+    assert!(d.status().contains("not a language code"), "{}", d.status());
+    assert_eq!(d.session().saved_language(), None);
+    crate::set_language("en");
+}

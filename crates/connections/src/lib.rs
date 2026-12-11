@@ -137,6 +137,10 @@ impl Connection {
 #[serde(default)]
 pub struct Prefs {
     pub connections: Vec<Connection>,
+    /// The designer's interface language as last chosen (`fr`, `de`…); empty for the system's.
+    /// Always written: craft-settings merges into the file, so a key left out would keep its
+    /// old value.
+    pub language: String,
 }
 
 impl Settings for Prefs {
@@ -286,6 +290,24 @@ impl Connections {
         Ok(true)
     }
 
+    /// The interface language last chosen in the designer, if any. The settings file is the
+    /// application's one: the connections and this preference share it.
+    pub fn language(&self) -> Option<&str> {
+        Some(self.store.get().language.as_str()).filter(|l| !l.is_empty())
+    }
+
+    /// Remembers the interface language (`None`: follow the system's). The file is written at once.
+    pub fn set_language(&mut self, code: Option<&str>) -> Result<()> {
+        if let Some(code) = code
+            && (code.is_empty() || code.len() > 16 || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        {
+            return Err(Error::Invalid(format!("`{}` is not a language code (fr, de, pt-br…)", code.chars().take(32).collect::<String>())));
+        }
+        let code = code.unwrap_or_default().to_owned();
+        self.store.update(|prefs| prefs.language = code);
+        self.flush()
+    }
+
     fn flush(&mut self) -> Result<()> {
         self.store.flush().map_err(|e| Error::Io(format!("saving the settings: {e}")))
     }
@@ -392,6 +414,25 @@ mod tests {
         assert!(again.delete("prod").unwrap());
         assert!(!again.delete("prod").unwrap());
         assert_eq!(again.list().len(), 1);
+    }
+
+    #[test]
+    fn the_interface_language_is_kept_beside_the_connections() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || Connections::open(Location::Dir(dir.path().to_owned()), Box::<MemorySecrets>::default());
+        let mut c = open();
+        assert_eq!(c.language(), None);
+        c.save(pg("prod"), None).unwrap();
+        c.set_language(Some("fr")).unwrap();
+        assert!(c.set_language(Some("fr\nx = 1")).is_err(), "not a language code");
+        assert!(c.set_language(Some("")).is_err());
+        // Saving a connection keeps the language, and both come back from the file.
+        c.save(pg("test"), None).unwrap();
+        let mut again = open();
+        assert_eq!((again.language(), again.list().len()), (Some("fr"), 2));
+        again.set_language(None).unwrap();
+        assert_eq!(open().language(), None);
+        assert_eq!(open().list().len(), 2);
     }
 
     #[test]

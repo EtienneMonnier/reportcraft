@@ -2323,3 +2323,19 @@ answers.
   key makes a step per repeat (the history keeps 100). A press that moves nothing is no step.
 - Ctrl, Alt or Cmd with an arrow is left to the window, and the arrows belong to a text box that
   has the keyboard (the same rule as Delete and Ctrl+Z).
+
+## The designer remembers its language (R3.5)
+- **Where**: the `language` key of ReportCraft's settings file (`reportcraft/config.toml`,
+  craft-settings), in the same `Prefs` as the saved connections: the application has one
+  settings file, and one struct describing it keeps its keys in one place. The engine reaches it
+  through `Session::saved_language` / `save_language`, so tests use in-memory settings as they do
+  for connections.
+- **Always written**, empty for the system's language: craft-settings merges its values into the
+  file to keep comments and unknown keys, so a key left out (`skip_serializing_if`) would keep its
+  old value and "back to the system's" would never stick (a test caught it).
+- **Which wins at start**: `--lang`, else the saved choice, else the system's. Only a choice made in
+  View ▸ Language is saved, never `--lang` (a one-off). The menu offers "The system's language"
+  to forget the choice. The language is set before the designer opens its first report, so its
+  first status messages are in it.
+- Codes are checked before they are written (letters, digits, `-`, `_`, at most 16): the file is
+  TOML and the code ends up in it.
