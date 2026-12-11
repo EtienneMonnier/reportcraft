@@ -63,7 +63,11 @@ fn rentals() -> Report {
     r.report_header = Band {
         height_mm: 14.0,
         elements: vec![
-            text(0.0, 120.0, Content::Text { text: "Rentals by branch".into() }, TextStyle { size_pt: 16.0, bold: true, ..plain }),
+            // 16 pt needs about 7 mm with its descenders: a box of 5 mm would clip the "y".
+            Element {
+                height_mm: 7.5,
+                ..text(0.0, 120.0, Content::Text { text: "Rentals by branch".into() }, TextStyle { size_pt: 16.0, bold: true, ..plain })
+            },
             Element { y_mm: 8.0, ..text(0.0, 120.0, Content::Parameter { name: "period".into() }, plain) },
         ],
         page_break_before_if: None,
