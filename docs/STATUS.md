@@ -198,8 +198,13 @@
   widens its canvas to the elements placed past the paper.
 - Cross-tabs (`"kind": "crosstab"`): one line per value of a field, one column per value of
   another (ascending, at most 40 columns), each cell a field totalled over its rows, totals on the
-  right and at the bottom, in the element's format; cells stay numbers in XLSX. They fit their
-  element's height: lines that don't fit are summed up in a "… N more" line.
+  right and at the bottom, in the element's format; cells stay numbers in XLSX. With "can grow"
+  (`can_grow`, ticked for the cross-tabs the designer inserts) they show every line, up to
+  10,000, past their box: on the next pages or columns under their column headings again, each
+  part framed, the totals line with the last line (never alone), and what lies below them in
+  their band follows their end, as below a subreport. Otherwise, and in page headers and
+  footers, they fit their element's height: lines that don't fit are summed up in a "… +N" line.
+  Their "Total" is the report language's ("Gesamt", "Totaal", "Totale").
 - Lines (horizontal, vertical, diagonal) and rectangles (border, fill) in any band, drawn as SVG in
   the HTML output; colours are `#rgb`/`#rrggbb` only.
 - Pages: A3, A4, A5, Letter, Legal or custom sizes, portrait or landscape, 1 to 16 columns with a
@@ -452,7 +457,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 421 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 38 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 424 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 39 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

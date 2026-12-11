@@ -2182,6 +2182,72 @@ fn crosstab() {
     check("crosstab", &r, &rentals(24), &Params::new());
 }
 
+/// A cross-tab that grows (R5.1), in German: 75 customers by quarter under a title, on two
+/// pages below the page header, the column headings again at the top of the second, the totals
+/// line ("Gesamt") after the last customer, and the note below the cross-tab after its end.
+#[test]
+fn crosstab_grows() {
+    let text = |y: f64, t: &str| Element {
+        x_mm: 0.0,
+        y_mm: y,
+        width_mm: 120.0,
+        height_mm: 6.0,
+        style: TextStyle { size_pt: 11.0, bold: true, ..TextStyle::default() },
+        content: Content::Text { text: t.into() },
+        format: None,
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let col = |name: &str, t| Column { name: name.into(), field_type: t };
+    let rows = RowSet {
+        columns: vec![col("customer", FieldType::Text), col("quarter", FieldType::Text), col("amount", FieldType::Number)],
+        rows: (0..75_usize)
+            .flat_map(|c| {
+                ["Q1", "Q2", "Q3"].into_iter().enumerate().filter(move |(q, _)| (c + q) % 4 != 0).map(move |(q, quarter)| {
+                    vec![
+                        Value::Text(format!("Kunde {:02}", c + 1)),
+                        Value::Text(quarter.into()),
+                        Value::Number(((c * 7 + q * 13) % 50 * 10 + 100) as f64),
+                    ]
+                })
+            })
+            .collect(),
+    };
+    let mut r = Report::new("Kundenumsätze");
+    r.locale = "de".into();
+    r.page_header = Band { height_mm: 8.0, elements: vec![text(0.0, "Kundenumsätze")], ..Band::default() };
+    r.report_footer = Band {
+        height_mm: 70.0,
+        elements: vec![
+            text(0.0, "Umsatz je Kunde und Quartal"),
+            Element {
+                x_mm: 0.0,
+                y_mm: 8.0,
+                width_mm: 120.0,
+                height_mm: 50.0,
+                style: TextStyle { size_pt: 9.0, ..TextStyle::default() },
+                content: Content::Crosstab {
+                    rows: "customer".into(),
+                    columns: "quarter".into(),
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    totals: true,
+                },
+                format: Some(Format::Number { decimals: 0, grouping: true }),
+                can_grow: true,
+                ..text(0.0, "")
+            },
+            text(60.0, "Ende der Tabelle"),
+        ],
+        ..Band::default()
+    };
+    check("crosstab_grows", &r, &rows, &Params::new());
+}
+
 /// A dashboard filtered by its viewer (R5.1): a slicer on the branches with Lyon and Valence
 /// ticked, a KPI tile and a bar chart over those two branches only.
 #[test]

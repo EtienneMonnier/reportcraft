@@ -2132,3 +2132,34 @@ the names instead.
   start further right for the first date (3.6 mm beside the scale, 8.9 mm without one). The line
   chart by item is unchanged (13 mm slots keep two lines). A first draft measured the names' text instead of their box (0.2 mm wider), and
   the snapshot's numbers showed names 0.14 mm below the chart.
+
+## Cross-tabs that grow (R5.1)
+
+A cross-tab fitted its element's height and summed up the rest in a "… N more" line: fine on a
+dashboard tile, but a report's cross-tab of customers by quarter must show every customer, as
+Crystal Reports' and SSRS's do, page after page.
+
+- **`can_grow`**, the flag text already uses, rather than a new field: it means the same (the
+  element takes the room its content needs) and the designer's checkbox is already there, with a
+  tooltip of its own for cross-tabs. Off in files, so old reports keep fitting; ticked for the
+  cross-tabs the designer inserts, since a report's table shows all its lines (a dashboard's
+  tile unticks it).
+- **It flows like a subreport**: what lies above or beside it is drawn at the band's top, what
+  lies below follows its end (one function, `below_flow`, now serves both). A band flows one
+  element: its subreport, else its first cross-tab that grows; another one fits its box, as do
+  cross-tabs in page headers and footers, which have no next page to go to.
+- **Parts, not blocks**: on each page or column, the column headings, as many lines as fit, and
+  a frame of their own, so that a page ends on a closed table. Cutting it into a block per line,
+  as subreports are cut, would leave the frame and the rules across the page break. The totals
+  line goes with the last line, never alone under the headings: a page that holds every line
+  but not the totals gives its last line to the next. A page too short for a line still takes
+  one, so that the cross-tab always moves on.
+- **10,000 lines at most**, the rest counted in a "… +N" line: a field with a value per row would
+  otherwise make a cross-tab of a million lines (20,000 pages).
+- **"… +N"** instead of "… N more", as the slicers' lists say it, in every language; "Total" is
+  the report language's (`LocaleStyle::total`).
+- **Inside a subreport**, a cross-tab that grows is laid out on the subreport's endless page: one
+  part, which the parent places whole. Cutting it there too is left for when someone needs it.
+- **Computed once**: `crosstab::Table` keeps the lines' and columns' values and each cell's rows
+  (only the cells that have some); totals are worked out as each part draws its lines, so a
+  fitted cross-tab of many lines totals only those it shows.

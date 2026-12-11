@@ -149,10 +149,12 @@ pub(crate) fn element(ui: &mut Ui, el: &mut Element, fields: &[String], datasets
     done |= content(ui, &mut el.content, fields, (datasets, locale));
     if !matches!(el.content, Content::Line { .. } | Content::Rect { .. } | Content::Image { .. }) {
         done |= style(ui, el);
-        done |= ui
-            .checkbox(&mut el.can_grow, tl!("can grow"))
-            .on_hover_text(tl!("text too wide wraps onto more lines; what lies below moves down"))
-            .changed();
+        let grows = if matches!(el.content, Content::Crosstab { .. }) {
+            tl!("every line, past its box: on the next page when they don't fit, under the headings again; what lies below follows")
+        } else {
+            tl!("text too wide wraps onto more lines; what lies below moves down")
+        };
+        done |= ui.checkbox(&mut el.can_grow, tl!("can grow")).on_hover_text(grows).changed();
         done |= format(ui, "Format", &mut el.format, locale);
         done |= optional_formula(ui, "Colour formula", &mut el.color_formula);
         done |= optional_formula(ui, "Background formula", &mut el.background_formula);

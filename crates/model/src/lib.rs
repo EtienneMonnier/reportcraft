@@ -409,7 +409,10 @@ pub struct Element {
     pub bold_if: Option<String>,
     /// Text that doesn't fit the box's width goes on to more lines (at its line breaks, then
     /// between words), and the box grows down to hold them: what lies below it in the band moves
-    /// down as much, and the band grows.
+    /// down as much, and the band grows. A cross-tab shows every line (up to 10,000), past its
+    /// box's height, going on to the next pages under its headings again; what lies below it in
+    /// the band follows its end. In a page header or footer, or beside a subreport, it fits its
+    /// box.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub can_grow: bool,
     /// The box the element lies in, in a row of boxes laid side by side (an imported grid row):
