@@ -1,5 +1,5 @@
 document "Chart series" 210.00x297.00mm, 1 page(s)
-page 1 (134 items)
+page 1 (184 items)
     15.00   15.00  85.00x55.00 chart Bar of "days" by "item" and "region" ["North" #3b6ea8, "South" #e08a2e] [values] title "days by item and region"
                                  "Generator": 18.00 #3b6ea8, 12.00 #e08a2e
                                  "Mini excavator": 13.00 #3b6ea8, 26.00 #e08a2e
@@ -77,6 +77,7 @@ page 1 (134 items)
    120.15   46.32  13.61x2.75   6.5pt C "188"
           colour #ffffff on -
    120.15   44.40  13.61x1.80  rect 0.00mm #8172b2 fill #8172b2
+   117.24   40.90  19.44x3.50   6.5pt C "1,350"
    117.24   66.50  19.44x3.50   7.0pt C "Annecy"
    139.59   60.00  13.61x6.00  rect 0.00mm #3b6ea8 fill #3b6ea8
    139.59   61.62  13.61x2.75   6.5pt C "375"
@@ -89,6 +90,7 @@ page 1 (134 items)
    139.59   42.58  13.61x7.20  rect 0.00mm #8172b2 fill #8172b2
    139.59   44.80  13.61x2.75   6.5pt C "450"
           colour #ffffff on -
+   136.68   39.08  19.44x3.50   6.5pt C "1,464"
    136.68   66.50  19.44x3.50   7.0pt C "Valence"
    159.03   62.39  13.61x3.61  rect 0.00mm #3b6ea8 fill #3b6ea8
    159.03   62.82  13.61x2.75   6.5pt C "226"
@@ -103,6 +105,7 @@ page 1 (134 items)
    159.03   40.75  13.61x4.81  rect 0.00mm #8172b2 fill #8172b2
    159.03   41.78  13.61x2.75   6.5pt C "300"
           colour #ffffff on -
+   156.12   37.25  19.44x3.50   6.5pt C "1,578"
    156.12   66.50  19.44x3.50   7.0pt C "Lyon"
    178.48   64.79  13.61x1.21  rect 0.00mm #3b6ea8 fill #3b6ea8
    178.48   56.98  13.61x7.81  rect 0.00mm #e08a2e fill #e08a2e
@@ -115,6 +118,7 @@ page 1 (134 items)
    178.48   44.48  13.61x2.75   6.5pt C "564"
           colour #ffffff on -
    178.48   38.93  13.61x2.41  rect 0.00mm #8172b2 fill #8172b2
+   175.56   35.43  19.44x3.50   6.5pt C "1,692"
    175.56   66.50  19.44x3.50   7.0pt C "Grenoble"
     15.00   75.00  85.00x55.00 chart Line of "days" by "item" and "region" ["North" #3b6ea8, "South" #e08a2e] [values] title "days by item and region"
                                  "Generator": 18.00 #3b6ea8, 12.00 #e08a2e
@@ -162,3 +166,64 @@ page 1 (134 items)
     83.00   98.90  17.00x3.50   6.5pt C "16"
     83.00  123.54  17.00x3.50   7.0pt C "Pressure"
     83.00  126.50  17.00x3.50   7.0pt C "washer"
+   110.00   75.00  85.00x55.00 chart Bar of "days" by "item" and "region" ["North" #3b6ea8, "South" #e08a2e] [axis values stacked percent] title "days by item and region"
+                                 "Generator": 18.00 #3b6ea8, 12.00 #e08a2e
+                                 "Mini excavator": 13.00 #3b6ea8, 26.00 #e08a2e
+                                 "Scaffold tower": 21.00 #3b6ea8, 14.00 #e08a2e
+                                 "Scissor lift": 15.00 #3b6ea8, 16.00 #e08a2e
+                                 "Pressure washer": 11.00 #3b6ea8, 16.00 #e08a2e
+   110.00   75.00  85.00x5.00   9.0ptBC "days by item and region"
+   110.00   81.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+   113.60   81.00   6.54x4.00   7.0pt L "North"
+   123.14   81.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+   126.74   81.00   6.95x4.00   7.0pt L "South"
+   110.00  121.66   6.36x2.75   6.5pt R "0%"
+   110.00  114.95   6.36x2.75   6.5pt R "20%"
+   117.36  116.33  77.64x0.00  line 0.10mm #d9d9d9
+   110.00  108.25   6.36x2.75   6.5pt R "40%"
+   117.36  109.62  77.64x0.00  line 0.10mm #d9d9d9
+   110.00  101.54   6.36x2.75   6.5pt R "60%"
+   117.36  102.91  77.64x0.00  line 0.10mm #d9d9d9
+   110.00   94.83   6.36x2.75   6.5pt R "80%"
+   117.36   96.21  77.64x0.00  line 0.10mm #d9d9d9
+   110.00   88.12   6.36x2.75   6.5pt R "100%"
+   117.36   89.50  77.64x0.00  line 0.10mm #d9d9d9
+   117.36  123.04  77.64x0.00  line 0.20mm #666666
+   119.69  102.91  10.87x20.12 rect 0.00mm #3b6ea8 fill #3b6ea8
+   119.69  111.60  10.87x2.75   6.5pt C "60%"
+          colour #ffffff on -
+   119.69   89.50  10.87x13.41 rect 0.00mm #e08a2e fill #e08a2e
+   119.69   94.83  10.87x2.75   6.5pt C "40%"
+          colour #ffffff on -
+   117.36  123.54  15.53x3.50   7.0pt C "Generator"
+   135.22  111.86  10.87x11.18 rect 0.00mm #3b6ea8 fill #3b6ea8
+   135.22  116.07  10.87x2.75   6.5pt C "33%"
+          colour #ffffff on -
+   135.22   89.50  10.87x22.36 rect 0.00mm #e08a2e fill #e08a2e
+   135.22   99.30  10.87x2.75   6.5pt C "67%"
+          colour #ffffff on -
+   132.89  123.54  15.53x3.50   7.0pt C "Mini"
+   132.89  126.50  15.53x3.50   7.0pt C "excavator"
+   150.75  102.91  10.87x20.12 rect 0.00mm #3b6ea8 fill #3b6ea8
+   150.75  111.60  10.87x2.75   6.5pt C "60%"
+          colour #ffffff on -
+   150.75   89.50  10.87x13.41 rect 0.00mm #e08a2e fill #e08a2e
+   150.75   94.83  10.87x2.75   6.5pt C "40%"
+          colour #ffffff on -
+   148.42  123.54  15.53x3.50   7.0pt C "Scaffold"
+   148.42  126.50  15.53x3.50   7.0pt C "tower"
+   166.27  106.81  10.87x16.23 rect 0.00mm #3b6ea8 fill #3b6ea8
+   166.27  113.55  10.87x2.75   6.5pt C "48%"
+          colour #ffffff on -
+   166.27   89.50  10.87x17.31 rect 0.00mm #e08a2e fill #e08a2e
+   166.27   96.78  10.87x2.75   6.5pt C "52%"
+          colour #ffffff on -
+   163.95  123.54  15.53x3.50   7.0pt C "Scissor lift"
+   181.80  109.37  10.87x13.66 rect 0.00mm #3b6ea8 fill #3b6ea8
+   181.80  114.83  10.87x2.75   6.5pt C "41%"
+          colour #ffffff on -
+   181.80   89.50  10.87x19.87 rect 0.00mm #e08a2e fill #e08a2e
+   181.80   98.06  10.87x2.75   6.5pt C "59%"
+          colour #ffffff on -
+   179.47  123.54  15.53x3.50   7.0pt C "Pressure"
+   179.47  126.50  15.53x3.50   7.0pt C "washer"

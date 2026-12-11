@@ -249,7 +249,8 @@ Anything marked **decision** waits for a maintainer.
     - [x] Category names that don't fit their slot: on two lines cut between words, the rest shortened with "…"; under slots too narrow, every few names, evenly spaced (#23)
       - [ ] Names tilted at 45° (rotated text in every writer), and a scale on the right for a second series
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
-    - [ ] A total over each stacked bar, and 100 % stacked bars
+    - [x] A total over each stacked bar, and 100 % stacked bars (#23)
+      - [ ] In XLSX, each stack's total over it (Excel has no such label: a hidden line series of the totals would carry it)
     - [ ] Series as several value fields (sales and costs side by side) rather than one field's values
     - [ ] A "(blank)" name for a blank series value (today an entry with no name)
   - [ ] More charts: scatter, combined bars and line, legends placed at will

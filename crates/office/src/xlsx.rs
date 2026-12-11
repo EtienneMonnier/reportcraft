@@ -201,6 +201,8 @@ const GRIDLINE: u32 = 0x00d9_d9d9;
 /// categories from row `first` to row `last`. `size` is the chart's box in millimetres.
 fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, u32), (width_mm, height_mm): (f64, f64)) -> Chart {
     let mut chart = Chart::new(match (data.kind, data.stacked) {
+        // Excel works the shares out itself from the totals.
+        (ChartKind::Bar, true) if data.percent => ChartType::ColumnPercentStacked,
         (ChartKind::Bar, true) => ChartType::ColumnStacked,
         (ChartKind::Bar, false) => ChartType::Column,
         (ChartKind::Line, _) => ChartType::Line,
@@ -280,7 +282,9 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
         if data.axis {
             let axis = chart.y_axis();
             axis.set_font(ChartFont::new().set_size(7)).set_major_gridlines(true).set_major_gridlines_line(ChartLine::new().set_color(GRIDLINE));
-            if let Some(code) = &code {
+            if data.percent {
+                axis.set_num_format("0%");
+            } else if let Some(code) = &code {
                 axis.set_num_format(code);
             }
         } else {

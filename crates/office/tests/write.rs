@@ -355,6 +355,7 @@ fn docx_draws_chart_wedges_as_pictures() {
                 hide_values: false,
                 series: None,
                 stacked: false,
+                percent: false,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
@@ -529,6 +530,7 @@ fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
         hide_values: false,
         series: series.map(str::to_owned),
         stacked: true,
+        percent: false,
     };
     let mut r = Report::new("Sales");
     r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
@@ -618,4 +620,53 @@ fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
     let out = to_xlsx(&doc, &Cancel::default()).unwrap();
     assert_eq!(part(&out.bytes, "xl/workbook.xml").matches("<sheet ").count(), 1);
     assert!(zip::ZipArchive::new(std::io::Cursor::new(&out.bytes)).unwrap().by_name("xl/charts/chart1.xml").is_err());
+}
+
+#[test]
+fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
+    use reportcraft_model::{AggregateFn, ChartKind};
+    let mut r = Report::new("Shares");
+    r.report_footer = Band {
+        height_mm: 60.0,
+        elements: vec![Element {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 90.0,
+            height_mm: 50.0,
+            format: Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
+            ..el(
+                0.0,
+                1.0,
+                Content::Chart {
+                    chart: ChartKind::Bar,
+                    category: "branch".into(),
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    title: None,
+                    axis: true,
+                    hide_values: false,
+                    series: Some("kind".into()),
+                    stacked: true,
+                    percent: true,
+                },
+                None,
+                Align::Left,
+            )
+        }],
+        ..Band::default()
+    };
+    let col = |n: &str, t| Column { name: n.into(), field_type: t };
+    let row = |b: &str, k: &str, a: f64| vec![Value::Text(b.into()), Value::Text(k.into()), Value::Number(a)];
+    let rows = RowSet {
+        columns: vec![col("branch", FieldType::Text), col("kind", FieldType::Text), col("amount", FieldType::Number)],
+        rows: vec![row("Lyon", "Sale", 12.0), row("Lyon", "Rent", 4.0), row("Paris", "Rent", 6.0)],
+    };
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    // Excel's own 100 % stacked columns over the totals (not the shares), its scale in percent.
+    let chart = part(&out.bytes, "xl/charts/chart1.xml");
+    assert!(chart.contains(r#"<c:grouping val="percentStacked"/>"#), "{chart}");
+    assert!(chart.contains(r#"<c:numFmt formatCode="0%" sourceLinked="0"/>"#), "{chart}");
+    let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    assert!(totals.contains("<v>12</v>") && totals.contains("<v>4</v>") && !totals.contains("<v>0.75</v>"), "{totals}");
 }

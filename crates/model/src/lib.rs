@@ -613,9 +613,14 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         series: Option<String>,
         /// Bars with series: one bar per category, the series stacked in it (those below zero
-        /// stacked downwards), each total written inside its part when it fits.
+        /// stacked downwards), each total written inside its part when it fits and the stack's
+        /// total over it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stacked: bool,
+        /// Stacked bars as shares: each part as a percentage of its category's total, every
+        /// bar as tall as 100 %.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        percent: bool,
     },
     /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
     /// summarises, in large type under its caption (`label`, else the total's name). With a

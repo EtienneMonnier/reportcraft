@@ -180,7 +180,9 @@ fn colour_of(i: usize) -> &'static str {
 /// frame, holding its totals, then the items drawing it. With `kept`, the chart shows every
 /// category and series and fades those the viewer's filters leave out.
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle, kept: Kept<'_>) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, .. } = &el.content else { return Vec::new() };
+    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, .. } = &el.content else {
+        return Vec::new();
+    };
     let (x0, mut top, w) = area;
     let bottom = area.1 + el.height_mm;
     let mut items = Vec::new();
@@ -214,6 +216,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         axis: *axis,
         values: !hide_values,
         stacked: *stacked && split.is_some(),
+        percent: *percent && *stacked && split.is_some() && *kind == ChartKind::Bar,
     };
     match kind {
         ChartKind::Pie => {
@@ -243,13 +246,22 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
             if let Some(field) = split {
                 top = legend(&mut items, grid.series, (field, kept.series), (x0, top, w, bottom - top));
             }
+            // 100 %: each part as its share of the category's parts (their sizes, below zero too).
+            let format = if totals.percent {
+                shares(&mut grid.cells, locale);
+                Some(&PERCENT)
+            } else {
+                el.format.as_ref()
+            };
+            let write_total = |v: f64| format::write(&Value::Number(v), el.format.as_ref(), locale);
             let style = Axes {
                 kind: *kind,
                 field: category,
                 kept,
-                scale: axis.then_some((el.format.as_ref(), locale)),
+                scale: axis.then_some((format, locale)),
                 values: !hide_values,
-                stacked: *stacked && split.is_some(),
+                stacked: totals.stacked,
+                total: (totals.stacked && !totals.percent).then_some(&write_total as &dyn Fn(f64) -> String),
             };
             axes(&mut items, &grid, &style, (x0, top, w, bottom - top));
         }
@@ -310,6 +322,27 @@ struct Axes<'a> {
     values: bool,
     /// The series stacked in one bar per category.
     stacked: bool,
+    /// Stacked bars with their values written: each stack's total written over it, as this
+    /// writes it.
+    total: Option<&'a dyn Fn(f64) -> String>,
+}
+
+/// The format of a 100 % chart's shares and scale.
+const PERCENT: Format = Format::Percent { decimals: 0 };
+
+/// Each category's totals as their shares of the category's parts (the sum of their sizes), as
+/// percentages, for bars stacked to 100 %.
+fn shares(cells: &mut [Vec<Point>], locale: &LocaleStyle) {
+    for row in cells {
+        let whole: f64 = row.iter().flatten().map(|c| c.0.abs()).sum();
+        if !(whole > 0.0 && whole.is_finite()) {
+            continue;
+        }
+        for (v, shown) in row.iter_mut().flatten() {
+            *v /= whole;
+            *shown = format::write(&Value::Number(*v), Some(&PERCENT), locale);
+        }
+    }
 }
 
 /// The lowest and highest values the plot shows, zero included: the totals, or the stacks'
@@ -392,7 +425,9 @@ fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines:
     // the bars that go below zero.
     let names_y = top + h - LABEL_MM - lines.saturating_sub(1) as f64 * measure::line_mm(NAME_PT);
     let plot_top = top + LABEL_MM;
-    let plot_bottom = if style.values && !style.stacked && lo < 0.0 { names_y - LABEL_MM } else { names_y };
+    // (Stacked, only the stacks' totals are written outside them.)
+    let outside = style.values && (!style.stacked || style.total.is_some());
+    let plot_bottom = if outside && lo < 0.0 { names_y - LABEL_MM } else { names_y };
     let plot_h = plot_bottom - plot_top;
     if plot_h <= 1.0 || w <= 2.0 {
         return None;
@@ -649,6 +684,15 @@ fn stack(items: &mut Vec<Item>, (i, label, cells): (usize, &str, &[Point]), seri
             written.style.color = Some(if kept { Color(255, 255, 255) } else { Color(0x33, 0x33, 0x33) });
             items.push(written);
         }
+    }
+    // The stack's total (its parts added up) over its top, or under its bottom when it has no
+    // part above zero.
+    if let Some(write) = style.total
+        && cells.iter().any(Option::is_some)
+    {
+        let total: f64 = cells.iter().flatten().map(|c| c.0).sum();
+        let (sign, end) = if up > 0.0 || down >= 0.0 { (1.0, up) } else { (-1.0, down) };
+        value_label(items, (plot.x0 + plot.slot * i as f64, plot.slot), (sign, (plot.ypos)(end)), &write(total));
     }
 }
 

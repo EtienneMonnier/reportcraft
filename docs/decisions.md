@@ -1831,3 +1831,24 @@ strip. Spreadsheets and Power BI tilt the names, then thin them out or shorten t
   13… with a scale; 3, 8, 13… without) rather than the first pushed aside and the next dropped.
 - The writers clip text to its box, so a name's box is the room it is given, never shifted: the
   box of a first or last name may reach outside the chart, its text doesn't.
+
+## Stack totals and 100 % stacked bars (R5.1)
+
+Stacked bars wrote each part's total inside it, but not what the stack adds up to, which is
+what a reader looks for first; and comparing shares between categories of very different sizes
+needs bars of the same height.
+
+- **The stack's total** is written over the stack, in the slot's width like the totals over
+  plain bars, and is the sum of its parts (those below zero taken off). A stack with no part
+  above zero has it under its bottom, and the plot keeps room for it there, as for plain bars
+  below zero. It is left out with the other totals (`hide_values`), and a click on it filters on
+  its category.
+- **100 %** (`percent`, only for stacked bars with series) shows each part as its share of the
+  sum of the category's parts' sizes, so a category with parts below zero still adds up to 100 %
+  of its bar, with those below zero hanging under the axis. The shares are written in a percent
+  format with no decimals (they are read against each other, not added up), the scale in
+  percent whatever the chart's format, and no total over the stacks (each would be 100 %).
+- In XLSX, a 100 % chart is Excel's own "100 % stacked column" over the same totals table: Excel
+  works the shares out, so the sheet keeps the real totals for anyone reworking the chart. The
+  stack totals are not written in XLSX yet: Excel has no label over a stack, and the usual
+  workaround (a hidden line series of the totals with labels above) is left for later.

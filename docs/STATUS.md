@@ -96,8 +96,8 @@
 - Charts (`"kind": "chart"`): bars, a line or a pie of a field totalled (sum, count, average,
   min, max) by category over the rows the band summarises, with a title, values in the element's
   format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview;
-  in XLSX, native Excel charts (columns, stacked columns, lines with markers, pies with their
-  shares) in the colours, format, scale, legend and data labels drawn, read from their totals
+  in XLSX, native Excel charts (columns, stacked columns, 100 % stacked columns, lines with
+  markers, pies with their shares) in the colours, format, scale, legend and data labels drawn, read from their totals
   written on a sheet of their own ("Chart data", named in the report's language: a table per
   chart, its title, the category and series as headings, the totals typed in the chart's
   format), the parts a highlighted chart fades in their faded colour; inserted and edited in the designer. Bars and lines take
@@ -112,11 +112,13 @@
   first that stays inside the chart. With `series` (a
   field), bars and lines split each category's total by that field's values: a bar per series
   side by side in the series' colour, or stacked (`stacked`: those above zero upwards, those below
-  downwards, each total in white inside its part when it fits), a line per series that breaks
+  downwards, each total in white inside its part when it fits, and the stack's total over it, or
+  under it when it is all below zero; with `percent`, each part as its share of the category's
+  total, every bar as tall as 100 % and the scale in percent), a line per series that breaks
   where a category has no total, and a legend of the series above the plot (on up to three lines).
   A click on a legend entry filters on its series; a chart of the report header or footer
   highlights a filter on its series as on its category (the others faded, every one kept).
-  The designer's panel has the series field and "stacked" for bars.
+  The designer's panel has the series field, "stacked" and "100 %" for bars.
 - KPI tiles (`"kind": "kpi"`, Insert ▸ KPI tile in the designer): a field totalled (sum, count,
   average, minimum, maximum) over the rows the band summarises, in large type fitted to the tile
   under its caption, grouped with 0 or 2 decimals when it has no format; with a `target`, the
@@ -398,7 +400,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 373 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 29 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 375 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 29 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

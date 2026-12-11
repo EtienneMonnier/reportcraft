@@ -123,6 +123,9 @@ pub struct ChartData {
     pub axis: bool,
     pub values: bool,
     pub stacked: bool,
+    /// Stacked bars as shares of each category's total (100 %).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub percent: bool,
 }
 
 /// The rows a click on an item stands for: those whose `field` reads `value`.
@@ -3273,6 +3276,7 @@ mod tests {
             hide_values: false,
             series: None,
             stacked: false,
+            percent: false,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3510,6 +3514,7 @@ mod tests {
                 hide_values,
                 series: None,
                 stacked: false,
+                percent: false,
             })
         };
         let mut r = Report::new("t");
@@ -3568,6 +3573,7 @@ mod tests {
                 hide_values: false,
                 series: None,
                 stacked: false,
+                percent: false,
             })
         };
         let mut r = Report::new("t");
@@ -3669,6 +3675,7 @@ mod tests {
                 hide_values: false,
                 series: None,
                 stacked: false,
+                percent: false,
             })
         };
         let mut r = Report::new("t");
@@ -3780,6 +3787,7 @@ mod tests {
                 hide_values: false,
                 series: Some("kind".into()),
                 stacked,
+                percent: false,
             })
         }
     }
@@ -3879,12 +3887,48 @@ mod tests {
         assert!((lyon_sale.height_mm / lyon_rent.height_mm - 3.0).abs() < 1e-9);
         assert!((nice.y_mm - base.y_mm).abs() < 1e-9 && (nice.height_mm / lyon_rent.height_mm - 0.75).abs() < 1e-9, "Nice hangs from zero");
         assert!((lyon_sale.x_mm - lyon_rent.x_mm).abs() < 1e-9 && (lyon_sale.width_mm - 21.0).abs() < 1e-9, "one bar, 70 % of its slot");
-        // The plot reaches from -3 to 16: 19 units over 40 − 4.5 (legend) − 4 − 4 = 27.5 mm.
-        assert!((lyon_rent.height_mm - 4.0 / 19.0 * 27.5).abs() < 1e-9, "{}", lyon_rent.height_mm);
+        // The plot reaches from -3 to 16: 19 units over 40 − 4.5 (legend) − 4 − 4 (names) − 4
+        // (room for the total under Nice's stack) = 23.5 mm.
+        assert!((lyon_rent.height_mm - 4.0 / 19.0 * 23.5).abs() < 1e-9, "{}", lyon_rent.height_mm);
         // The totals inside their parts, centred, in white.
         let inside: Vec<&Item> = items.iter().filter(|i| i.style.color == Some(Color(255, 255, 255))).collect();
         assert_eq!(inside.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["12", "4", "6", "-3"]);
         assert!((inside[1].y_mm + inside[1].height_mm / 2.0 - (lyon_rent.y_mm + lyon_rent.height_mm / 2.0)).abs() < 1e-9);
+        // Each stack's total over it, or under it below zero, across its category's slot.
+        let totals: Vec<&Item> =
+            items.iter().filter(|i| i.shape.is_none() && i.style.color.is_none() && (i.style.size_pt - 6.5).abs() < 1e-9).collect();
+        assert_eq!(totals.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["16", "6", "-3"]);
+        assert!(totals[0].y_mm + totals[0].height_mm <= lyon_rent.y_mm + 1e-9 && (totals[0].width_mm - 30.0).abs() < 1e-9, "over Lyon's stack");
+        assert!(totals[2].y_mm >= nice.y_mm + nice.height_mm - 1e-9, "under Nice's");
+        assert!(totals.iter().all(|t| t.pick.as_ref().is_some_and(|p| p.field == "branch")), "a click on a total filters on its category");
+    }
+
+    #[test]
+    fn bars_stacked_to_100_percent_show_each_part_as_its_share() {
+        use reportcraft_model::{ChartKind, Color};
+        let mut chart = split_chart(ChartKind::Bar, true);
+        if let Content::Chart { percent, axis, .. } = &mut chart.content {
+            (*percent, *axis) = (true, true);
+        }
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![chart], ..Band::default() };
+        let doc = layout(&r, &sales_and_rentals(), &Params::new()).unwrap();
+        let items: Vec<Item> = doc.pages.into_iter().flat_map(|p| p.items).collect();
+        let bars = &rects(&items)[2..];
+        // Lyon: 12 and 4 as 75 % and 25 %; Paris's rental and Nice's sale (below zero) as 100 %.
+        let (lyon_sale, lyon_rent, paris, nice) = (bars[0].0, bars[1].0, bars[2].0, bars[3].0);
+        assert!((lyon_sale.height_mm / lyon_rent.height_mm - 3.0).abs() < 1e-9);
+        assert!((lyon_sale.height_mm + lyon_rent.height_mm - paris.height_mm).abs() < 1e-9 && (paris.height_mm - nice.height_mm).abs() < 1e-9);
+        let inside: Vec<&str> = items.iter().filter(|i| i.style.color == Some(Color(255, 255, 255))).map(|i| i.text.as_str()).collect();
+        assert_eq!(inside, ["75%", "25%", "100%", "-100%"]);
+        // A scale of shares, and no total over the bars (each would be 100 %).
+        let scale: Vec<&str> = items.iter().filter(|i| i.style.align == reportcraft_model::Align::Right).map(|i| i.text.as_str()).collect();
+        assert_eq!(scale.first(), Some(&"-100%"));
+        assert_eq!(scale.last(), Some(&"100%"));
+        assert!(!items.iter().any(|i| i.text == "16"), "no stack totals");
+        // The frame keeps the totals themselves: a spreadsheet works the shares out.
+        let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
+        assert!(frame.percent && frame.totals[0] == [Some(12.0), Some(4.0)]);
     }
 
     #[test]
@@ -3949,6 +3993,7 @@ mod tests {
                 hide_values: false,
                 series: None,
                 stacked: false,
+                percent: false,
             })
         };
         let mut r = Report::new("t");

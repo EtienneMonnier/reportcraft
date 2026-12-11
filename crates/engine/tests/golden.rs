@@ -75,7 +75,11 @@ fn snapshot(doc: &Document) -> String {
 
 /// A chart's frame: what it is, then each category's totals and colours, one line each.
 fn chart_frame(c: &ChartData) -> String {
-    let flags = [(c.axis, "axis"), (c.values, "values"), (c.stacked, "stacked")].iter().filter(|f| f.0).map(|f| f.1).collect::<Vec<_>>();
+    let flags = [(c.axis, "axis"), (c.values, "values"), (c.stacked, "stacked"), (c.percent, "percent")]
+        .iter()
+        .filter(|f| f.0)
+        .map(|f| f.1)
+        .collect::<Vec<_>>();
     let mut out = format!("chart {:?} of {:?} by {:?}", c.kind, c.value, c.category);
     if let Some(field) = &c.series_field {
         let series: Vec<String> = c.series.iter().zip(&c.series_colours).map(|(s, colour)| format!("{s:?} {colour}")).collect();
@@ -1533,6 +1537,7 @@ fn charts() {
             hide_values: false,
             series: None,
             stacked: false,
+            percent: false,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1589,6 +1594,7 @@ fn chart_scales() {
             hide_values,
             series: None,
             stacked: false,
+            percent: false,
         },
         format: Some(format),
         visible_if: None,
@@ -1635,6 +1641,7 @@ fn chart_category_names() {
             hide_values: true,
             series: None,
             stacked: false,
+            percent: false,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1673,11 +1680,12 @@ fn chart_category_names() {
 }
 
 /// Charts split into series (R5.1): bars side by side (each item's days in both regions),
-/// stacked bars (each branch's amount by item, with a value scale) and a line per region.
+/// stacked bars (each branch's amount by item, with a value scale and each stack's total), a
+/// line per region, and bars stacked to 100 % (each item's days by region, as shares).
 #[test]
 fn chart_series() {
     use reportcraft_model::ChartKind;
-    let chart = |(x, y): (f64, f64), kind, (category, value, series): (&str, &str, &str), stacked| Element {
+    let chart = |(x, y): (f64, f64), kind, (category, value, series): (&str, &str, &str), (stacked, percent)| Element {
         x_mm: x,
         y_mm: y,
         width_mm: 85.0,
@@ -1693,6 +1701,7 @@ fn chart_series() {
             hide_values: false,
             series: Some(series.into()),
             stacked,
+            percent,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1706,9 +1715,10 @@ fn chart_series() {
     r.report_footer = Band {
         height_mm: 120.0,
         elements: vec![
-            chart((0.0, 0.0), ChartKind::Bar, ("item", "days", "region"), false),
-            chart((95.0, 0.0), ChartKind::Bar, ("branch", "amount", "item"), true),
-            chart((0.0, 60.0), ChartKind::Line, ("item", "days", "region"), false),
+            chart((0.0, 0.0), ChartKind::Bar, ("item", "days", "region"), (false, false)),
+            chart((95.0, 0.0), ChartKind::Bar, ("branch", "amount", "item"), (true, false)),
+            chart((0.0, 60.0), ChartKind::Line, ("item", "days", "region"), (false, false)),
+            chart((95.0, 60.0), ChartKind::Bar, ("item", "days", "region"), (true, true)),
         ],
         ..Band::default()
     };
@@ -1834,6 +1844,7 @@ fn filtered_dashboard() {
                     hide_values: false,
                     series: None,
                     stacked: false,
+                    percent: false,
                 },
             ),
         ],
@@ -1898,6 +1909,7 @@ fn fitted_dashboard() {
                     hide_values: false,
                     series: None,
                     stacked: false,
+                    percent: false,
                 },
             ),
         ],
