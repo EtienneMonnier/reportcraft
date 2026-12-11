@@ -1711,3 +1711,30 @@ unfinished. Power BI's pages have a size of their own for the same reason.
 - The designer's canvas still draws bands, not the page, so it needs nothing; the preview, the
   exports and printing read the document's size. Printing a fitted page on a printer is left to
   the system's dialog (`--fit` scales it to the paper).
+
+## Value scales on charts (R5.1)
+
+Bars with a total written over each are fine for four branches; a dashboard reader expects the
+scale on the left and gridlines, as Power BI and spreadsheets draw them, and reads a bar's height
+against it.
+
+- `axis` and `hide_values` on `Content::Chart`, plain switches saved only when on: old files read
+  unchanged, no format version. A chart inserted in the designer starts with the scale (and its
+  data labels): what a dashboard author expects; a file without the key keeps today's drawing,
+  which the `charts` golden snapshot pins.
+- Steps are 1, 2, 2.5 or 5 times a power of ten, the smallest giving at most one step per 6 mm of
+  plot (at most 10): the round numbers people read at a glance. The scale always includes zero,
+  since bars stand on it, and ends on whole steps, with a slack of 1e-9 so that floating-point
+  noise (3.0000000001 steps) doesn't add a step.
+- The scale's values use the chart's number, currency or percent format with the step's own
+  decimals (a step of 250 writes `250 €`, not `250.00 €`; a step of 2.5 keeps one decimal however
+  many the format asks), so values never repeat and never carry noise. Any other format writes a
+  grouped number.
+- The values take the width their longest one needs (Liberation Sans' metrics, as text that
+  grows), at most a third of the chart, and the plot moves right by that much; gridlines are 0.1 mm
+  in a light grey drawn before the bars, the zero line stays the 0.2 mm axis. Everything is still
+  items (lines and texts), so every writer draws the scale with no new code.
+- Totals written under bars that go below zero used to fall onto the categories' names (the most
+  negative bar reached the plot's bottom): such a chart now keeps a line of room between the plot
+  and the names. Charts without negative values are unchanged.
+

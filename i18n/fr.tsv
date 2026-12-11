@@ -137,6 +137,8 @@
 	bars	barres
 	line	courbe
 	pie	camembert
+	value scale	échelle des valeurs
+	data labels	étiquettes de données
 	by	par
 	Check	Vérifier
 	Connections	Connexions

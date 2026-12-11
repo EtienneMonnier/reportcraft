@@ -1,6 +1,6 @@
 # Status
 
-> **Last updated:** 2026-12-09 · Stage: foundation (pre-alpha)
+> **Last updated:** 2026-12-11 · Stage: foundation (pre-alpha)
 
 ## Works
 - Report definitions in JSON, validated, with a format version.
@@ -95,7 +95,12 @@
 - Charts (`"kind": "chart"`): bars, a line or a pie of a field totalled (sum, count, average,
   min, max) by category over the rows the band summarises, with a title, values in the element's
   format and a legend with shares for pies; drawn in HTML, PDF, DOCX and the designer's preview
-  (XLSX leaves them out with a warning); inserted and edited in the designer.
+  (XLSX leaves them out with a warning); inserted and edited in the designer. Bars and lines take
+  a value scale (`axis`, on for charts drawn in the designer): round steps (1, 2, 2.5 or 5 times a
+  power of ten, at least 6 mm apart) written in the chart's number, currency or percent format
+  with the decimals the step needs, a light gridline across at each, below zero too; the totals
+  over the bars can be left out (`hide_values`, "data labels" in the designer), and totals under
+  bars that go below zero get their own room above the categories' names.
 - KPI tiles (`"kind": "kpi"`, Insert ▸ KPI tile in the designer): a field totalled (sum, count,
   average, minimum, maximum) over the rows the band summarises, in large type fitted to the tile
   under its caption, grouped with 0 or 2 decimals when it has no format; with a `target`, the
@@ -377,7 +382,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 357 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 26 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 362 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 27 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
