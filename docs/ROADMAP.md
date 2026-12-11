@@ -181,6 +181,7 @@ Anything marked **decision** waits for a maintainer.
 - [x] R3.2 Field list, drag-and-drop of fields into bands, property panel (#16)
   - [x] Groups, sort, named formulas and parameters edited in the designer (Report ▸ Groups, sort, formulas and parameters; `report.setStructure`)
   - [ ] Several elements selected at once; align, distribute
+  - [x] The arrow keys move the selected element: 0.5 mm, 5 mm with Shift (#16)
   - [x] Cut, copy, paste and duplicate the selected element (Edit menu, Ctrl+X/C/V/D), through the system clipboard as JSON between windows (#16)
     - [ ] Copy and paste several elements, once several can be selected
   - [x] Band height dragged on the canvas by its bottom edge, never above its lowest element (#16)

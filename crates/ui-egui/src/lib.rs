@@ -12,6 +12,7 @@ mod canvas;
 mod chooser;
 mod clipboard;
 mod forms;
+mod nudge;
 mod pictures;
 mod preview;
 mod props;
@@ -621,6 +622,7 @@ impl Designer {
                 self.delete_selected();
             }
             self.clipboard_keys(ui);
+            self.nudge_keys(ui);
             if ui.input_mut(|i| i.consume_shortcut(&REDO) || i.consume_shortcut(&REDO_Y)) {
                 self.redo();
             } else if ui.input_mut(|i| i.consume_shortcut(&UNDO)) {
