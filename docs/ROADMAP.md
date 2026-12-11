@@ -247,7 +247,11 @@ Anything marked **decision** waits for a maintainer.
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
   - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
     - [ ] A category axis that tilts or thins out long names (today cut to their slot), and a scale on the right for a second series
-  - [ ] More charts: several series, stacked bars, scatter, legends placed at will
+  - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
+    - [ ] A total over each stacked bar, and 100 % stacked bars
+    - [ ] Series as several value fields (sales and costs side by side) rather than one field's values
+    - [ ] A "(blank)" name for a blank series value (today an entry with no name)
+  - [ ] More charts: scatter, combined bars and line, legends placed at will
   - [ ] Charts in XLSX exports (native Excel charts through rust_xlsxwriter)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell

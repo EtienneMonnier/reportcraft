@@ -1510,6 +1510,8 @@ fn charts() {
             title: Some(title.into()),
             axis: false,
             hide_values: false,
+            series: None,
+            stacked: false,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1564,6 +1566,8 @@ fn chart_scales() {
             title: Some(format!("{value} by {category}")),
             axis: true,
             hide_values,
+            series: None,
+            stacked: false,
         },
         format: Some(format),
         visible_if: None,
@@ -1586,6 +1590,49 @@ fn chart_scales() {
         ..Band::default()
     };
     check("chart_scales", &r, &rentals(24), &Params::new());
+}
+
+/// Charts split into series (R5.1): bars side by side (each item's days in both regions),
+/// stacked bars (each branch's amount by item, with a value scale) and a line per region.
+#[test]
+fn chart_series() {
+    use reportcraft_model::ChartKind;
+    let chart = |(x, y): (f64, f64), kind, (category, value, series): (&str, &str, &str), stacked| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 85.0,
+        height_mm: 55.0,
+        style: TextStyle::default(),
+        content: Content::Chart {
+            chart: kind,
+            category: category.into(),
+            value: value.into(),
+            function: AggregateFn::Sum,
+            title: Some(format!("{value} by {category} and {series}")),
+            axis: stacked,
+            hide_values: false,
+            series: Some(series.into()),
+            stacked,
+        },
+        format: Some(Format::Number { decimals: 0, grouping: true }),
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let mut r = Report::new("Chart series");
+    r.report_footer = Band {
+        height_mm: 120.0,
+        elements: vec![
+            chart((0.0, 0.0), ChartKind::Bar, ("item", "days", "region"), false),
+            chart((95.0, 0.0), ChartKind::Bar, ("branch", "amount", "item"), true),
+            chart((0.0, 60.0), ChartKind::Line, ("item", "days", "region"), false),
+        ],
+        ..Band::default()
+    };
+    check("chart_series", &r, &rentals(24), &Params::new());
 }
 
 /// KPI tiles (R5.1): a row of tiles over every row (one with a target reached, one missed with
@@ -1705,6 +1752,8 @@ fn filtered_dashboard() {
                     title: None,
                     axis: false,
                     hide_values: false,
+                    series: None,
+                    stacked: false,
                 },
             ),
         ],
@@ -1767,6 +1816,8 @@ fn fitted_dashboard() {
                     title: None,
                     axis: false,
                     hide_values: false,
+                    series: None,
+                    stacked: false,
                 },
             ),
         ],

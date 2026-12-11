@@ -100,7 +100,14 @@
   power of ten, at least 6 mm apart) written in the chart's number, currency or percent format
   with the decimals the step needs, a light gridline across at each, below zero too; the totals
   over the bars can be left out (`hide_values`, "data labels" in the designer), and totals under
-  bars that go below zero get their own room above the categories' names.
+  bars that go below zero get their own room above the categories' names. With `series` (a
+  field), bars and lines split each category's total by that field's values: a bar per series
+  side by side in the series' colour, or stacked (`stacked`: those above zero upwards, those below
+  downwards, each total in white inside its part when it fits), a line per series that breaks
+  where a category has no total, and a legend of the series above the plot (on up to three lines).
+  A click on a legend entry filters on its series; a chart of the report header or footer
+  highlights a filter on its series as on its category (the others faded, every one kept).
+  The designer's panel has the series field and "stacked" for bars.
 - KPI tiles (`"kind": "kpi"`, Insert ▸ KPI tile in the designer): a field totalled (sum, count,
   average, minimum, maximum) over the rows the band summarises, in large type fitted to the tile
   under its caption, grouped with 0 or 2 decimals when it has no format; with a `target`, the
@@ -382,7 +389,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 362 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 27 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 369 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 28 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
