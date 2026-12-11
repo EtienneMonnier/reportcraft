@@ -1,5 +1,10 @@
 document "Chart scales" 210.00x297.00mm, 1 page(s)
-page 1 (75 items)
+page 1 (78 items)
+    15.00   15.00  85.00x55.00 chart Bar of "amount" by "branch" [axis] title "amount by branch"
+                                 "Annecy": 1350.00 #3b6ea8
+                                 "Valence": 1464.00 #3b6ea8
+                                 "Lyon": 1578.00 #3b6ea8
+                                 "Grenoble": 1692.00 #3b6ea8
     15.00   15.00  85.00x5.00   9.0ptBC "amount by branch"
     15.00   64.62   8.15x2.75   6.5pt R "0\u{a0}€"
     15.00   54.37   8.15x2.75   6.5pt R "500\u{a0}€"
@@ -19,6 +24,12 @@ page 1 (75 items)
     62.07   66.50  18.96x3.50   7.0pt C "Lyon"
     83.88   31.31  13.27x34.69 rect 0.00mm #3b6ea8 fill #3b6ea8
     81.04   66.50  18.96x3.50   7.0pt C "Grenoble"
+   110.00   15.00  85.00x55.00 chart Line of "days" by "item" [axis values] title "days by item"
+                                 "Generator": 30.00 #3b6ea8
+                                 "Mini excavator": 39.00 #3b6ea8
+                                 "Scaffold tower": 35.00 #3b6ea8
+                                 "Scissor lift": 31.00 #3b6ea8
+                                 "Pressure washer": 27.00 #3b6ea8
    110.00   15.00  85.00x5.00   9.0ptBC "days by item"
    110.00   64.62   3.05x2.75   6.5pt R "0"
    110.00   54.37   3.05x2.75   6.5pt R "10"
@@ -49,6 +60,12 @@ page 1 (75 items)
    186.30   37.73   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
    178.81   34.83  16.19x3.50   6.5pt C "27"
    178.81   66.50  16.19x3.50   7.0pt C "Pressure washer"
+    15.00   75.00  85.00x55.00 chart Bar of "margin" by "item" [axis values] title "margin by item"
+                                 "Generator": -373.50 #3b6ea8
+                                 "Mini excavator": -35.75 #3b6ea8
+                                 "Scaffold tower": -185.50 #3b6ea8
+                                 "Scissor lift": -335.25 #3b6ea8
+                                 "Pressure washer": -186.00 #3b6ea8
     15.00   75.00  85.00x5.00   9.0ptBC "margin by item"
     15.00  120.62   5.09x2.75   6.5pt R "-400"
     21.09  122.00  78.91x0.00  line 0.10mm #d9d9d9

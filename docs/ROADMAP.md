@@ -252,7 +252,8 @@ Anything marked **decision** waits for a maintainer.
     - [ ] Series as several value fields (sales and costs side by side) rather than one field's values
     - [ ] A "(blank)" name for a blank series value (today an entry with no name)
   - [ ] More charts: scatter, combined bars and line, legends placed at will
-  - [ ] Charts in XLSX exports (native Excel charts through rust_xlsxwriter)
+  - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
+    - [ ] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels; today one colour per series)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
   - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)

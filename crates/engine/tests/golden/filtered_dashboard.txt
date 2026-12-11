@@ -1,5 +1,5 @@
 document "Filtered dashboard" 210.00x297.00mm, 1 page(s)
-page 1 (26 items)
+page 1 (27 items)
     15.00   16.00  40.00x40.00 rect 0.30mm #d0d4da fill none
     17.00   18.00  36.00x3.81   9.0pt L "Branches"
           colour #555b66 on -
@@ -15,6 +15,11 @@ page 1 (26 items)
     61.00   18.00  46.00x3.81   9.0pt L "amount"
           colour #555b66 on -
     61.00   21.81  46.00x16.19 38.2ptBL "3,042"
+   113.00   16.00  82.00x60.00 chart Bar of "amount" by "branch" [values] title ""
+                                 "Annecy": 1350.00 #c4d4e5
+                                 "Valence": 1464.00 #3b6ea8
+                                 "Lyon": 1578.00 #3b6ea8
+                                 "Grenoble": 1692.00 #c4d4e5
    113.00   72.00  82.00x0.00  line 0.20mm #666666
    116.08   30.51  14.35x41.49 rect 0.00mm #c4d4e5 fill #c4d4e5
    113.00   27.01  20.50x3.50   6.5pt C "1350"

@@ -25,7 +25,8 @@ pub fn to_html(doc: &Document) -> String {
     for page in &doc.pages {
         out.push_str("<div class=\"page\">\n");
         shapes(&mut out, page, doc.width_mm, doc.height_mm);
-        for it in page.items.iter().filter(|i| i.shape.is_none()) {
+        // A chart's frame holds its totals for other writers: its items draw it here.
+        for it in page.items.iter().filter(|i| i.shape.is_none() && !matches!(i.chart, Some(crate::ChartPart::Frame(_)))) {
             let align = match it.style.align {
                 Align::Left => "left",
                 Align::Center => "center",
@@ -195,6 +196,7 @@ mod tests {
                         shape: None,
                         cell: None,
                         pick: None,
+                        chart: None,
                     },
                     Item {
                         x_mm: 0.0,
@@ -206,6 +208,7 @@ mod tests {
                         shape: Some(Shape::Line { thickness_mm: 0.3, color: "red\"/><script>".into() }),
                         cell: None,
                         pick: None,
+                        chart: None,
                     },
                     Item {
                         x_mm: 1.0,
@@ -217,10 +220,12 @@ mod tests {
                         shape: Some(Shape::Rect { border_mm: 0.5, border_color: "#123".into(), fill: Some("#abcdef".into()) }),
                         cell: None,
                         pick: None,
+                        chart: None,
                     },
                 ],
             }],
             warnings: Vec::new(),
+            locale: String::new(),
         };
         let html = to_html(&doc);
         assert!(html.contains("a&lt;b&amp;&quot;"));

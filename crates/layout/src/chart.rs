@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{Align, ChartKind, Color, Content, Element, Format, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle};
 
-use crate::{Item, Pick, Shape, aggregate, format, measure, row_of};
+use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, measure, row_of};
 
 /// The colours series and wedges take, in turn (chosen for contrast on white and with each other).
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
@@ -123,11 +123,23 @@ fn text((x, y, w, h): (f64, f64, f64, f64), (size_pt, align, bold): (f64, Align,
         shape: None,
         cell: None,
         pick: None,
+        chart: None,
     }
 }
 
 fn shape(x: f64, y: f64, w: f64, h: f64, shape: Shape) -> Item {
-    Item { x_mm: x, y_mm: y, width_mm: w, height_mm: h, style: TextStyle::default(), text: String::new(), shape: Some(shape), cell: None, pick: None }
+    Item {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        style: TextStyle::default(),
+        text: String::new(),
+        shape: Some(shape),
+        cell: None,
+        pick: None,
+        chart: None,
+    }
 }
 
 fn filled(x: f64, y: f64, w: f64, h: f64, colour: &str) -> Item {
@@ -155,11 +167,11 @@ fn colour_of(i: usize) -> &'static str {
     PALETTE.get(i % PALETTE.len()).copied().unwrap_or("#3b6ea8")
 }
 
-/// The chart of `el` in `area` (its box's top-left corner on the page, and its width). With
-/// `kept`, the chart shows every category and series and fades those the viewer's filters leave
-/// out.
+/// The chart of `el` in `area` (its box's top-left corner on the page, and its width): its
+/// frame, holding its totals, then the items drawing it. With `kept`, the chart shows every
+/// category and series and fades those the viewer's filters leave out.
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle, kept: Kept<'_>) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, category, axis, hide_values, series, stacked, .. } = &el.content else { return Vec::new() };
+    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, .. } = &el.content else { return Vec::new() };
     let (x0, mut top, w) = area;
     let bottom = area.1 + el.height_mm;
     let mut items = Vec::new();
@@ -177,6 +189,23 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
             grid.cells.push(cells);
         }
     }
+    let split = series.as_deref().filter(|f| *kind != ChartKind::Pie && rows.column_index(f).is_some());
+    let mut totals = ChartData {
+        kind: *kind,
+        title: title.clone().filter(|t| !t.is_empty()),
+        category: category.clone(),
+        value: value.clone(),
+        series_field: split.map(str::to_owned),
+        categories: Vec::new(),
+        series: grid.series.to_vec(),
+        totals: Vec::new(),
+        series_colours: grid.series.iter().enumerate().map(|(j, s)| shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s)))).collect(),
+        colours: Vec::new(),
+        format: el.format.clone(),
+        axis: *axis,
+        values: !hide_values,
+        stacked: *stacked && split.is_some(),
+    };
     match kind {
         ChartKind::Pie => {
             let values: Vec<(String, f64, String)> = grid
@@ -186,9 +215,22 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 .filter_map(|(c, cells)| cells.first().cloned().flatten().map(|(n, t)| ((*c).to_owned(), n, t)))
                 .collect();
             pie(&mut items, &values, (category, kept.categories), (x0, top, w, bottom - top));
+            // The wedges: the totals above zero, each in its own colour.
+            for (i, (name, v, _)) in values.iter().filter(|v| v.1 > 0.0).enumerate() {
+                totals.categories.push(name.clone());
+                totals.totals.push(vec![Some(*v)]);
+                totals.colours.push(vec![shade(colour_of(i), kept.categories.is_none_or(|k| k.iter().any(|c| c == name)))]);
+            }
+            totals.series = vec![String::new()];
+            totals.series_colours = vec![colour_of(0).to_owned()];
         }
         ChartKind::Bar | ChartKind::Line => {
-            let split = series.as_deref().filter(|f| rows.column_index(f).is_some());
+            for (name, cells) in grid.categories.iter().zip(&grid.cells) {
+                totals.categories.push((*name).to_owned());
+                totals.totals.push(cells.iter().map(|c| c.as_ref().map(|c| c.0)).collect());
+                let colour = |(j, s): (usize, &String)| shade(colour_of(j), kept.keeps(name, s));
+                totals.colours.push(grid.series.iter().enumerate().map(colour).collect());
+            }
             if let Some(field) = split {
                 top = legend(&mut items, grid.series, (field, kept.series), (x0, top, w, bottom - top));
             }
@@ -203,6 +245,12 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
             axes(&mut items, &grid, &style, (x0, top, w, bottom - top));
         }
     }
+    for it in &mut items {
+        it.chart = Some(ChartPart::Drawn);
+    }
+    let mut frame = text((x0, area.1, w, el.height_mm), (el.style.size_pt, Align::Left, false), String::new());
+    frame.chart = Some(ChartPart::Frame(Box::new(totals)));
+    items.insert(0, frame);
     items
 }
 

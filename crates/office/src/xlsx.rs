@@ -1,12 +1,16 @@
 //! A laid-out report to an XLSX workbook: one sheet, a row per line of the report, a column per
-//! left edge, numbers and dates kept as typed cells with their number format.
+//! left edge, numbers and dates kept as typed cells with their number format; charts as native
+//! Excel charts over their totals, written on a second sheet.
 
 use std::collections::BTreeMap;
 
 use reportcraft_core::{Cancel, Error, Result, Value};
-use reportcraft_layout::{DataTable, Document, Item, TableCell};
-use reportcraft_model::{Align, Format};
-use rust_xlsxwriter::{DocProperties, Format as XFormat, FormatAlign, Table, TableColumn, Workbook, Worksheet};
+use reportcraft_layout::{ChartData, ChartPart, DataTable, Document, Item, TableCell};
+use reportcraft_model::{Align, ChartKind, Format};
+use rust_xlsxwriter::{
+    Chart, ChartDataLabel, ChartDataLabelPosition, ChartFont, ChartFormat, ChartLegendPosition, ChartLine, ChartMarker, ChartMarkerType, ChartPoint,
+    ChartSolidFill, ChartType, DocProperties, Format as XFormat, FormatAlign, Table, TableColumn, Workbook, Worksheet,
+};
 
 use crate::pictures::{Placed, Pngs, placed};
 use crate::{Output, SAME_LINE_MM, mm_to_points, page_lines, skipped_warning};
@@ -26,19 +30,18 @@ pub fn to_xlsx(doc: &Document, cancel: &Cancel) -> Result<Output> {
     // A fixed creation date: the same report gives the same file.
     let epoch = chrono::NaiveDate::from_ymd_opt(1980, 1, 1).unwrap_or_default();
     workbook.set_properties(&DocProperties::new().set_title(&doc.title).set_creation_datetime(&epoch));
-    let sheet = workbook.add_worksheet();
-    sheet.set_name(sheet_name(&doc.title)).map_err(fail)?;
+    let mut sheet = Worksheet::new();
+    let name = sheet_name(&doc.title);
+    sheet.set_name(&name).map_err(fail)?;
+    let mut totals = ChartSheet::new(&name, &doc.locale);
 
     let (rows, skipped) = sheet_rows(doc);
-    let columns = column_edges(rows.iter().flat_map(|r| r.items.iter().map(|it| it.x_mm).chain(r.pictures.iter().map(|p| p.x_mm))));
+    let columns = column_edges(rows.iter().flat_map(|r| r.items.iter().map(|it| it.x_mm).chain(r.boxes().map(|b| b.0))));
     if rows.len() > MAX_ROWS || columns.len() > MAX_COLUMNS {
         return Err(Error::TooLarge("the report has more rows or columns than a spreadsheet holds".into()));
     }
     // Column widths: up to the next column's edge, the last one as wide as its widest item.
-    let right = rows
-        .iter()
-        .flat_map(|r| r.items.iter().map(|it| it.x_mm + it.width_mm).chain(r.pictures.iter().map(|p| p.x_mm + p.width_mm)))
-        .fold(0.0, f64::max);
+    let right = rows.iter().flat_map(|r| r.items.iter().map(|it| it.x_mm + it.width_mm).chain(r.boxes().map(|b| b.0 + b.2))).fold(0.0, f64::max);
     let edges: Vec<f64> = columns.keys().map(|k| *k as f64 / 10.0).collect();
     for (c, x) in edges.iter().enumerate() {
         let next = edges.get(c + 1).copied().unwrap_or(right);
@@ -51,7 +54,7 @@ pub fn to_xlsx(doc: &Document, cancel: &Cancel) -> Result<Output> {
         }
         let row = u32::try_from(r).map_err(|_| Error::TooLarge("too many rows".into()))?;
         let text = line.items.iter().map(|it| mm_to_points(it.height_mm).max(it.style.size_pt * 1.3));
-        let pictures = line.pictures.iter().map(|p| mm_to_points((p.y_mm - line.top_mm).max(0.0) + p.height_mm));
+        let pictures = line.boxes().map(|(_, y, _, h)| mm_to_points((y - line.top_mm).max(0.0) + h));
         let height = text.chain(pictures).fold(0.0, f64::max);
         sheet.set_row_height(row, height.clamp(1.0, MAX_ROW_PT)).map_err(fail)?;
         // Items sharing a column on one line are joined, keeping the first one's style.
@@ -60,10 +63,10 @@ pub fn to_xlsx(doc: &Document, cancel: &Cancel) -> Result<Output> {
             let col = columns.get(&key(it.x_mm)).copied().unwrap_or(0);
             cells.entry(col).or_default().push(it);
         }
-        // Next to a picture, text is centred in the taller row.
-        let middle = !line.pictures.is_empty();
+        // Next to a picture or a chart, text is centred in the taller row.
+        let middle = !line.pictures.is_empty() || !line.charts.is_empty();
         for (col, items) in cells {
-            write_cell(sheet, row, col, &items, middle).map_err(fail)?;
+            write_cell(&mut sheet, row, col, &items, middle).map_err(fail)?;
         }
         for p in &line.pictures {
             let col = columns.get(&key(p.x_mm)).copied().unwrap_or(0);
@@ -74,9 +77,229 @@ pub fn to_xlsx(doc: &Document, cancel: &Cancel) -> Result<Output> {
             );
             sheet.insert_image_with_offset(row, col, &image, 0, px((p.y_mm - line.top_mm).max(0.0))).map_err(fail)?;
         }
+        for (frame, data) in &line.charts {
+            let col = columns.get(&key(frame.x_mm)).copied().unwrap_or(0);
+            if let Some(chart) = totals.chart(frame, data)? {
+                sheet.insert_chart_with_offset(row, col, &chart, 0, px((frame.y_mm - line.top_mm).max(0.0))).map_err(fail)?;
+            }
+        }
+    }
+    workbook.push_worksheet(sheet);
+    if let Some(data) = totals.finish().map_err(fail)? {
+        workbook.push_worksheet(data);
     }
     let bytes = workbook.save_to_buffer().map_err(fail)?;
     Ok(Output { bytes, warnings: skipped_warning(skipped, "XLSX") })
+}
+
+/// The sheet holding the charts' totals, a table per chart one below the other, which the
+/// charts on the report's sheet are drawn from.
+struct ChartSheet {
+    sheet: Worksheet,
+    name: String,
+    /// The next table's first row, and how many charts were written.
+    next: u32,
+    charts: usize,
+    /// The longest text in each column, in characters.
+    widths: Vec<usize>,
+}
+
+impl ChartSheet {
+    /// The sheet, named in the report's language (never as the report's sheet).
+    fn new(report_sheet: &str, locale: &str) -> Self {
+        let word = reportcraft_model::locale_or_default(locale).chart_data;
+        let name = if word.eq_ignore_ascii_case(report_sheet) { format!("{word} 2") } else { word.to_owned() };
+        Self { sheet: Worksheet::new(), name, next: 0, charts: 0, widths: Vec::new() }
+    }
+
+    /// Writes the totals of the chart `frame` (`data`) below the previous chart's, and returns a
+    /// native chart of them as large as the frame; `None` when the chart has nothing to show.
+    fn chart(&mut self, frame: &Item, data: &ChartData) -> Result<Option<Chart>> {
+        let fail = |e: rust_xlsxwriter::XlsxError| Error::Invalid(format!("XLSX: {e}"));
+        if data.categories.is_empty() || data.series.is_empty() {
+            return Ok(None);
+        }
+        let too_large = || Error::TooLarge("the report has more chart totals than a spreadsheet holds".into());
+        let lines = u32::try_from(data.categories.len() + 3).map_err(|_| too_large())?;
+        if usize::try_from(self.next.saturating_add(lines)).map_or(true, |end| end > MAX_ROWS) || data.series.len() >= MAX_COLUMNS {
+            return Err(too_large());
+        }
+        let bold = XFormat::new().set_bold();
+        let mut row = self.next;
+        if let Some(title) = &data.title {
+            self.text(row, 0, title, Some(&bold)).map_err(fail)?;
+            row += 1;
+        }
+        // The headings: the category field, then each series (the value field when there's one).
+        let header = row;
+        self.text(header, 0, &data.category, Some(&bold)).map_err(fail)?;
+        for (j, name) in data.series.iter().enumerate() {
+            let name = if data.series_field.is_some() { name } else { &data.value };
+            self.text(header, column(j), name, Some(&bold)).map_err(fail)?;
+        }
+        let number = data.format.as_ref().and_then(excel_format).map_or_else(XFormat::new, |code| XFormat::new().set_num_format(code));
+        for (i, (name, totals)) in data.categories.iter().zip(&data.totals).enumerate() {
+            let r = header + 1 + u32::try_from(i).map_err(|_| too_large())?;
+            self.text(r, 0, name, None).map_err(fail)?;
+            for (j, total) in totals.iter().enumerate() {
+                if let Some(v) = total.filter(|v| v.is_finite()) {
+                    self.sheet.write_number_with_format(r, column(j), v, &number).map_err(fail)?;
+                }
+            }
+        }
+        let (first, last) = (header + 1, header + u32::try_from(data.categories.len()).map_err(|_| too_large())?);
+        self.next = last + 2;
+        self.charts += 1;
+        Ok(Some(native_chart(data, (&self.name, header, first, last), (frame.width_mm, frame.height_mm))))
+    }
+
+    /// A text cell, its length counted for the column's width.
+    fn text(&mut self, row: u32, col: u16, text: &str, format: Option<&XFormat>) -> std::result::Result<(), rust_xlsxwriter::XlsxError> {
+        let col_index = usize::from(col);
+        if self.widths.len() <= col_index {
+            self.widths.resize(col_index + 1, 0);
+        }
+        if let Some(w) = self.widths.get_mut(col_index) {
+            *w = (*w).max(text.chars().count());
+        }
+        match format {
+            Some(f) => self.sheet.write_string_with_format(row, col, text, f)?,
+            None => self.sheet.write_string(row, col, text)?,
+        };
+        Ok(())
+    }
+
+    /// The sheet, its columns as wide as their texts, when a chart was written on it.
+    fn finish(mut self) -> std::result::Result<Option<Worksheet>, rust_xlsxwriter::XlsxError> {
+        if self.charts == 0 {
+            return Ok(None);
+        }
+        self.sheet.set_name(&self.name)?;
+        for (c, w) in self.widths.iter().enumerate() {
+            let width = (*w + 2).clamp(10, 60);
+            self.sheet.set_column_width(u16::try_from(c).unwrap_or(u16::MAX), width as f64)?;
+        }
+        Ok(Some(self.sheet))
+    }
+}
+
+/// The column of series `j` on the sheet of chart totals (the categories are in the first).
+fn column(j: usize) -> u16 {
+    u16::try_from(j + 1).unwrap_or(u16::MAX)
+}
+
+/// A colour of the layout (`#rgb` or `#rrggbb`) for a chart; black when it isn't one.
+fn chart_colour(colour: &str) -> rust_xlsxwriter::Color {
+    let c = reportcraft_model::Color::parse(colour).unwrap_or(reportcraft_model::Color(0, 0, 0));
+    rust_xlsxwriter::Color::RGB((u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2))
+}
+
+/// The light grey of a chart's gridlines, as the layout draws them.
+const GRIDLINE: u32 = 0x00d9_d9d9;
+
+/// A native chart of `data`, whose totals are on the sheet `name`: headings on row `header`,
+/// categories from row `first` to row `last`. `size` is the chart's box in millimetres.
+fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, u32), (width_mm, height_mm): (f64, f64)) -> Chart {
+    let mut chart = Chart::new(match (data.kind, data.stacked) {
+        (ChartKind::Bar, true) => ChartType::ColumnStacked,
+        (ChartKind::Bar, false) => ChartType::Column,
+        (ChartKind::Line, _) => ChartType::Line,
+        (ChartKind::Pie, _) => ChartType::Pie,
+    });
+    let code = data.format.as_ref().and_then(excel_format);
+    for (j, base) in data.series.iter().enumerate().map(|(j, _)| (j, data.series_colours.get(j).map_or("#000000", String::as_str))) {
+        let c = column(j);
+        let parts: Vec<&str> = data.colours.iter().map(|row| row.get(j).map_or(base, String::as_str)).collect();
+        let series = chart.add_series();
+        series.set_categories((name, first, 0, last, 0)).set_values((name, first, c, last, c)).set_name((name, header, c));
+        match data.kind {
+            ChartKind::Bar => {
+                series.set_format(ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(base))).set_no_line());
+                let fill =
+                    |colour: &str| ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(colour))).set_no_line().clone();
+                set_points(series, &parts, base, fill);
+                if j == 0 {
+                    // Bars take 70 % of a category's width, as the layout draws them.
+                    let gap = if data.stacked { 43 } else { (43 * data.series.len()).min(500) };
+                    series.set_gap(u16::try_from(gap).unwrap_or(500));
+                    if !data.stacked {
+                        series.set_overlap(0);
+                    }
+                }
+            }
+            ChartKind::Line => {
+                let line = |colour: &str| ChartFormat::new().set_line(ChartLine::new().set_color(chart_colour(colour)).set_width(1.5)).clone();
+                series.set_format(&mut line(base));
+                let mut marker_fill = ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(base))).set_no_line().clone();
+                series.set_marker(ChartMarker::new().set_type(ChartMarkerType::Square).set_size(4).set_format(&mut marker_fill));
+                set_points(series, &parts, base, line);
+            }
+            ChartKind::Pie => {
+                // Each wedge in its colour; their shares written on them, as the legend has them.
+                let points: Vec<ChartPoint> = parts
+                    .iter()
+                    .map(|colour| {
+                        ChartPoint::new().set_format(ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(colour))))
+                    })
+                    .collect();
+                series.set_points(&points);
+                series.set_data_label(ChartDataLabel::new().show_percentage().set_num_format("0.0%"));
+            }
+        }
+        if data.values && data.kind != ChartKind::Pie {
+            let mut label = ChartDataLabel::new();
+            label.show_value().set_font(ChartFont::new().set_size(7));
+            if let Some(code) = &code {
+                label.set_num_format(code);
+            }
+            if data.stacked {
+                // White inside the parts; dark when the viewer's filter fades some, nearly white.
+                let colour = if parts.iter().all(|c| *c == base) { 0x00ff_ffff } else { 0x0033_3333 };
+                label.set_position(ChartDataLabelPosition::Center).set_font(ChartFont::new().set_size(7).set_color(colour));
+            }
+            series.set_data_label(&label);
+        }
+    }
+    match &data.title {
+        Some(title) => {
+            chart.title().set_name(title).set_font(ChartFont::new().set_size(9).set_bold());
+        }
+        None => {
+            chart.title().set_hidden();
+        }
+    }
+    if data.kind == ChartKind::Pie {
+        chart.legend().set_position(ChartLegendPosition::Right).set_font(ChartFont::new().set_size(8));
+    } else {
+        if data.series_field.is_some() {
+            chart.legend().set_position(ChartLegendPosition::Top).set_font(ChartFont::new().set_size(8));
+        } else {
+            chart.legend().set_hidden();
+        }
+        chart.x_axis().set_font(ChartFont::new().set_size(7));
+        if data.axis {
+            let axis = chart.y_axis();
+            axis.set_font(ChartFont::new().set_size(7)).set_major_gridlines(true).set_major_gridlines_line(ChartLine::new().set_color(GRIDLINE));
+            if let Some(code) = &code {
+                axis.set_num_format(code);
+            }
+        } else {
+            chart.y_axis().set_hidden(true).set_major_gridlines(false);
+        }
+    }
+    chart.set_width(px(width_mm).max(1)).set_height(px(height_mm).max(1));
+    chart
+}
+
+/// Gives the points of `series` whose colour isn't the series' own their colour (the parts a
+/// viewer's filter fades in a highlighted chart).
+fn set_points(series: &mut rust_xlsxwriter::ChartSeries, parts: &[&str], base: &str, format: impl Fn(&str) -> ChartFormat) {
+    if parts.iter().all(|c| *c == base) {
+        return;
+    }
+    let points: Vec<ChartPoint> =
+        parts.iter().map(|c| if *c == base { ChartPoint::new() } else { ChartPoint::new().set_format(&mut format(c)) }).collect();
+    series.set_points(&points);
 }
 
 /// Writes a report's detail rows (`reportcraft_layout::detail_table`) as XLSX: one sheet holding
@@ -179,39 +402,76 @@ fn px(mm: f64) -> u32 {
     (mm.max(0.0) * 96.0 / 25.4).round().min(f64::from(u32::MAX)) as u32
 }
 
-/// One sheet row: a line of text and the pictures placed on it.
+/// One sheet row: a line of text and the pictures and charts placed on it.
 struct Row<'a> {
     top_mm: f64,
     items: Vec<&'a Item>,
     pictures: Vec<Placed>,
+    /// Charts: their frame and totals.
+    charts: Vec<(&'a Item, &'a ChartData)>,
+}
+
+impl Row<'_> {
+    fn new(top_mm: f64) -> Self {
+        Self { top_mm, items: Vec::new(), pictures: Vec::new(), charts: Vec::new() }
+    }
+
+    /// The boxes `(x, y, width, height)` of the pictures and charts placed on the row.
+    fn boxes(&self) -> impl Iterator<Item = (f64, f64, f64, f64)> + '_ {
+        let pictures = self.pictures.iter().map(|p| (p.x_mm, p.y_mm, p.width_mm, p.height_mm));
+        pictures.chain(self.charts.iter().map(|(f, _)| (f.x_mm, f.y_mm, f.width_mm, f.height_mm)))
+    }
 }
 
 /// The document's lines of text as rows, page after page, with each picture (images and
-/// barcodes) on the first line of its page that starts within its height, or on a row of its
-/// own; and how many drawn items are left out (lines, boxes, chart shapes, damaged pictures).
+/// barcodes) and chart on the first line of its page that starts within its height, or on a row
+/// of its own; and how many drawn items are left out (lines, boxes, damaged pictures). The
+/// items drawing a chart are left out: the sheet gets a chart of its own from its frame.
 fn sheet_rows(doc: &Document) -> (Vec<Row<'_>>, usize) {
     let mut rows = Vec::new();
     let mut skipped = 0;
     let mut pngs = Pngs::new();
     for page in &doc.pages {
-        let (lines, shapes) = page_lines(&page.items);
-        let mut page_rows: Vec<Row<'_>> =
-            lines.into_iter().map(|items| Row { top_mm: items.first().map_or(0.0, |it| it.y_mm), items, pictures: Vec::new() }).collect();
+        let own = || page.items.iter().filter(|it| it.chart.is_none());
+        let (lines, shapes) = page_lines(own());
+        let mut page_rows: Vec<Row<'_>> = lines.into_iter().map(|items| Row { top_mm: items_top(&items), items, ..Row::new(0.0) }).collect();
         let mut drawn = 0;
-        for p in page.items.iter().filter_map(|it| placed(it, &mut pngs)) {
+        for p in own().filter_map(|it| placed(it, &mut pngs)) {
             drawn += 1;
-            match page_rows.iter_mut().find(|r| r.top_mm >= p.y_mm - SAME_LINE_MM && r.top_mm < p.y_mm + p.height_mm) {
-                Some(r) => r.pictures.push(p),
-                None => {
-                    let at = page_rows.partition_point(|r| r.top_mm <= p.y_mm);
-                    page_rows.insert(at, Row { top_mm: p.y_mm, items: Vec::new(), pictures: vec![p] });
-                }
+            if let Some(r) = row_at(&mut page_rows, p.y_mm, p.height_mm) {
+                r.pictures.push(p);
+            }
+        }
+        for it in &page.items {
+            if let Some(ChartPart::Frame(data)) = &it.chart
+                && let Some(r) = row_at(&mut page_rows, it.y_mm, it.height_mm)
+            {
+                r.charts.push((it, data));
             }
         }
         skipped += shapes.saturating_sub(drawn);
         rows.extend(page_rows);
     }
     (rows, skipped)
+}
+
+/// Where a line's first item starts.
+fn items_top(items: &[&Item]) -> f64 {
+    items.first().map_or(0.0, |it| it.y_mm)
+}
+
+/// The row a picture or chart from `y` down `height` millimetres goes on: the first line that
+/// starts within its height, else a new row of its own at its top.
+fn row_at<'r, 'a>(rows: &'r mut Vec<Row<'a>>, y: f64, height: f64) -> Option<&'r mut Row<'a>> {
+    let at = match rows.iter().position(|r| r.top_mm >= y - SAME_LINE_MM && r.top_mm < y + height) {
+        Some(i) => i,
+        None => {
+            let at = rows.partition_point(|r| r.top_mm <= y);
+            rows.insert(at, Row::new(y));
+            at
+        }
+    };
+    rows.get_mut(at)
 }
 
 /// A position in tenths of a millimetre, the precision columns are told apart at.

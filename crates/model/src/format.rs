@@ -134,6 +134,8 @@ pub struct LocaleStyle {
     pub no: &'static str,
     /// The word before a KPI tile's target.
     pub target: &'static str,
+    /// The name of a workbook's sheet holding its charts' totals.
+    pub chart_data: &'static str,
 }
 
 const NNBSP: char = '\u{202F}';
@@ -150,6 +152,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Yes",
         no: "No",
         target: "Target",
+        chart_data: "Chart data",
     },
     LocaleStyle {
         tag: "en-US",
@@ -161,6 +164,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Yes",
         no: "No",
         target: "Target",
+        chart_data: "Chart data",
     },
     LocaleStyle {
         tag: "en-GB",
@@ -172,6 +176,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Yes",
         no: "No",
         target: "Target",
+        chart_data: "Chart data",
     },
     LocaleStyle {
         tag: "fr",
@@ -183,6 +188,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Oui",
         no: "Non",
         target: "Objectif",
+        chart_data: "Données des graphiques",
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -194,6 +200,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Oui",
         no: "Non",
         target: "Objectif",
+        chart_data: "Données des graphiques",
     },
     LocaleStyle {
         tag: "de",
@@ -205,6 +212,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Ja",
         no: "Nein",
         target: "Ziel",
+        chart_data: "Diagrammdaten",
     },
     LocaleStyle {
         tag: "de-CH",
@@ -216,6 +224,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Ja",
         no: "Nein",
         target: "Ziel",
+        chart_data: "Diagrammdaten",
     },
     LocaleStyle {
         tag: "es",
@@ -227,6 +236,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Sí",
         no: "No",
         target: "Objetivo",
+        chart_data: "Datos de los gráficos",
     },
     LocaleStyle {
         tag: "it",
@@ -238,6 +248,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Sì",
         no: "No",
         target: "Obiettivo",
+        chart_data: "Dati dei grafici",
     },
     LocaleStyle {
         tag: "nl",
@@ -249,6 +260,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Ja",
         no: "Nee",
         target: "Doel",
+        chart_data: "Grafiekgegevens",
     },
     LocaleStyle {
         tag: "pt",
@@ -260,6 +272,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         yes: "Sim",
         no: "Não",
         target: "Meta",
+        chart_data: "Dados dos gráficos",
     },
 ];
 
@@ -289,6 +302,7 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     yes: "Yes",
     no: "No",
     target: "Target",
+    chart_data: "Chart data",
 };
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ pub(crate) fn reached(el: &Element, total: &Value) -> Option<bool> {
 }
 
 fn text((x, y, w, h): (f64, f64, f64, f64), style: TextStyle, t: String) -> Item {
-    Item { x_mm: x, y_mm: y, width_mm: w.max(0.0), height_mm: h.max(0.0), style, text: t, shape: None, cell: None, pick: None }
+    Item { x_mm: x, y_mm: y, width_mm: w.max(0.0), height_mm: h.max(0.0), style, text: t, shape: None, cell: None, pick: None, chart: None }
 }
 
 /// The tile of `el` over `summary`, its box's top-left corner at `(x, y)`, `width` wide.
@@ -76,6 +76,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], (x, y, width)
         shape: Some(Shape::Rect { border_mm: 0.3, border_color: FRAME.into(), fill: el.style.background.map(|c| format!("#{}", c.hex())) }),
         cell: None,
         pick: None,
+        chart: None,
     }];
     let inner = (width - 2.0 * PAD_MM).max(0.0);
     if inner <= 0.0 || height <= 2.0 * PAD_MM {
