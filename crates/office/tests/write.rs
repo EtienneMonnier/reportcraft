@@ -773,7 +773,7 @@ fn xlsx_writes_each_stacks_total_over_it_and_faded_parts_labels_dark() {
 
     // Highlighted (a filter on Lyon): the parts left out faded, their labels dark, the others'
     // white, each point its own colour.
-    let lyon = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+    let lyon = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into()], range: None }];
     let doc = reportcraft_layout::render_continuous_view(
         &r,
         &rows,

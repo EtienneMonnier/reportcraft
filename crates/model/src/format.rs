@@ -146,6 +146,8 @@ pub struct LocaleStyle {
     /// Before a quarter's and an ISO week's number ("Q4 2026", "W48 2026").
     pub quarter: &'static str,
     pub week: &'static str,
+    /// What a drop-down slicer shows when its field isn't filtered: every value is kept.
+    pub all: &'static str,
 }
 
 const NNBSP: char = '\u{202F}';
@@ -168,6 +170,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs",
         quarter: "Q",
         week: "W",
+        all: "All",
     },
     LocaleStyle {
         tag: "en-US",
@@ -185,6 +188,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs",
         quarter: "Q",
         week: "W",
+        all: "All",
     },
     LocaleStyle {
         tag: "en-GB",
@@ -202,6 +206,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs",
         quarter: "Q",
         week: "W",
+        all: "All",
     },
     LocaleStyle {
         tag: "fr",
@@ -219,6 +224,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs",
         quarter: "T",
         week: "S",
+        all: "Tout",
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -236,6 +242,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs",
         quarter: "T",
         week: "S",
+        all: "Tout",
     },
     LocaleStyle {
         tag: "de",
@@ -253,6 +260,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "ggü.",
         quarter: "Q",
         week: "KW",
+        all: "Alle",
     },
     LocaleStyle {
         tag: "de-CH",
@@ -270,6 +278,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "ggü.",
         quarter: "Q",
         week: "KW",
+        all: "Alle",
     },
     LocaleStyle {
         tag: "es",
@@ -287,6 +296,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "frente a",
         quarter: "T",
         week: "S",
+        all: "Todo",
     },
     LocaleStyle {
         tag: "it",
@@ -304,6 +314,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "rispetto a",
         quarter: "T",
         week: "S",
+        all: "Tutto",
     },
     LocaleStyle {
         tag: "nl",
@@ -321,6 +332,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "t.o.v.",
         quarter: "K",
         week: "W",
+        all: "Alle",
     },
     LocaleStyle {
         tag: "pt",
@@ -338,6 +350,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         versus: "vs.",
         quarter: "T",
         week: "S",
+        all: "Tudo",
     },
 ];
 
@@ -373,6 +386,7 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     versus: "vs",
     quarter: "Q",
     week: "W",
+    all: "All",
 };
 
 #[cfg(test)]

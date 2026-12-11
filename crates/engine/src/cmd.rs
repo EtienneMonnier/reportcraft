@@ -213,7 +213,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "view.setFilter",
         label: "Filter",
         menu: "View",
-        params: r#"{"field": string (a column of the data), "values": [string] (rows whose field reads one of these, as the field's text; [] removes the field's filter)}"#,
+        params: r#"{"field": string (a column of the data), "values"?: [string] (rows whose field reads one of these, as the field's text), "from"?: string, "to"?: string (rows whose field lies between these, both kept: numbers, or dates by the day; either may be left out) — without values nor bounds, the field's filter is removed}"#,
         access: Access::Edit,
         run: view_set_filter,
     },
@@ -1165,31 +1165,52 @@ fn view_set_filter(s: &mut Session, params: &Json) -> EngineResult<Json> {
     if field.is_empty() {
         return Err(bad(CMD, "`field` is empty"));
     }
-    let values: Vec<String> = params
-        .get("values")
-        .and_then(Json::as_array)
-        .ok_or_else(|| bad(CMD, "`values` (array of strings) is required"))?
-        .iter()
-        .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| bad(CMD, "`values` holds strings only")))
-        .collect::<EngineResult<_>>()?;
+    let values: Vec<String> = match params.get("values") {
+        None | Some(Json::Null) => Vec::new(),
+        Some(v) => v
+            .as_array()
+            .ok_or_else(|| bad(CMD, "`values` is an array of strings"))?
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| bad(CMD, "`values` holds strings only")))
+            .collect::<EngineResult<_>>()?,
+    };
     if values.len() > crate::MAX_FILTER_VALUES {
         return Err(bad(CMD, format!("a filter keeps at most {} values", crate::MAX_FILTER_VALUES)));
     }
+    let range = filter_range(params)?;
     let at = s.filters.iter().position(|f| f.field.eq_ignore_ascii_case(&field));
-    match (at, values.is_empty()) {
+    match (at, values.is_empty() && range.is_none()) {
         (Some(i), true) => {
             s.filters.remove(i);
         }
         (Some(i), false) => {
             if let Some(f) = s.filters.get_mut(i) {
                 f.values = values;
+                f.range = range;
             }
         }
         (None, true) => {}
         (None, false) if s.filters.len() >= crate::MAX_FILTERS => return Err(bad(CMD, format!("at most {} filters", crate::MAX_FILTERS))),
-        (None, false) => s.filters.push(crate::ViewFilter { field, values }),
+        (None, false) => s.filters.push(crate::ViewFilter { field, values, range }),
     }
     Ok(view_state(s))
+}
+
+/// The bounds `view.setFilter` keeps the rows between, `None` without any: each a number or a
+/// date.
+fn filter_range(params: &Json) -> EngineResult<Option<reportcraft_layout::Range>> {
+    const CMD: &str = "view.setFilter";
+    let bound = |name: &str| -> EngineResult<Option<String>> {
+        match params.get(name) {
+            None | Some(Json::Null) => Ok(None),
+            Some(Json::Number(n)) => Ok(Some(n.to_string())),
+            Some(Json::String(t)) if t.trim().is_empty() => Ok(None),
+            Some(Json::String(t)) if t.chars().count() <= 64 && reportcraft_layout::Range::reads(t) => Ok(Some(t.trim().to_owned())),
+            Some(_) => Err(bad(CMD, format!("`{name}` is a number or a date (2026-03-31)"))),
+        }
+    };
+    let (from, to) = (bound("from")?, bound("to")?);
+    Ok((from.is_some() || to.is_some()).then_some(reportcraft_layout::Range { from, to }))
 }
 
 fn view_clear_filters(s: &mut Session, _: &Json) -> EngineResult<Json> {

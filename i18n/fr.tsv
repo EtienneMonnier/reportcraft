@@ -150,6 +150,14 @@
 	line format	format de la courbe
 	formula	formule
 	page	page
+	list	liste
+	drop-down	liste déroulante
+	range	plage
+	shown as	affiché en
+	All	Tout
+	from	de
+	to	à
+	Clear	Effacer
 	The page is fitted to its content: this is its size in the preview.	La page est ajustée à son contenu : voici sa taille dans l'aperçu.
 	trend	tendance
 	day	jour

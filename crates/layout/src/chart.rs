@@ -327,7 +327,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                     .map(|(j, s)| Entry {
                         label: named(s, locale.blank).to_owned(),
                         colour: shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s))),
-                        pick: Some(Pick { field: field.to_owned(), value: s.clone() }),
+                        pick: Some(Pick { field: field.to_owned(), value: s.clone(), choices: None }),
                         line: false,
                     })
                     .collect();
@@ -382,7 +382,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                         // One series without a split is the value's.
                         label: if several { named(s, locale.blank).to_owned() } else { value.clone() },
                         colour: shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s))),
-                        pick: split.map(|f| Pick { field: f.to_owned(), value: s.clone() }),
+                        pick: split.map(|f| Pick { field: f.to_owned(), value: s.clone(), choices: None }),
                         line: *kind == ChartKind::Line,
                     })
                     .collect();
@@ -572,7 +572,7 @@ fn legend(items: &mut Vec<Item>, entries: &[Entry], side: LegendPosition, area: 
 /// Marks the items from `first` on as picking `field` = `value` (a click filters on that category).
 fn pick_from(items: &mut [Item], first: usize, field: &str, value: &str) {
     for it in items.iter_mut().skip(first) {
-        it.pick = Some(Pick { field: field.to_owned(), value: value.to_owned() });
+        it.pick = Some(Pick { field: field.to_owned(), value: value.to_owned(), choices: None });
     }
 }
 

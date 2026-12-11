@@ -2059,3 +2059,36 @@ page came out 210 mm wide with half of it blank, and a wide chart on A5 ran past
   when an element reaches past it. The page's size depends on the data (detail bands repeat), so
   the canvas does not draw it: the size the preview gave the page is written beside the zoom
   ("page 141 × 52 mm"), where it follows each change.
+
+## Slicers as drop-downs and ranges (R5.1)
+
+A list of every value takes the height of a dashboard once a field has more than a handful;
+Power BI offers the same slicer as a drop-down, and dates as a range between two days.
+
+- **`display`** on the slicer: `list` (the default, not written, so old files read the same),
+  `dropdown`, `range`. One element with three looks rather than three elements: the field, the
+  caption and the filter they set are the same.
+- **A drop-down** draws one box: the values kept in the slicer's order, the word for "all" in the
+  report's language without a filter (`LocaleStyle::all`: "All", "Tout", "Alle"…), or the first
+  and how many more ("Annecy +2") when they don't fit, the form the list's "… +N" already uses.
+- **A range** draws the two bounds kept in boxes side by side, over a track of every value with
+  the part kept in colour and a handle at each end, placed by value (a day's distance, not its
+  rank), as a slider is. A field with dates spans their days (a time of day is that day); one
+  without, its numbers. Texts that read as neither are left out of the track.
+- **Range filters**: `Filter::range { from, to }`, both kept, either open; with values too, both
+  must hold. A number is compared with numbers, a date by its day (`to: 2026-03-31` keeps the
+  whole of that day), a text that is a number as a number. A blank value, or one the bounds can't
+  be compared with, is left out: a range of dates says nothing about rows without one.
+  `view.setFilter` takes `from` and `to` (strings or numbers; a bound that reads as neither a
+  number nor a date is refused), and `values` became optional: neither values nor bounds removes
+  the field's filter, as `"values": []` did. The CLI's `--range FIELD=FROM..TO` is a flag of its
+  own: `--filter FIELD=VALUE` keeps a value that may contain "..".
+- **Choices travel with the document**: the slicer's frame picks `Pick::choices` (every value with
+  its key and text, `range` for a range), so the designer opens them without asking the engine
+  for the field's values (named formulas and subreport results included, as the layout computed
+  them) and the coming interactive HTML can read them too. The designer's window ticks values
+  (`All` clears) or moves two sliders over the values; a slider being dragged filters when let
+  go, so a large report doesn't render at every pixel. The whole span is no filter.
+- **Short slicers**: a box is a line high with a millimetre around it, less when the slicer is
+  short; the track goes when there is no room for it. A first draft drew nothing below 14.6 mm,
+  which the golden snapshot showed as a drop-down without its box.

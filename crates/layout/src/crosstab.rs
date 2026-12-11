@@ -80,7 +80,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
             col_w,
             named(k, locale.blank).to_owned(),
             style(true, Align::Right),
-            (None, Some(Pick { field: columns.clone(), value: k.clone() })),
+            (None, Some(Pick { field: columns.clone(), value: k.clone(), choices: None })),
         );
     }
     if *totals {
@@ -89,7 +89,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
     // Body.
     for (line, rk) in row_keys.iter().take(shown).enumerate() {
         let line = line + 1;
-        let pick = Some(Pick { field: rows.clone(), value: rk.clone() });
+        let pick = Some(Pick { field: rows.clone(), value: rk.clone(), choices: None });
         text(x0, line, first, named(rk, locale.blank).to_owned(), style(false, Align::Left), (None, pick));
         for (i, ck) in col_keys.iter().enumerate() {
             if let Some(members) = cells.get(&(rk.clone(), ck.clone())) {
