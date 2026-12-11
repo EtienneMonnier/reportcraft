@@ -1,0 +1,131 @@
+document "Chart values" 210.00x297.00mm, 1 page(s)
+page 1 (108 items)
+    15.00   15.00  85.00x55.00 chart Bar of "amount" by "branch" values ["amount" #3b6ea8, "cost" #e08a2e] [axis] title "amount, cost by branch"
+                                 "Annecy": 1350.00 #3b6ea8, 813.00 #e08a2e
+                                 "Valence": 1464.00 #3b6ea8, 879.00 #e08a2e
+                                 "Lyon": 1578.00 #3b6ea8, 945.00 #e08a2e
+                                 "Grenoble": 1692.00 #3b6ea8, 1014.00 #e08a2e
+    15.00   15.00  85.00x5.00   9.0ptBC "amount, cost by branch"
+    15.00   21.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    18.60   21.00   8.74x4.00   7.0pt L "amount"
+    30.34   21.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    33.94   21.00   5.03x4.00   7.0pt L "cost"
+    15.00   64.62   8.15x2.75   6.5pt R "0\u{a0}€"
+    15.00   55.50   8.15x2.75   6.5pt R "500\u{a0}€"
+    24.15   56.88  75.85x0.00  line 0.10mm #d9d9d9
+    15.00   46.37   8.15x2.75   6.5pt R "1,000\u{a0}€"
+    24.15   47.75  75.85x0.00  line 0.10mm #d9d9d9
+    15.00   37.25   8.15x2.75   6.5pt R "1,500\u{a0}€"
+    24.15   38.62  75.85x0.00  line 0.10mm #d9d9d9
+    15.00   28.12   8.15x2.75   6.5pt R "2,000\u{a0}€"
+    24.15   29.50  75.85x0.00  line 0.10mm #d9d9d9
+    24.15   66.00  75.85x0.00  line 0.20mm #666666
+    26.99   41.36   6.64x24.64 rect 0.00mm #3b6ea8 fill #3b6ea8
+    33.63   51.16   6.64x14.84 rect 0.00mm #e08a2e fill #e08a2e
+    24.15   66.50  18.96x3.50   7.0pt C "Annecy"
+    45.96   39.28   6.64x26.72 rect 0.00mm #3b6ea8 fill #3b6ea8
+    52.59   49.96   6.64x16.04 rect 0.00mm #e08a2e fill #e08a2e
+    43.11   66.50  18.96x3.50   7.0pt C "Valence"
+    64.92   37.20   6.64x28.80 rect 0.00mm #3b6ea8 fill #3b6ea8
+    71.56   48.75   6.64x17.25 rect 0.00mm #e08a2e fill #e08a2e
+    62.07   66.50  18.96x3.50   7.0pt C "Lyon"
+    83.88   35.12   6.64x30.88 rect 0.00mm #3b6ea8 fill #3b6ea8
+    90.52   47.49   6.64x18.51 rect 0.00mm #e08a2e fill #e08a2e
+    81.04   66.50  18.96x3.50   7.0pt C "Grenoble"
+   110.00   15.00  85.00x55.00 chart Bar of "cost" by "branch" values ["cost" #3b6ea8, "margin" #e08a2e] [axis values stacked] title "cost, margin by branch"
+                                 "Annecy": 813.00 #3b6ea8, 537.00 #e08a2e
+                                 "Valence": 879.00 #3b6ea8, 585.00 #e08a2e
+                                 "Lyon": 945.00 #3b6ea8, 633.00 #e08a2e
+                                 "Grenoble": 1014.00 #3b6ea8, 678.00 #e08a2e
+   110.00   15.00  85.00x5.00   9.0ptBC "cost, margin by branch"
+   110.00   21.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+   113.60   21.00   5.03x4.00   7.0pt L "cost"
+   121.63   21.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+   125.23   21.00   8.05x4.00   7.0pt L "margin"
+   110.00   64.62   8.15x2.75   6.5pt R "0\u{a0}€"
+   110.00   55.50   8.15x2.75   6.5pt R "500\u{a0}€"
+   119.15   56.88  75.85x0.00  line 0.10mm #d9d9d9
+   110.00   46.37   8.15x2.75   6.5pt R "1,000\u{a0}€"
+   119.15   47.75  75.85x0.00  line 0.10mm #d9d9d9
+   110.00   37.25   8.15x2.75   6.5pt R "1,500\u{a0}€"
+   119.15   38.62  75.85x0.00  line 0.10mm #d9d9d9
+   110.00   28.12   8.15x2.75   6.5pt R "2,000\u{a0}€"
+   119.15   29.50  75.85x0.00  line 0.10mm #d9d9d9
+   119.15   66.00  75.85x0.00  line 0.20mm #666666
+   121.99   51.16  13.27x14.84 rect 0.00mm #3b6ea8 fill #3b6ea8
+   121.99   57.21  13.27x2.75   6.5pt C "813\u{a0}€"
+          colour #ffffff on -
+   121.99   41.36  13.27x9.80  rect 0.00mm #e08a2e fill #e08a2e
+   121.99   44.89  13.27x2.75   6.5pt C "537\u{a0}€"
+          colour #ffffff on -
+   119.15   37.86  18.96x3.50   6.5pt C "1,350\u{a0}€"
+   119.15   66.50  18.96x3.50   7.0pt C "Annecy"
+   140.96   49.96  13.27x16.04 rect 0.00mm #3b6ea8 fill #3b6ea8
+   140.96   56.60  13.27x2.75   6.5pt C "879\u{a0}€"
+          colour #ffffff on -
+   140.96   39.28  13.27x10.68 rect 0.00mm #e08a2e fill #e08a2e
+   140.96   43.24  13.27x2.75   6.5pt C "585\u{a0}€"
+          colour #ffffff on -
+   138.11   35.78  18.96x3.50   6.5pt C "1,464\u{a0}€"
+   138.11   66.50  18.96x3.50   7.0pt C "Valence"
+   159.92   48.75  13.27x17.25 rect 0.00mm #3b6ea8 fill #3b6ea8
+   159.92   56.00  13.27x2.75   6.5pt C "945\u{a0}€"
+          colour #ffffff on -
+   159.92   37.20  13.27x11.55 rect 0.00mm #e08a2e fill #e08a2e
+   159.92   41.60  13.27x2.75   6.5pt C "633\u{a0}€"
+          colour #ffffff on -
+   157.07   33.70  18.96x3.50   6.5pt C "1,578\u{a0}€"
+   157.07   66.50  18.96x3.50   7.0pt C "Lyon"
+   178.88   47.49  13.27x18.51 rect 0.00mm #3b6ea8 fill #3b6ea8
+   178.88   55.37  13.27x2.75   6.5pt C "1,014\u{a0}€"
+          colour #ffffff on -
+   178.88   35.12  13.27x12.37 rect 0.00mm #e08a2e fill #e08a2e
+   178.88   39.93  13.27x2.75   6.5pt C "678\u{a0}€"
+          colour #ffffff on -
+   176.04   31.62  18.96x3.50   6.5pt C "1,692\u{a0}€"
+   176.04   66.50  18.96x3.50   7.0pt C "Grenoble"
+    15.00   75.00  85.00x55.00 chart Line of "amount" by "item" values ["amount" #3b6ea8, "cost" #e08a2e] [axis] title "amount, cost by item"
+                                 "Generator": 1126.50 #3b6ea8, 676.00 #e08a2e
+                                 "Mini excavator": 1464.25 #3b6ea8, 879.00 #e08a2e
+                                 "Scaffold tower": 1314.50 #3b6ea8, 789.00 #e08a2e
+                                 "Scissor lift": 1164.75 #3b6ea8, 699.00 #e08a2e
+                                 "Pressure washer": 1014.00 #3b6ea8, 608.00 #e08a2e
+    15.00   75.00  85.00x5.00   9.0ptBC "amount, cost by item"
+    15.00   81.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    18.60   81.00   8.74x4.00   7.0pt L "amount"
+    30.34   81.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    33.94   81.00   5.03x4.00   7.0pt L "cost"
+    15.00  121.66   8.15x2.75   6.5pt R "0\u{a0}€"
+    15.00  110.48   8.15x2.75   6.5pt R "500\u{a0}€"
+    24.15  111.86  75.85x0.00  line 0.10mm #d9d9d9
+    15.00   99.30   8.15x2.75   6.5pt R "1,000\u{a0}€"
+    24.15  100.68  75.85x0.00  line 0.10mm #d9d9d9
+    15.00   88.12   8.15x2.75   6.5pt R "1,500\u{a0}€"
+    24.15   89.50  75.85x0.00  line 0.10mm #d9d9d9
+    24.15  123.04  75.85x0.00  line 0.20mm #666666
+    31.13   97.25   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    31.13  107.32   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    24.15  123.54  15.17x3.50   7.0pt C "Generator"
+    31.73   97.85  15.17x-7.55 line 0.50mm #3b6ea8
+    46.30   89.70   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    31.73  107.92  15.17x-4.54 line 0.50mm #e08a2e
+    46.30  102.78   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    39.32  123.54  15.17x3.50   7.0pt C "Mini"
+    39.32  126.50  15.17x3.50   7.0pt C "excavator"
+    46.90   90.30  15.17x3.35  line 0.50mm #3b6ea8
+    61.47   93.05   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    46.90  103.38  15.17x2.01  line 0.50mm #e08a2e
+    61.47  104.80   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    54.49  123.54  15.17x3.50   7.0pt C "Scaffold"
+    54.49  126.50  15.17x3.50   7.0pt C "tower"
+    62.07   93.65  15.17x3.35  line 0.50mm #3b6ea8
+    76.64   96.40   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    62.07  105.40  15.17x2.01  line 0.50mm #e08a2e
+    76.64  106.81   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    69.66  123.54  15.17x3.50   7.0pt C "Scissor lift"
+    77.24   97.00  15.17x3.37  line 0.50mm #3b6ea8
+    91.81   99.77   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
+    77.24  107.41  15.17x2.03  line 0.50mm #e08a2e
+    91.81  108.84   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
+    84.83  123.54  15.17x3.50   7.0pt C "Pressure"
+    84.83  126.50  15.17x3.50   7.0pt C "washer"

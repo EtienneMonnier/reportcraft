@@ -251,7 +251,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
     - [x] A total over each stacked bar, and 100 % stacked bars (#23)
       - [ ] In XLSX, each stack's total over it (Excel has no such label: a hidden line series of the totals would carry it)
-    - [ ] Series as several value fields (sales and costs side by side) rather than one field's values
+    - [x] Series as several value fields (sales and costs side by side) rather than one field's values (#23)
     - [x] A blank value named "(blank)" in the report's language (chart categories and series, cross-tab headings, slicer lines, listed last); a click on it keeps the blank rows (#23)
   - [ ] More charts: scatter, combined bars and line, legends placed at will
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)

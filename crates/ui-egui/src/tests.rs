@@ -951,6 +951,27 @@ fn a_chart_drawn_in_the_designer_has_a_value_scale_and_the_panel_offers_it() {
 }
 
 #[test]
+fn a_chart_takes_more_values_as_its_series_instead_of_a_split_field() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "more values") && texts.iter().any(|t| t == "series"), "{texts:?}");
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    let Content::Chart { value, more_values, .. } = &mut el.content else { panic!("a chart") };
+    more_values.push(value.clone());
+    let value = value.clone();
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    // The series are the values: no split field to choose, stacking offered; the canvas names both.
+    let texts = painted_texts(&mut d);
+    assert!(!texts.iter().any(|t| t == "series") && texts.iter().any(|t| t == "stacked"), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains(&format!("([{value}], [{value}])"))), "{texts:?}");
+}
+
+#[test]
 fn a_chart_split_into_series_offers_stacking_for_bars() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

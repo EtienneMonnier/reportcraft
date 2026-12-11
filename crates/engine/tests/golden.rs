@@ -81,9 +81,12 @@ fn chart_frame(c: &ChartData) -> String {
         .map(|f| f.1)
         .collect::<Vec<_>>();
     let mut out = format!("chart {:?} of {:?} by {:?}", c.kind, c.value, c.category);
+    let series: Vec<String> = c.series.iter().zip(&c.series_colours).map(|(s, colour)| format!("{s:?} {colour}")).collect();
     if let Some(field) = &c.series_field {
-        let series: Vec<String> = c.series.iter().zip(&c.series_colours).map(|(s, colour)| format!("{s:?} {colour}")).collect();
         let _ = write!(out, " and {field:?} [{}]", series.join(", "));
+    } else if c.series.len() > 1 {
+        // Several value fields.
+        let _ = write!(out, " values [{}]", series.join(", "));
     }
     let _ = write!(out, " [{}] title {:?}", flags.join(" "), c.title.as_deref().unwrap_or(""));
     for ((name, totals), colours) in c.categories.iter().zip(&c.totals).zip(&c.colours) {
@@ -1538,6 +1541,7 @@ fn charts() {
             series: None,
             stacked: false,
             percent: false,
+            more_values: Vec::new(),
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1595,6 +1599,7 @@ fn chart_scales() {
             series: None,
             stacked: false,
             percent: false,
+            more_values: Vec::new(),
         },
         format: Some(format),
         visible_if: None,
@@ -1617,6 +1622,54 @@ fn chart_scales() {
         ..Band::default()
     };
     check("chart_scales", &r, &rentals(24), &Params::new());
+}
+
+/// Several value fields as the series (R5.1): the amount and its cost side by side by branch,
+/// the cost and the margin stacked (their sum, the amount, over each stack), and a line each for
+/// the amount and the cost by item; a legend of the fields, which picks nothing.
+#[test]
+fn chart_values() {
+    use reportcraft_model::{ChartKind, FormulaField};
+    let chart = |(x, y): (f64, f64), kind, (category, values): (&str, &[&str]), (stacked, hide_values): (bool, bool)| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 85.0,
+        height_mm: 55.0,
+        format: Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
+        ..el(
+            0.0,
+            0.0,
+            Content::Chart {
+                chart: kind,
+                category: category.into(),
+                value: values.first().map(|v| (*v).to_owned()).unwrap_or_default(),
+                more_values: values.iter().skip(1).map(|v| (*v).to_owned()).collect(),
+                function: AggregateFn::Sum,
+                title: Some(format!("{} by {category}", values.join(", "))),
+                axis: true,
+                hide_values,
+                series: None,
+                stacked,
+                percent: false,
+            },
+            TextStyle::default(),
+        )
+    };
+    let mut r = Report::new("Chart values");
+    r.formulas = vec![
+        FormulaField { name: "cost".into(), expression: "ROUND([amount] * 0.6, 0)".into() },
+        FormulaField { name: "margin".into(), expression: "[amount] - [cost]".into() },
+    ];
+    r.report_footer = Band {
+        height_mm: 120.0,
+        elements: vec![
+            chart((0.0, 0.0), ChartKind::Bar, ("branch", &["amount", "cost"]), (false, true)),
+            chart((95.0, 0.0), ChartKind::Bar, ("branch", &["cost", "margin"]), (true, false)),
+            chart((0.0, 60.0), ChartKind::Line, ("item", &["amount", "cost"]), (false, true)),
+        ],
+        ..Band::default()
+    };
+    check("chart_values", &r, &rentals(24), &Params::new());
 }
 
 /// Long and many category names under bars and lines (R5.1): 31 days, every few written, with a
@@ -1642,6 +1695,7 @@ fn chart_category_names() {
             series: None,
             stacked: false,
             percent: false,
+            more_values: Vec::new(),
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1702,6 +1756,7 @@ fn chart_series() {
             series: Some(series.into()),
             stacked,
             percent,
+            more_values: Vec::new(),
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1845,6 +1900,7 @@ fn filtered_dashboard() {
                     series: None,
                     stacked: false,
                     percent: false,
+                    more_values: Vec::new(),
                 },
             ),
         ],
@@ -1898,6 +1954,7 @@ fn blank_values() {
                     series: Some("region".into()),
                     stacked: true,
                     percent: false,
+                    more_values: Vec::new(),
                 },
             ),
             block(
@@ -1977,6 +2034,7 @@ fn fitted_dashboard() {
                     series: None,
                     stacked: false,
                     percent: false,
+                    more_values: Vec::new(),
                 },
             ),
         ],

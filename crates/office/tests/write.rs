@@ -356,6 +356,7 @@ fn docx_draws_chart_wedges_as_pictures() {
                 series: None,
                 stacked: false,
                 percent: false,
+                more_values: Vec::new(),
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
@@ -531,6 +532,7 @@ fn xlsx_makes_native_charts_from_their_totals_on_a_sheet_of_their_own() {
         series: series.map(str::to_owned),
         stacked: true,
         percent: false,
+        more_values: Vec::new(),
     };
     let mut r = Report::new("Sales");
     r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
@@ -648,6 +650,7 @@ fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
                     series: Some("kind".into()),
                     stacked: true,
                     percent: true,
+                    more_values: Vec::new(),
                 },
                 None,
                 Align::Left,
@@ -669,4 +672,56 @@ fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
     assert!(chart.contains(r#"<c:numFmt formatCode="0%" sourceLinked="0"/>"#), "{chart}");
     let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
     assert!(totals.contains("<v>12</v>") && totals.contains("<v>4</v>") && !totals.contains("<v>0.75</v>"), "{totals}");
+}
+
+#[test]
+fn xlsx_charts_several_value_fields_as_series_named_by_their_fields() {
+    use reportcraft_model::{AggregateFn, ChartKind};
+    let mut r = Report::new("Values");
+    r.report_footer = Band {
+        height_mm: 60.0,
+        elements: vec![Element {
+            x_mm: 0.0,
+            y_mm: 0.0,
+            width_mm: 90.0,
+            height_mm: 50.0,
+            format: Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
+            ..el(
+                0.0,
+                1.0,
+                Content::Chart {
+                    chart: ChartKind::Bar,
+                    category: "branch".into(),
+                    value: "amount".into(),
+                    more_values: vec!["cost".into()],
+                    function: AggregateFn::Sum,
+                    title: None,
+                    axis: true,
+                    hide_values: false,
+                    series: Some("kind".into()),
+                    stacked: false,
+                    percent: false,
+                },
+                None,
+                Align::Left,
+            )
+        }],
+        ..Band::default()
+    };
+    let col = |n: &str, t| Column { name: n.into(), field_type: t };
+    let row = |b: &str, k: &str, a: f64| vec![Value::Text(b.into()), Value::Text(k.into()), Value::Number(a), Value::Number(a / 2.0)];
+    let rows = RowSet {
+        columns: vec![col("branch", FieldType::Text), col("kind", FieldType::Text), col("amount", FieldType::Number), col("cost", FieldType::Number)],
+        rows: vec![row("Lyon", "Sale", 12.0), row("Lyon", "Rent", 4.0), row("Paris", "Rent", 6.0)],
+    };
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    // Two series, the amount and the cost, named by their fields, with a legend; clustered.
+    let chart = part(&out.bytes, "xl/charts/chart1.xml");
+    assert!(chart.contains(r#"<c:grouping val="clustered"/>"#) && chart.matches("<c:ser>").count() == 2, "{chart}");
+    assert!(chart.contains("<c:legend>"), "{chart}");
+    let strings = part(&out.bytes, "xl/sharedStrings.xml");
+    assert!(strings.contains(">amount<") && strings.contains(">cost<"), "{strings}");
+    let totals = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    assert!(totals.contains("<v>16</v>") && totals.contains("<v>8</v>") && totals.contains("<v>3</v>"), "{totals}");
 }
