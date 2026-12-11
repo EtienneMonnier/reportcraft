@@ -49,3 +49,8 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
 - **`Content` is one enum for every element**: a field added to a variant counts against every
   element's size. A new optional struct on `Content::Chart` goes in a `Box` (clippy's
   `large_enum_variant` fails the gate otherwise); serde doesn't see the box.
+- **`format!("{:.2}", n)` rounds the binary value half to even**: 2.5 → "2", 6.25 → "6.2",
+  2.675 (stored as 2.67499…) → "2.67", where a spreadsheet, the PDF reader's expectation and our
+  own `ROUND` give 3, 6.3 and 2.68. Never write a number people read with a precision in
+  `format!`: go through `format::write` (or `format::rounded`, `format::scale`). Geometry (mm in
+  HTML and SVG) may use `format!`.

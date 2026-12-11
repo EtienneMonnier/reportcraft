@@ -2194,3 +2194,24 @@ number of rentals, the average days.
   (a count of rentals came out as "2,00 €" in Excel while the PDF said "2").
 - **A light rule** (`#cccccc`, 0.1 mm) between lines when they hold several totals, so the eye
   finds which totals go together; a single value keeps the rules it had.
+
+## Rounding written numbers as spreadsheets do
+
+Formats wrote numbers with `format!("{:.*}")`, which rounds the binary value half to even: a
+total of 112.5 with no decimals read "112", an average of 6.25 with one decimal "6.2", a price
+of 2.675 with two "2.67". Excel, LibreOffice and Crystal Reports print 113, 6.3 and 2.68, and so
+did our own `ROUND` formula: the PDF disagreed with the XLSX export of the same report and with
+the formula that people check it with.
+
+- **Half away from zero, on the first 15 significant digits** (`format::rounded`), as Excel and
+  `ROUND` (`expr::significant`) do: the 15 digits absorb the binary error of stored values
+  (2.675) and of sums and averages (the average of 1 and 1.01 is 1.00499… in binary, written
+  1.01). A whole number is written exactly, whatever its digits (an id of 16 digits stays as it
+  is); a non-whole number of 16 significant digits or more loses its last ones, as in a
+  spreadsheet.
+- **Digits, not arithmetic**: the 15 digits come from `format!("{:.14e}")`, and the rounding
+  carries over decimal digits, so no multiplication by a power of ten brings back a binary
+  error, and no size of number overflows.
+- **Everywhere a number is read**: every format and chart scale goes through it; pie shares and a
+  KPI tile's share of its target, which had their own `format!`, too. (A pie's share keeps its
+  "." whatever the language: writing it in the report's language is another fix.)

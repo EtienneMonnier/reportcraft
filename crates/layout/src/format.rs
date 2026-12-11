@@ -121,9 +121,48 @@ pub(crate) fn scale(n: f64, decimals: u8, format: Option<&Format>, locale: &Loca
 }
 
 /// `n` rounded to `decimals`, with the locale's separators. Never writes `-0`.
+/// `n`'s size written with `decimals` decimals as spreadsheets round it: half away from zero,
+/// on its first 15 significant digits (a whole number exactly). `format!` rounds the binary
+/// value half to even instead: 2.5 → "2" (not "3"), 6.25 → "6.2", 2.675 → "2.67" (stored as
+/// 2.67499…), an average of 1 and 1.01 → "1.00" (computed as 1.00499…).
+pub(crate) fn rounded(n: f64, decimals: usize) -> String {
+    let size = n.abs();
+    if !size.is_finite() || size.fract() == 0.0 {
+        return format!("{size:.decimals$}");
+    }
+    // Its first 15 significant digits, and the power of ten of the first: "6.25000000000000e0".
+    let sci = format!("{size:.14e}");
+    let (mantissa, power) = sci.split_once('e').unwrap_or((sci.as_str(), "0"));
+    let digits: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect();
+    let power: i64 = power.parse().unwrap_or(0);
+    // The digits up to the last decimal: under a tenth of the last decimal, nothing is left.
+    let Ok(keep) = usize::try_from(power.saturating_add(1).saturating_add(i64::try_from(decimals).unwrap_or(0))) else {
+        return format!("{:.decimals$}", 0.0);
+    };
+    let mut kept: Vec<u8> = (0..keep).map(|i| digits.get(i).copied().unwrap_or(0)).collect();
+    if digits.get(keep).is_some_and(|d| *d >= 5) {
+        // Half or more of the last decimal: one more, carried left (9.995 → 10.00).
+        let carried = kept.iter_mut().rev().all(|d| {
+            *d = (*d + 1) % 10;
+            *d == 0
+        });
+        if carried {
+            kept.insert(0, 1);
+        }
+    }
+    let mut written: String = kept.iter().map(|d| char::from(b'0' + d)).collect();
+    while written.len() <= decimals {
+        written.insert(0, '0');
+    }
+    match written.split_at_checked(written.len() - decimals) {
+        Some((int, frac)) if decimals > 0 => format!("{int}.{frac}"),
+        _ => written,
+    }
+}
+
 fn number(n: f64, decimals: u8, grouping: bool, locale: &LocaleStyle) -> String {
     let decimals = usize::from(decimals.min(MAX_DECIMALS));
-    let fixed = format!("{:.*}", decimals, n.abs());
+    let fixed = rounded(n, decimals);
     let negative = n < 0.0 && fixed.chars().any(|c| c.is_ascii_digit() && c != '0');
     let (int_part, frac_part) = fixed.split_once('.').unwrap_or((fixed.as_str(), ""));
     let mut out = String::with_capacity(fixed.len() + fixed.len() / 3 + 1);
@@ -218,6 +257,46 @@ mod tests {
         assert_eq!(num(-0.001, 2, "en"), "0.00", "no negative zero");
         assert_eq!(write(&Value::Int(1000), Some(&Format::Number { decimals: 0, grouping: false }), &locale_or_default("en")), "1000");
         assert_eq!(num(1e300, 0, "en").len(), 401, "huge numbers are written in full, not panicking");
+    }
+
+    #[test]
+    fn numbers_round_half_away_from_zero_on_15_significant_digits_as_spreadsheets_do() {
+        let cases = [
+            (2.5, 0, "3"),
+            (0.5, 0, "1"),
+            (1.5, 0, "2"),
+            (-2.5, 0, "-3"),
+            (1234.5, 0, "1,235"),
+            (6.25, 1, "6.3"),
+            (7.25, 1, "7.3"),
+            (0.125, 2, "0.13"),
+            // Stored or computed just under half: rounded on 15 digits, as a spreadsheet shows it.
+            (2.675, 2, "2.68"),
+            (1.005, 2, "1.01"),
+            ((1.0 + 1.01) / 2.0, 2, "1.01"),
+            (0.1 + 0.2, 2, "0.30"),
+            // Carried to the left, or nothing left.
+            (9.995, 2, "10.00"),
+            (99.5, 0, "100"),
+            (0.005, 2, "0.01"),
+            (0.004, 2, "0.00"),
+            (1e-300, 2, "0.00"),
+            (-0.004, 2, "0.00"),
+            // Below half, and whole numbers, as they were.
+            (2.4999, 0, "2"),
+            (1234567.891, 2, "1,234,567.89"),
+            (1_234_567_890_123_456.0, 0, "1,234,567,890,123,456"),
+            (0.1, 10, "0.1000000000"),
+        ];
+        for (n, d, out) in cases {
+            assert_eq!(num(n, d, "en"), out, "{n} to {d} decimals");
+        }
+        assert_eq!(num(6.25, 1, "fr"), "6,3");
+        assert_eq!(rounded(f64::NAN, 2), "NaN");
+        let eur = Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true };
+        assert_eq!(write(&Value::Number(0.125), Some(&eur), &locale_or_default("fr")), "0,13\u{a0}€");
+        let pct = Format::Percent { decimals: 0 };
+        assert_eq!(write(&Value::Number(0.125), Some(&pct), &locale_or_default("en")), "13%");
     }
 
     #[test]

@@ -271,6 +271,9 @@
   month names included (`%A %-d %B` writes "mercredi 11 novembre" in `fr`); yes/no (`Oui`/`Non`
   in French, or the texts given, for a boolean, 1 or 0, `true` or `false`) and text (upper, lower
   or title case, a prefix and a suffix that a blank value doesn't show), both in the designer.
+  Numbers are rounded as spreadsheets and the `ROUND` formula round them: half away from zero, on
+  their first 15 significant digits (2.5 → 3, 6.25 → 6.3, 2.675 → 2.68), in formats, chart
+  scales and labels, pie shares and KPI targets' shares.
 - Typed parameters: text, integer, number, boolean, date, date range; allowed values, several
   values, required, defaults; checked before rendering, listed by `report.parameters`, shown with
   formats (a date range writes both ends).
@@ -463,7 +466,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 429 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 430 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
