@@ -1279,3 +1279,62 @@ fn a_chart_takes_a_line_on_the_right_scale_from_the_panel() {
     let canvas = painted_texts(&mut d);
     assert!(canvas.iter().any(|t| t.ends_with(" + COUNT([days])")), "{canvas:?}");
 }
+
+#[test]
+fn a_band_is_never_dragged_shorter_than_its_lowest_element() {
+    let mut band = reportcraft_model::Band { height_mm: 10.0, ..Default::default() };
+    // An empty band closes up to nothing, and snaps to the grid.
+    assert_eq!(canvas::dragged_band_height(&band, -100.0, 3.5), 0.0);
+    assert_eq!(canvas::dragged_band_height(&band, 7.0, 3.5), 12.0);
+    assert_eq!(canvas::dragged_band_height(&band, 1.0, 3.5), 10.5, "0.29 mm rounds to the nearest half millimetre");
+    // An element down to 6.2 mm: the band stops at 6.5 mm, the grid step past it.
+    band.elements.push(canvas::FieldDrop::Field("x".into()).element(0.0, 1.2));
+    assert_eq!(canvas::least_band_height(&band), 6.5);
+    assert_eq!(canvas::dragged_band_height(&band, -100.0, 3.5), 6.5);
+    // A zoom of nothing doesn't divide by zero.
+    assert!(canvas::dragged_band_height(&band, 7.0, 0.0).is_finite());
+}
+
+#[test]
+fn a_band_s_height_set_from_the_canvas_is_one_named_step() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let before = d.session().report.detail.height_mm;
+    d.apply(crate::canvas::Event::BandHeight { band: "detail".into(), height_mm: before + 4.0 });
+    assert_eq!(d.session().report.detail.height_mm, before + 4.0);
+    assert_eq!(d.selected_band.as_deref(), Some("detail"), "the band is selected, its panel shows the new height");
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Resize band"));
+    d.undo();
+    assert_eq!(d.session().report.detail.height_mm, before);
+    // A height the page can't hold is refused and says why.
+    d.apply(crate::canvas::Event::BandHeight { band: "detail".into(), height_mm: 9_000.0 });
+    assert_eq!(d.session().report.detail.height_mm, before);
+    assert!(!d.status().is_empty());
+}
+
+#[test]
+fn a_band_s_bottom_edge_dragged_with_the_mouse_sets_its_height() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame_with(&ctx, &mut d, vec![]);
+    }
+    let rect = |d: &Designer, name: &str| d.canvas.band_rects.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+    let Some(detail) = rect(&d, "detail") else { panic!("the detail band is drawn: {:?}", d.canvas.band_rects) };
+    let before = d.session().report.detail.height_mm;
+    // Grabbed just below its bottom edge, left of every element, and pulled down 21 px: 6 mm at 3.5 px/mm.
+    let at = egui::pos2(detail.left() + 1.0, detail.bottom() + 3.0);
+    pointer(&ctx, &mut d, at, at + egui::vec2(0.0, 21.0));
+    assert_eq!(d.session().report.detail.height_mm, before + 6.0, "{}", d.status());
+    // The canvas draws it at its new height, and the bands below moved down with it.
+    frame_with(&ctx, &mut d, vec![]);
+    let Some(after) = rect(&d, "detail") else { panic!("drawn") };
+    assert!((after.height() - detail.height() - 21.0).abs() < 0.5, "{detail:?} → {after:?}");
+    // Pushed far up, it stops at its lowest element.
+    let at = egui::pos2(after.left() + 1.0, after.bottom() + 3.0);
+    pointer(&ctx, &mut d, at, at - egui::vec2(0.0, 300.0));
+    let least = canvas::least_band_height(&d.session().report.detail);
+    assert_eq!(d.session().report.detail.height_mm, least);
+    assert!(least > 0.0);
+}

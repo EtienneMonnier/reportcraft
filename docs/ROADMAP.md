@@ -181,7 +181,7 @@ Anything marked **decision** waits for a maintainer.
 - [x] R3.2 Field list, drag-and-drop of fields into bands, property panel (#16)
   - [x] Groups, sort, named formulas and parameters edited in the designer (Report ▸ Groups, sort, formulas and parameters; `report.setStructure`)
   - [ ] Several elements selected at once; align, distribute, copy and paste
-  - [ ] Band height dragged on the canvas (today in the band's properties)
+  - [x] Band height dragged on the canvas by its bottom edge, never above its lowest element (#16)
   - [x] Barcodes edited in the panel; parameters in the structure window
   - [ ] Subreports edited in the designer (today in the file)
 - [x] R3.3 Control channel (`--control PORT`, `reportcraft-cli send`) and offscreen snapshot, as in GridCraft (#17)

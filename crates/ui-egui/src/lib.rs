@@ -1034,6 +1034,12 @@ impl Designer {
                 el.height_mm = height_mm;
                 self.run_as("report.setElement", json!({"band": band, "index": index, "element": el}), Some("Resize element"));
             }
+            canvas::Event::BandHeight { band, height_mm } => {
+                if self.run_as("report.setBand", json!({"band": band, "height_mm": height_mm}), Some("Resize band")).is_some() {
+                    self.selected = None;
+                    self.selected_band = Some(band);
+                }
+            }
             canvas::Event::Drop { band, x_mm, y_mm, what } => {
                 let el = what.element(x_mm, y_mm);
                 if let Some(r) = self.run("report.addElement", json!({"band": band, "element": el})) {

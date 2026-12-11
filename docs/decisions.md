@@ -2281,3 +2281,19 @@ answers.
 - Not done: the views of a dashboard that grows past the caps (a browser build of the engine
   would lay views out on demand), and the keyboard: the bar's buttons take the focus, a chart's
   bar or a drop-down's values don't.
+
+## A band's height dragged on the canvas (R3.2)
+- **The grip is the gap below the band**, a strip as wide as the band from its bottom edge down
+  (the cursor turns into the up-and-down arrows, the edge lights up). The elements are interacted
+  with after it, so an element that touches the band's bottom keeps its own move and resize: the
+  edge is grabbed in the few pixels under it.
+- **Never shorter than the lowest element**: the height stops at the bottom of the band's lowest
+  element (rounded up to the 0.5 mm grid), as banded designers do, so dragging can't leave an
+  element hanging into the next band (`report.validate` would warn about it). An empty band
+  closes up to nothing. The properties panel still takes any height.
+- **While dragging**, the band is drawn at its new height and the bands below follow; the report
+  changes once, when the button is let go: one `report.setBand` with `height_mm` only, one undo
+  step named "Resize band". The band is then selected, so its panel shows the new height. A
+  height the page can't hold is refused by the command and the status line says why.
+- Not done: dragging the band's top edge (the label strip selects the band; the band above has
+  its own bottom edge).
