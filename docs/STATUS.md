@@ -118,6 +118,10 @@
   where a category has no total, and a legend of the series above the plot (on up to three lines).
   A click on a legend entry filters on its series; a chart of the report header or footer
   highlights a filter on its series as on its category (the others faded, every one kept).
+  With `more_values` (fields), the series are `value` and those fields instead, each totalled by
+  the chart's function and named by its field (sales and costs side by side, cost and margin
+  stacked to the price, a line each); their legend picks nothing, and a split field beside them
+  is ignored (`report.validate` says so). The designer's panel adds them under "more values".
   A blank value (null, empty, or spaces only) is one category or series named "(blank)" in the
   report's language ("(vide)", "(leer)"…), as are blank cross-tab headings and a slicer's line
   for them, listed last; a click on one filters on the blank value and keeps every blank row.
@@ -403,7 +407,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 377 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 30 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 381 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 31 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

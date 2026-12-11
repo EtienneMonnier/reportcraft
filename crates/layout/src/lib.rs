@@ -1867,13 +1867,14 @@ impl<'a> Writer<'a> {
     /// readable, as in dashboards.
     fn chart(&self, el: &Element, summary: &[usize], area: (f64, f64, f64)) -> Vec<Item> {
         let plain = || chart::draw(el, self.rows, summary, area, &self.locale, chart::Kept::default());
-        let (Content::Chart { category, series, chart: kind, .. }, Some(all)) = (&el.content, self.all) else { return plain() };
+        let (Content::Chart { category, series, more_values, chart: kind, .. }, Some(all)) = (&el.content, self.all) else { return plain() };
         if !self.whole_report {
             return plain();
         }
         let picked = |field: &str| all.column_index(field).and_then(|_| self.filters.iter().find(|f| f.field.eq_ignore_ascii_case(field)));
         let on_category = picked(category);
-        let on_series = series.as_deref().filter(|_| *kind != ChartKind::Pie).and_then(picked);
+        // Several value fields are the series: no field's filter fades them.
+        let on_series = series.as_deref().filter(|_| *kind != ChartKind::Pie && more_values.is_empty()).and_then(picked);
         if on_category.is_none() && on_series.is_none() {
             return plain();
         }
@@ -3292,6 +3293,7 @@ mod tests {
             series: None,
             stacked: false,
             percent: false,
+            more_values: Vec::new(),
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3530,6 +3532,7 @@ mod tests {
                 series: None,
                 stacked: false,
                 percent: false,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");
@@ -3589,6 +3592,7 @@ mod tests {
                 series: None,
                 stacked: false,
                 percent: false,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");
@@ -3691,6 +3695,7 @@ mod tests {
                 series: None,
                 stacked: false,
                 percent: false,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");
@@ -3769,6 +3774,40 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn several_value_fields_are_the_series_named_by_their_fields_with_a_legend_that_picks_nothing() {
+        use reportcraft_model::ChartKind;
+        let mut chart = split_chart(ChartKind::Bar, false);
+        if let Content::Chart { value, more_values, .. } = &mut chart.content {
+            // The amount and twice it (a formula); `series` ("kind") is then ignored.
+            (*value, *more_values) = ("amount".into(), vec!["double".into(), "missing".into()]);
+        }
+        let mut r = Report::new("t");
+        r.formulas = vec![reportcraft_model::FormulaField { name: "double".into(), expression: "[amount] * 2".into() }];
+        r.report_footer = Band { height_mm: 45.0, elements: vec![chart], ..Band::default() };
+        let filters = [Filter { field: "kind".into(), values: vec!["Sale".into()] }];
+        let doc = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &filters).unwrap();
+        let items: Vec<Item> = doc.pages.into_iter().flat_map(|p| p.items).collect();
+        let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
+        // Two series (the unknown field left out), a total of each per branch over the sales the
+        // filter keeps: the filter on "kind" narrows the rows, it fades no series.
+        assert_eq!((frame.series.as_slice(), frame.series_field.as_deref()), (["amount".to_owned(), "double".to_owned()].as_slice(), None));
+        assert_eq!(frame.categories, ["Lyon", "Nice"]);
+        assert_eq!(frame.totals, [[Some(12.0), Some(24.0)], [Some(-3.0), Some(-6.0)]]);
+        assert!(frame.colours.iter().flatten().all(|c| chart::PALETTE.contains(&c.as_str())), "nothing faded: {:?}", frame.colours);
+        // A legend of the fields, which picks nothing; bars pick their branch.
+        let legend: Vec<&Item> = items.iter().filter(|i| i.text == "amount" || i.text == "double").collect();
+        assert!(legend.len() == 2 && legend.iter().all(|i| i.pick.is_none()), "{legend:?}");
+        let bars = rects(&items);
+        assert!(bars.iter().filter(|(i, _)| i.pick.as_ref().is_some_and(|p| p.field == "branch")).count() == 4, "{bars:?}");
+        // Stacked: the double on the amount, their sum over the stack.
+        if let Content::Chart { stacked, .. } = &mut r.report_footer.elements[0].content {
+            *stacked = true;
+        }
+        let stacked: Vec<Item> = layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        assert!(stacked.iter().any(|i| i.text == "48"), "Lyon: 16 + 32");
     }
 
     #[test]
@@ -3890,6 +3929,7 @@ mod tests {
                 series: Some("kind".into()),
                 stacked,
                 percent: false,
+                more_values: Vec::new(),
             })
         }
     }
@@ -4096,6 +4136,7 @@ mod tests {
                 series: None,
                 stacked: false,
                 percent: false,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");

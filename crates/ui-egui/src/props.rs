@@ -90,6 +90,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             series: None,
             stacked: false,
             percent: false,
+            more_values: Vec::new(),
         },
         _ => from.clone(),
     }
@@ -367,7 +368,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Chart { chart, category, value, function, title, axis, hide_values, series, stacked, percent } => {
+        Content::Chart { chart, category, value, more_values, function, title, axis, hide_values, series, stacked, percent } => {
             ui.horizontal(|ui| {
                 for (k, label) in [
                     (reportcraft_model::ChartKind::Bar, "bars"),
@@ -389,16 +390,42 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 done |= field_combo(ui, "chart category", category);
             });
             if *chart != reportcraft_model::ChartKind::Pie {
+                // More fields totalled beside the value, each a series (sales and costs).
                 ui.horizontal(|ui| {
-                    ui.label(tl!("series"));
-                    let shown = series.clone().unwrap_or_else(|| tl!("none").to_owned());
-                    egui::ComboBox::from_id_salt("chart series").selected_text(shown).show_ui(ui, |ui| {
-                        done |= ui.selectable_value(series, None, tl!("none")).clicked();
+                    ui.label(tl!("more values"));
+                    let mut removed = None;
+                    for (k, f) in more_values.iter_mut().enumerate() {
+                        done |= field_combo(ui, &format!("chart value {k}"), f);
+                        if ui.button("×").on_hover_text(tl!("Remove")).clicked() {
+                            removed = Some(k);
+                        }
+                    }
+                    if let Some(k) = removed.filter(|k| *k < more_values.len()) {
+                        more_values.remove(k);
+                        done = true;
+                    }
+                    egui::ComboBox::from_id_salt("chart add value").selected_text("+").show_ui(ui, |ui| {
                         for f in fields {
-                            done |= ui.selectable_value(series, Some(f.clone()), f).clicked();
+                            if ui.selectable_label(false, f).clicked() {
+                                more_values.push(f.clone());
+                                done = true;
+                            }
                         }
                     });
-                    if *chart == reportcraft_model::ChartKind::Bar && series.is_some() {
+                });
+                ui.horizontal(|ui| {
+                    // Several values are the series: no field splits them.
+                    if more_values.is_empty() {
+                        ui.label(tl!("series"));
+                        let shown = series.clone().unwrap_or_else(|| tl!("none").to_owned());
+                        egui::ComboBox::from_id_salt("chart series").selected_text(shown).show_ui(ui, |ui| {
+                            done |= ui.selectable_value(series, None, tl!("none")).clicked();
+                            for f in fields {
+                                done |= ui.selectable_value(series, Some(f.clone()), f).clicked();
+                            }
+                        });
+                    }
+                    if *chart == reportcraft_model::ChartKind::Bar && (series.is_some() || !more_values.is_empty()) {
                         done |= ui.checkbox(stacked, tl!("stacked")).changed();
                         if *stacked {
                             done |= ui.checkbox(percent, tl!("100 %")).changed();

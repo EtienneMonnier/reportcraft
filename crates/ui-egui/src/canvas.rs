@@ -115,15 +115,19 @@ pub(crate) fn label(content: &Content) -> String {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
         },
-        Content::Chart { chart, category, value, function, series, .. } => {
+        Content::Chart { chart, category, value, more_values, function, series, .. } => {
             let kind = match chart {
                 reportcraft_model::ChartKind::Bar => tl!("Bar chart"),
                 reportcraft_model::ChartKind::Line => tl!("Line chart"),
                 reportcraft_model::ChartKind::Pie => tl!("Pie chart"),
             };
-            match series.as_deref().filter(|_| *chart != reportcraft_model::ChartKind::Pie) {
-                Some(s) => format!("{kind}: {}([{value}]) / [{category}], [{s}]", aggregate_name(*function)),
-                None => format!("{kind}: {}([{value}]) / [{category}]", aggregate_name(*function)),
+            let pie = *chart == reportcraft_model::ChartKind::Pie;
+            let more = if pie { &[][..] } else { more_values.as_slice() };
+            let values: Vec<String> = std::iter::once(value).chain(more).map(|v| format!("[{v}]")).collect();
+            let values = values.join(", ");
+            match series.as_deref().filter(|_| !pie && more.is_empty()) {
+                Some(s) => format!("{kind}: {}({values}) / [{category}], [{s}]", aggregate_name(*function)),
+                None => format!("{kind}: {}({values}) / [{category}]", aggregate_name(*function)),
             }
         }
     }

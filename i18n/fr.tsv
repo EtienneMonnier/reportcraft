@@ -140,6 +140,7 @@
 	value scale	échelle des valeurs
 	data labels	étiquettes de données
 	series	séries
+	more values	autres valeurs
 	stacked	empilées
 	100 %	100 %
 	by	par

@@ -1872,3 +1872,22 @@ with no branch.
 - **Listed last** in slicers and cross-tabs, as spreadsheets list it, whatever the sort puts
   first (nulls sort first). Chart categories keep the order the data has them in.
 - Group headers of banded reports are left as they are: they write the value, not a name to pick.
+
+## Several value fields as series (R5.1)
+
+Series came from one field's values (sales and rentals of `kind`). Comparing two measures (the
+amount and its cost, a budget and its actual) needed them as rows of one field, which data
+rarely has.
+
+- **`more_values`**, a list of fields beside `value`: with it, the series are `value` and those
+  fields, in that order, each totalled by the chart's one `function` and in its one format, as
+  dashboards put several values on one chart. `value` stays a single field, so every older
+  report reads unchanged and a chart with one value is written as before.
+- **Values or a split, not both**: several values and a split field would make a series per
+  value and per field value, which no chart reads well. The values win, the split field is
+  ignored, and `report.validate` warns. A pie shows its first value only (a warning too).
+- **The legend names the fields and picks nothing**: a click on a series of values has no field
+  value to filter on. Bars and points still pick their category, and a filter on the ignored
+  split field narrows the rows rather than fading a series.
+- Stacked and 100 % work as for split series (cost and margin stack to the price). In XLSX, the
+  series are columns headed by their field, with a legend, as for split series.

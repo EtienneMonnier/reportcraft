@@ -592,12 +592,18 @@ pub enum Content {
     /// report header and footer): `value` totalled by `function` for each `category`, in the order
     /// categories first appear. With `series`, each category's total is split by that field's
     /// values (in the order they first appear): a bar per series side by side, or stacked, a line
-    /// per series, and a legend of the series above the plot. Pies ignore `series`.
+    /// per series, and a legend of the series above the plot. With `more_values`, the series are
+    /// `value` and those fields instead (sales and costs side by side), each totalled by
+    /// `function`. Pies ignore `series` and `more_values`.
     Chart {
         /// Bars, a line or a pie.
         chart: ChartKind,
         category: String,
         value: String,
+        /// Bars and lines: more fields totalled beside `value`, each a series named by its field
+        /// (`series` is then ignored).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more_values: Vec<String>,
         #[serde(default = "sum")]
         function: AggregateFn,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1185,6 +1191,23 @@ fn check_chart(at: &str, fields: &[&String], columns: Option<&[Column]>, no_rows
     out
 }
 
+/// A chart's several values: what they leave out (a split field, the pie's other values).
+fn check_chart_values(at: &str, chart: ChartKind, series: Option<&str>, more_values: &[String]) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    if more_values.is_empty() {
+        return out;
+    }
+    if chart == ChartKind::Pie {
+        out.push(Diagnostic::warning(at, "a pie shows its first value only: its other values are ignored"));
+    } else if let Some(field) = series {
+        out.push(Diagnostic::warning(at, format!("with several values, the series are the values: `{field}` splits nothing")));
+    }
+    if more_values.len() >= MAX_CHART_SERIES {
+        out.push(Diagnostic::warning(at, format!("a chart shows at most {MAX_CHART_SERIES} series: the other values are left out")));
+    }
+    out
+}
+
 /// A KPI tile's field: known, and a number unless it is counted.
 fn check_kpi(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = check_chart(at, &[value], columns, no_rows).into_iter().take(1).collect();
@@ -1339,9 +1362,10 @@ impl Report {
                     Content::Barcode { field: Some(field), .. } | Content::Image { field: Some(field), .. } if column(field) == Some(None) => {
                         out.push(Diagnostic::error(&at, unknown(field)));
                     }
-                    Content::Chart { category, value, series, .. } => {
-                        let fields: Vec<&String> = [Some(category), Some(value), series.as_ref()].into_iter().flatten().collect();
+                    Content::Chart { chart, category, value, series, more_values, .. } => {
+                        let fields: Vec<&String> = [Some(category), Some(value), series.as_ref()].into_iter().flatten().chain(more_values).collect();
                         out.extend(check_chart(&at, &fields, columns, no_rows));
+                        out.extend(check_chart_values(&at, *chart, series.as_deref(), more_values));
                     }
                     Content::Kpi { value, function, .. } => out.extend(check_kpi(&at, value, *function, columns, no_rows)),
                     Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
@@ -2546,6 +2570,19 @@ mod chart_tests {
         assert!(wrong.len() == 1 && wrong[0].contains("unknown field `knd`"), "{wrong:?}");
         // Saved without the switches that are off.
         let saved = serde_json::to_string(&report("")).unwrap_or_default();
-        assert!(!saved.contains("series") && !saved.contains("stacked") && !saved.contains("axis"), "{saved}");
+        assert!(!saved.contains("series") && !saved.contains("stacked") && !saved.contains("axis") && !saved.contains("more_values"), "{saved}");
+        // More values: fields of the data; a series field beside them, or a pie's, is ignored.
+        let warnings = |r: &Report| r.check(Some(&columns)).into_iter().map(|d| d.message).collect::<Vec<_>>();
+        assert!(warnings(&report(r#", "more_values": ["amount"]"#)).is_empty());
+        let wrong = errors(&report(r#", "more_values": ["amont"]"#));
+        assert!(wrong.len() == 1 && wrong[0].contains("unknown field `amont`"), "{wrong:?}");
+        let both = warnings(&report(r#", "more_values": ["amount"], "series": "kind""#));
+        assert!(both.len() == 1 && both[0].contains("`kind` splits nothing"), "{both:?}");
+        let pie: Report = serde_json::from_str(
+            &serde_json::to_string(&report(r#", "more_values": ["amount"]"#)).unwrap_or_default().replace(r#""chart":"bar""#, r#""chart":"pie""#),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let pie = warnings(&pie);
+        assert!(pie.len() == 1 && pie[0].contains("first value only"), "{pie:?}");
     }
 }

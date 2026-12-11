@@ -134,7 +134,8 @@ impl ChartSheet {
         let header = row;
         self.text(header, 0, &data.category, Some(&bold)).map_err(fail)?;
         for (j, name) in data.series.iter().enumerate() {
-            let name = if data.series_field.is_some() { name } else { &data.value };
+            // A field's values, or several value fields; one unnamed series is the value's.
+            let name = if data.series_field.is_some() || data.series.len() > 1 { name } else { &data.value };
             self.text(header, column(j), name, Some(&bold)).map_err(fail)?;
         }
         let number = data.format.as_ref().and_then(excel_format).map_or_else(XFormat::new, |code| XFormat::new().set_num_format(code));
@@ -273,7 +274,7 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
     if data.kind == ChartKind::Pie {
         chart.legend().set_position(ChartLegendPosition::Right).set_font(ChartFont::new().set_size(8));
     } else {
-        if data.series_field.is_some() {
+        if data.series_field.is_some() || data.series.len() > 1 {
             chart.legend().set_position(ChartLegendPosition::Top).set_font(ChartFont::new().set_size(8));
         } else {
             chart.legend().set_hidden();

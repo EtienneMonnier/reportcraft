@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use reportcraft_core::{RowSet, Value};
-use reportcraft_model::{Align, ChartKind, Color, Content, Element, Format, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle};
+use reportcraft_model::{
+    AggregateFn, Align, ChartKind, Color, Content, Element, Format, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle,
+};
 
 use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, key, measure, named, row_of};
 
@@ -74,10 +76,24 @@ impl Index {
     }
 }
 
+/// The value fields a chart totals as its series: `value` and its `more_values` (those the data
+/// has), for bars and lines with more values; else none (one value, maybe split by `series`).
+pub(crate) fn value_series<'a>(el: &'a Element, rows: &RowSet) -> Vec<(&'a str, usize)> {
+    let Content::Chart { chart, value, more_values, .. } = &el.content else { return Vec::new() };
+    if *chart == ChartKind::Pie || more_values.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once(value).chain(more_values).filter_map(|f| rows.column_index(f).map(|c| (f.as_str(), c))).take(MAX_CHART_SERIES).collect()
+}
+
 /// The totals of the chart `el` over the rows `summary` names.
 pub(crate) fn table(el: &Element, rows: &RowSet, summary: &[usize]) -> Table {
-    let Content::Chart { chart, category, value, function, series, .. } = &el.content else { return Table::default() };
+    let Content::Chart { category, value, function, series, chart, .. } = &el.content else { return Table::default() };
     let (Some(c), Some(v)) = (rows.column_index(category), rows.column_index(value)) else { return Table::default() };
+    let values = value_series(el, rows);
+    if !values.is_empty() {
+        return value_table(rows, summary, (c, &values), *function);
+    }
     // A series field the data doesn't have splits nothing (`report.validate` says so).
     let s = series.as_deref().filter(|_| *chart != ChartKind::Pie).and_then(|f| rows.column_index(f));
     let (mut categories, mut names) = (Index::new(MAX_CHART_CATEGORIES), Index::new(MAX_CHART_SERIES));
@@ -91,6 +107,25 @@ pub(crate) fn table(el: &Element, rows: &RowSet, summary: &[usize]) -> Table {
     let total = |ci: usize, si: usize| members.get(&(ci, si)).map(|rs| aggregate(*function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))));
     let totals = (0..categories.order.len()).map(|ci| (0..names.order.len()).map(|si| total(ci, si)).collect()).collect();
     Table { categories: categories.order, series: names.order, totals }
+}
+
+/// The totals of several value fields (`values`, each a series named by its field) for each
+/// category of column `c`: every series has a total where the category has rows.
+fn value_table(rows: &RowSet, summary: &[usize], (c, values): (usize, &[(&str, usize)]), function: AggregateFn) -> Table {
+    let mut categories = Index::new(MAX_CHART_CATEGORIES);
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    for &r in summary {
+        let Some(ci) = categories.of(key(rows.value(row_of(rows, r), c))) else { continue };
+        if members.len() <= ci {
+            members.resize_with(ci + 1, Vec::new);
+        }
+        if let Some(m) = members.get_mut(ci) {
+            m.push(r);
+        }
+    }
+    let total = |rs: &[usize], v: usize| Some(aggregate(function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))));
+    let totals = members.iter().map(|rs| values.iter().map(|(_, v)| total(rs, *v)).collect()).collect();
+    Table { categories: categories.order, series: values.iter().map(|(f, _)| (*f).to_owned()).collect(), totals }
 }
 
 /// What the viewer's filters keep of a highlighted chart's categories and series: the chart shows
@@ -200,7 +235,10 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
             grid.cells.push(cells);
         }
     }
-    let split = series.as_deref().filter(|f| *kind != ChartKind::Pie && rows.column_index(f).is_some());
+    // The series: several value fields, else a field's values (`split`), else one unnamed.
+    let by_values = !value_series(el, rows).is_empty();
+    let split = series.as_deref().filter(|f| !by_values && *kind != ChartKind::Pie && rows.column_index(f).is_some());
+    let several = by_values || split.is_some();
     let mut totals = ChartData {
         kind: *kind,
         title: title.clone().filter(|t| !t.is_empty()),
@@ -216,8 +254,8 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         format: el.format.clone(),
         axis: *axis,
         values: !hide_values,
-        stacked: *stacked && split.is_some(),
-        percent: *percent && *stacked && split.is_some() && *kind == ChartKind::Bar,
+        stacked: *stacked && several,
+        percent: *percent && *stacked && several && *kind == ChartKind::Bar,
     };
     match kind {
         ChartKind::Pie => {
@@ -244,8 +282,8 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 let colour = |(j, s): (usize, &String)| shade(colour_of(j), kept.keeps(name, s));
                 totals.colours.push(grid.series.iter().enumerate().map(colour).collect());
             }
-            if let Some(field) = split {
-                top = legend(&mut items, grid.series, (field, kept.series, locale.blank), (x0, top, w, bottom - top));
+            if several {
+                top = legend(&mut items, grid.series, (split, kept.series, locale.blank), (x0, top, w, bottom - top));
             }
             // 100 %: each part as its share of the category's parts (their sizes, below zero too).
             let format = if totals.percent {
@@ -279,11 +317,12 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
 
 /// The series' names after a swatch of their colour, side by side above the plot and on more
 /// lines when they need them (at most three, and half the chart's height: the series that don't
-/// fit are left out of it). A click on one filters on its series. Returns where the plot starts.
+/// fit are left out of it). A click on one filters on its series, when they are a `field`'s
+/// values (not several value fields). Returns where the plot starts.
 fn legend(
     items: &mut Vec<Item>,
     names: &[String],
-    (field, kept, blank): (&str, Option<&[String]>, &str),
+    (field, kept, blank): (Option<&str>, Option<&[String]>, &str),
     (x0, top, w, h): (f64, f64, f64, f64),
 ) -> f64 {
     let (mut x, mut line, mut lines) = (x0, 0usize, 0usize);
@@ -303,7 +342,9 @@ fn legend(
         items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, &colour));
         let room = (x0 + w - x - SWATCH_MM - 1.0).max(0.0);
         items.push(text((x + SWATCH_MM + 1.0, y, label_w.min(room), LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), shown.to_owned()));
-        pick_from(items, first, field, name);
+        if let Some(field) = field {
+            pick_from(items, first, field, name);
+        }
         x += entry + 3.0;
         lines = line + 1;
     }
