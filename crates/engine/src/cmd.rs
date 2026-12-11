@@ -219,6 +219,31 @@ static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec { id: "view.clearFilters", label: "Clear filters", menu: "View", params: "{}", access: Access::Edit, run: view_clear_filters },
     CommandSpec { id: "view.filters", label: "Filters", menu: "View", params: "{}", access: Access::Read, run: view_filters },
+    CommandSpec {
+        id: "view.saveBookmark",
+        label: "Save filters as bookmark",
+        menu: "View",
+        params: r#"{"name": string (a bookmark of that name is replaced)} (saves the viewer's filters in the report under that name; without filters, a bookmark that shows every row)"#,
+        access: Access::Edit,
+        run: view_save_bookmark,
+    },
+    CommandSpec {
+        id: "view.applyBookmark",
+        label: "Apply bookmark",
+        menu: "View",
+        params: r#"{"name": string (a bookmark of the report)} (its filters replace the viewer's)"#,
+        access: Access::Edit,
+        run: view_apply_bookmark,
+    },
+    CommandSpec {
+        id: "view.removeBookmark",
+        label: "Remove bookmark",
+        menu: "View",
+        params: r#"{"name": string (a bookmark of the report)}"#,
+        access: Access::Edit,
+        run: view_remove_bookmark,
+    },
+    CommandSpec { id: "view.bookmarks", label: "Bookmarks", menu: "View", params: "{}", access: Access::Read, run: view_bookmarks },
     CommandSpec { id: "edit.undo", label: "Undo", menu: "Edit", params: "{}", access: Access::Edit, run: edit_undo },
     CommandSpec { id: "edit.redo", label: "Redo", menu: "Edit", params: "{}", access: Access::Edit, run: edit_redo },
     CommandSpec {
@@ -1205,7 +1230,7 @@ fn filter_range(params: &Json) -> EngineResult<Option<reportcraft_layout::Range>
             None | Some(Json::Null) => Ok(None),
             Some(Json::Number(n)) => Ok(Some(n.to_string())),
             Some(Json::String(t)) if t.trim().is_empty() => Ok(None),
-            Some(Json::String(t)) if t.chars().count() <= 64 && reportcraft_layout::Range::reads(t) => Ok(Some(t.trim().to_owned())),
+            Some(Json::String(t)) if t.chars().count() <= 64 && reportcraft_layout::range_reads(t) => Ok(Some(t.trim().to_owned())),
             Some(_) => Err(bad(CMD, format!("`{name}` is a number or a date (2026-03-31)"))),
         }
     };
@@ -1220,6 +1245,54 @@ fn view_clear_filters(s: &mut Session, _: &Json) -> EngineResult<Json> {
 
 fn view_filters(s: &mut Session, _: &Json) -> EngineResult<Json> {
     Ok(view_state(s))
+}
+
+/// Where the report's bookmark named by `params`' `name` is (whatever the case).
+fn bookmark_at(s: &Session, command: &str, params: &Json) -> EngineResult<usize> {
+    let name = str_param(command, params, "name")?.trim();
+    let bookmarks = &s.report.bookmarks;
+    bookmarks.iter().position(|b| b.name.trim().eq_ignore_ascii_case(name)).ok_or_else(|| {
+        let names: Vec<&str> = bookmarks.iter().map(|b| b.name.as_str()).collect();
+        let known = if names.is_empty() { "the report has none".to_owned() } else { format!("bookmarks: {}", names.join(", ")) };
+        bad(command, format!("no bookmark `{name}` ({known})"))
+    })
+}
+
+fn view_save_bookmark(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "view.saveBookmark";
+    let name = str_param(CMD, params, "name")?.trim().to_owned();
+    if !reportcraft_model::bookmark_name_is_valid(&name) {
+        return Err(bad(CMD, format!("a bookmark's name is 1 to {} characters, not blank", reportcraft_model::MAX_BOOKMARK_NAME)));
+    }
+    let bookmark = reportcraft_model::Bookmark { name, filters: s.filters.clone() };
+    edit_report(s, CMD, |report| {
+        match report.bookmarks.iter_mut().find(|b| b.name.trim().eq_ignore_ascii_case(&bookmark.name)) {
+            Some(b) => *b = bookmark,
+            None => report.bookmarks.push(bookmark),
+        }
+        Ok(json!({"bookmarks": report.bookmarks}))
+    })
+}
+
+fn view_apply_bookmark(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    let at = bookmark_at(s, "view.applyBookmark", params)?;
+    s.filters = s.report.bookmarks.get(at).map(|b| b.filters.clone()).unwrap_or_default();
+    Ok(view_state(s))
+}
+
+fn view_remove_bookmark(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "view.removeBookmark";
+    let at = bookmark_at(s, CMD, params)?;
+    edit_report(s, CMD, |report| {
+        if at < report.bookmarks.len() {
+            report.bookmarks.remove(at);
+        }
+        Ok(json!({"bookmarks": report.bookmarks}))
+    })
+}
+
+fn view_bookmarks(s: &mut Session, _: &Json) -> EngineResult<Json> {
+    Ok(json!({"bookmarks": s.report.bookmarks}))
 }
 
 fn edit_undo(s: &mut Session, _: &Json) -> EngineResult<Json> {

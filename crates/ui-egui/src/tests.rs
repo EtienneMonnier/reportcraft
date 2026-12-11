@@ -940,6 +940,31 @@ fn a_drop_down_or_range_slicer_opens_its_choices_and_they_filter() {
 }
 
 #[test]
+fn the_viewer_s_filters_are_saved_as_a_bookmark_shown_above_the_preview_and_applied_back() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let painted = painted_texts(&mut d);
+    assert!(!painted.iter().any(|t| t == "Bookmarks:" || t == "Save as bookmark"), "no bar without filters nor bookmarks");
+    // Filtered: the filters can be saved under a name.
+    d.run("view.setFilter", serde_json::json!({"field": "branch", "values": ["Grenoble"]}));
+    assert!(painted_texts(&mut d).iter().any(|t| t == "Save as bookmark"));
+    d.bookmark_name = " Grenoble ".into();
+    d.save_bookmark();
+    assert!(d.bookmark_name.is_empty(), "{}", d.status());
+    assert_eq!(d.session().report.bookmarks.first().map(|b| b.name.as_str()), Some("Grenoble"));
+    // Unfiltered, the bookmark stays above the preview; applying it filters again.
+    d.run("view.clearFilters", serde_json::json!({}));
+    let painted = painted_texts(&mut d);
+    assert!(painted.iter().any(|t| t == "Bookmarks:") && painted.iter().any(|t| t == "Grenoble"), "{painted:?}");
+    d.run("view.applyBookmark", serde_json::json!({"name": "grenoble"}));
+    assert_eq!(d.session().filters.first().map(|f| f.values.clone()), Some(vec!["Grenoble".to_owned()]));
+    // A name that can't name one stays typed, with the error in the status line.
+    d.bookmark_name = "x".repeat(81);
+    d.save_bookmark();
+    assert!(d.bookmark_name.len() == 81 && d.status().contains("view.saveBookmark"), "{}", d.status());
+}
+
+#[test]
 fn clicking_a_chart_category_filters_the_preview() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

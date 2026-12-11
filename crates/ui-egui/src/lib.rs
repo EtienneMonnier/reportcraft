@@ -113,6 +113,8 @@ pub struct Designer {
     connections: Option<forms::Connections>,
     /// The choices of a drop-down or range slicer clicked in the preview, while they are open.
     chooser: Option<chooser::Chooser>,
+    /// The name the viewer's filters are saved under as a bookmark, as it is being typed.
+    bookmark_name: String,
 }
 
 /// What the properties panel edits.
@@ -145,6 +147,7 @@ impl Designer {
             print: None,
             connections: None,
             chooser: None,
+            bookmark_name: String::new(),
         }
     }
 
@@ -482,25 +485,67 @@ impl Designer {
     /// The viewer's filters above the preview: each with a button that removes it, and one that
     /// clears them all.
     fn filter_bar(&mut self, ui: &mut egui::Ui) {
-        if self.session.filters.is_empty() {
+        let bookmarks: Vec<String> = self.session.report.bookmarks.iter().map(|b| b.name.clone()).collect();
+        if self.session.filters.is_empty() && bookmarks.is_empty() {
             return;
         }
-        let mut remove = None;
-        let mut clear = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tl!("Filtered:"));
-            for f in &self.session.filters {
-                if ui.button(format!("{} = {}  ×", f.field, chooser::filter_text(f))).on_hover_text(tl!("Remove")).clicked() {
-                    remove = Some(f.field.clone());
+        let (mut apply, mut forget) = (None, None);
+        if !bookmarks.is_empty() {
+            // The report's bookmarks: a click applies one, its menu removes it.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tl!("Bookmarks:"));
+                for name in &bookmarks {
+                    let chip = ui.button(name).on_hover_text(tl!("Apply its filters (right click: remove it)"));
+                    if chip.clicked() {
+                        apply = Some(name.clone());
+                    }
+                    chip.context_menu(|ui| {
+                        if ui.button(tl!("Remove bookmark")).clicked() {
+                            forget = Some(name.clone());
+                            ui.close();
+                        }
+                    });
                 }
-            }
-            clear = ui.button(tl!("Clear filters")).clicked();
-        });
+            });
+        }
+        let (mut remove, mut clear, mut save) = (None, false, false);
+        if !self.session.filters.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tl!("Filtered:"));
+                for f in &self.session.filters {
+                    if ui.button(format!("{} = {}  ×", f.field, chooser::filter_text(f))).on_hover_text(tl!("Remove")).clicked() {
+                        remove = Some(f.field.clone());
+                    }
+                }
+                clear = ui.button(tl!("Clear filters")).clicked();
+                ui.separator();
+                ui.add(egui::TextEdit::singleline(&mut self.bookmark_name).hint_text(tl!("bookmark name")).desired_width(140.0));
+                let named = reportcraft_model::bookmark_name_is_valid(self.bookmark_name.trim());
+                save = ui.add_enabled(named, egui::Button::new(tl!("Save as bookmark"))).clicked();
+            });
+        }
         if let Some(field) = remove {
             self.run("view.setFilter", json!({"field": field, "values": []}));
         }
         if clear {
             self.run("view.clearFilters", json!({}));
+        }
+        if let Some(name) = apply {
+            self.run("view.applyBookmark", json!({"name": name}));
+        }
+        if let Some(name) = forget {
+            self.run("view.removeBookmark", json!({"name": name}));
+        }
+        if save {
+            self.save_bookmark();
+        }
+    }
+
+    /// Saves the viewer's filters in the report under the name typed in the filter bar.
+    fn save_bookmark(&mut self) {
+        let name = std::mem::take(&mut self.bookmark_name);
+        if self.run("view.saveBookmark", json!({"name": name.trim()})).is_none() {
+            self.bookmark_name = name;
         }
     }
 

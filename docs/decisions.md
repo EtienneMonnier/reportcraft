@@ -2215,3 +2215,30 @@ the formula that people check it with.
 - **Everywhere a number is read**: every format and chart scale goes through it; pie shares and a
   KPI tile's share of its target, which had their own `format!`, too. (A pie's share keeps its
   "." whatever the language: writing it in the report's language is another fix.)
+
+## Bookmarks (R5.1)
+
+A dashboard is read through a few views that come back every week ("North", "last quarter",
+"long rentals"): Power BI saves them as bookmarks. ReportCraft's views are the viewer's filters,
+so a bookmark is a name and filters.
+
+- **In the report file** (`"bookmarks"`), beside the elements: the person who builds a dashboard
+  prepares its views, and they travel with it. A file without bookmarks is written as before, and
+  an older ReportCraft reads a file with some (it ignores fields it doesn't know): no format
+  version change.
+- **The filter types moved to the model** (L1), since the report holds them; layout re-exports
+  them and keeps what reads them (`range_reads`, `range_keeps`, which were methods), and the engine
+  still calls them `ViewFilter`.
+- **Applying replaces the viewer's filters**, rather than adding to them: a bookmark is a whole
+  view, and one saved without filters is the way back to every row. `--filter` and `--range` after
+  `--bookmark` replace its filter on their field, as `view.setFilter` does.
+- **Saving changes the report, applying doesn't**: saving is an edit that can be undone (it
+  changes the file); applying one is a filter change like a click on a chart, outside undo.
+  Saving under a name that exists, whatever its case, replaces that bookmark: that is how a view
+  is updated.
+- **Names are checked, fields only warned about**: a blank name, two of the same name or more
+  than 64 bookmarks refuse the report; a filter on a field the data doesn't have is kept and
+  ignored when applied (as `view.setFilter` ignores it), with a warning from `report.validate`,
+  since the data a report runs on can change.
+- Not done: renaming and reordering (save under the new name, remove the old one), and the
+  bookmarks of an HTML export (the next item: filters that work in the exported page).

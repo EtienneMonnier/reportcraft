@@ -11,7 +11,7 @@ const USAGE: &str = "\
 reportcraft-cli <subcommand>
 
   commands [--json]                         every engine command with its parameters
-  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--filter FIELD=VALUE]... (only the rows whose field reads one of the values; repeat for several) [--range FIELD=FROM..TO]... (only the rows whose field lies between two numbers or dates, both kept; either may be left out) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
+  render <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--format html|pdf|xlsx|docx|csv|json] [--data-only (xlsx or csv: the detail rows as a table)] [--separator ,|;|tab||] [--pages 1-3,5 (some pages only; not xlsx)] [--skip-labels N (labels already used on the first sheet)] [--param NAME=VALUE]... (repeat a name for several values) [--filter FIELD=VALUE]... (only the rows whose field reads one of the values; repeat for several) [--range FIELD=FROM..TO]... (only the rows whose field lies between two numbers or dates, both kept; either may be left out) [--bookmark NAME] (the filters saved in the report under that name, before --filter and --range) [--out FILE] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
   validate <report.json|--sample NAME> [--data FILE.csv | (--sqlite FILE.db | --postgres CONN | --sqlserver CONN) --query SQL] [--json] [--sub NAME=FILE.csv]... [--sub-query NAME=SQL]... [--query-log] [--timeout SECONDS] [--max-memory MB] [--pictures DIR]
                                             errors and warnings, checked against the data when given
   (--sub NAME=FILE.csv and --sub-query NAME=SQL load a dataset for subreports; --sub-query runs on
@@ -21,7 +21,7 @@ reportcraft-cli <subcommand>
    --max-memory MB limits the rows read, default 1024;
    --pictures DIR: where image fields' relative paths are read, such as an Odoo filestore
    …/filestore/DATABASE; a saved connection may keep one, see `connections save --pictures`)
-  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--filter FIELD=VALUE]... [--range FIELD=FROM..TO]... [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--skip-labels N] [--dry-run]
+  print <report.json|--sample NAME> [data options as for render] [--param NAME=VALUE]... [--filter FIELD=VALUE]... [--range FIELD=FROM..TO]... [--bookmark NAME] [--printer NAME] [--copies N] [--duplex long|short|off] [--grayscale] [--fit] [--pages 1-3,5] [--skip-labels N] [--dry-run]
                                             print through the system spooler; --dry-run only shows the job
   printers                                  the system's printers
   send PORT METHOD [JSON]                   one request to the designer started with `reportcraft --control PORT`
@@ -154,6 +154,7 @@ fn load_inputs<'a>(
     // kept, and the bounds the rows lie between.
     let mut filters: Vec<(String, Vec<String>)> = Vec::new();
     let mut ranges: Vec<(String, String, String)> = Vec::new();
+    let mut bookmark: Option<&str> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -165,6 +166,7 @@ fn load_inputs<'a>(
                     None => filters.push((k.to_owned(), vec![v.to_owned()])),
                 }
             }
+            "--bookmark" => bookmark = Some(flag_value(&mut it, a)?),
             "--range" => {
                 let (k, v) = flag_value(&mut it, a)?.split_once('=').ok_or("`--range` expects FIELD=FROM..TO")?;
                 let (from, to) = v.split_once("..").ok_or("`--range` expects FIELD=FROM..TO (either side may be left out)")?;
@@ -259,6 +261,10 @@ fn load_inputs<'a>(
         eprintln!("reportcraft-cli: `--max-memory` applies to database data only");
     }
     loaded?;
+    // A bookmark's filters first: `--filter` and `--range` then replace its filter on their field.
+    if let Some(name) = bookmark {
+        exec(&mut s, "view.applyBookmark", json!({"name": name}))?;
+    }
     for (field, values) in filters {
         let range = ranges.iter().position(|(f, _, _)| *f == field).map(|i| ranges.remove(i));
         let (from, to) = range.map_or((Json::Null, Json::Null), |(_, from, to)| (json!(from), json!(to)));
