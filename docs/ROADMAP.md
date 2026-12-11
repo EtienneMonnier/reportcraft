@@ -243,7 +243,7 @@ Anything marked **decision** waits for a maintainer.
 - [ ] R4.3 Crystal Reports `.rpt` read-only import — **decision**: only if a clean-room route exists
 
 ## R5 — Dashboards (owner: maintainers)
-- [ ] R5.1 KPI tiles, charts, pivot tables, filters
+- [x] R5.1 KPI tiles, charts, pivot tables, filters (#23)
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
   - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
     - [x] Category names that don't fit their slot: on two lines cut between words, the rest shortened with "…"; under slots too narrow, every few names, evenly spaced (#23)
@@ -273,7 +273,7 @@ Anything marked **decision** waits for a maintainer.
       - [x] A width fitted to the content too, and a designer canvas that shows the page's size (#23)
     - [x] Highlighting: a report-level chart whose category is filtered shows every category, the left-out ones faded (#23)
     - [x] Bookmarks: the viewer's filters saved in the report under a name, applied back from the preview, `--bookmark` in the CLI and `view.applyBookmark` (#23)
-    - [ ] Filters interactive in HTML exports
+    - [x] Filters interactive in HTML exports: every view a click or a bookmark shows laid out ahead, switched in the page by a few lines of script (`--interactive`, File ▸ Export interactive HTML…) (#23)
 - [ ] R5.2 Odoo o-spreadsheet dashboard import (format from public documentation)
 
 ## Order and dependencies

@@ -194,6 +194,17 @@
   `reportcraft-cli render|print --bookmark NAME` applies one before `--filter` and `--range`, which
   then replace its filter on their field. `report.validate` warns about a bookmark's filter on a
   field the data doesn't have (ignored when applied).
+- Interactive HTML (`report.render {"format": "html", "interactive": true}`,
+  `reportcraft-cli render --interactive`, File ▸ Export interactive HTML… in the designer): one
+  page whose clicks filter the report as the preview's do. A click on a chart's bar, point, wedge
+  or legend, on a cross-tab's heading or on a slicer's line shows the report filtered on it, a
+  second click shows it whole again; a drop-down slicer opens its values ("All" first); the
+  report's bookmarks are buttons above the page, and the filters shown are chips (× takes a
+  click's filter away). Every view is laid out ahead and written in (each set of filters once):
+  the page as exported, each bookmark, then a click away from each, at most 100 views and 1,000
+  pages (1,000 clicks looked at from each), the clicks left over doing nothing, with a warning. One value at a time: Ctrl+click and
+  range slicers stay in the designer. The bar and the lists are not printed; without script the
+  first view shows. Every page, so not with `pages`.
 - Highlighting: a chart of the report header or footer whose category the viewer filters on keeps
   every category, over the rows the other filters keep, and fades those its filter leaves out (as
   Power BI highlights the visual a filter was picked from); the rest of the report stays filtered.
@@ -475,7 +486,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 433 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 439 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

@@ -8,6 +8,7 @@ mod flow;
 mod format;
 mod formula;
 mod html;
+mod interactive;
 mod kpi;
 pub mod measure;
 pub mod pixels;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 pub use format::write as format_value;
 pub use html::to_html;
+pub use interactive::{Interactive, MAX_VIEW_PAGES, MAX_VIEWS, interactive_html};
 pub use reportcraft_model::{Filter, Range, color_is_valid};
 pub use table::{DataTable, TableCell, TableColumn, detail_table};
 
@@ -413,6 +415,15 @@ pub fn render_view(
     report.validate()?;
     let computed = results::prepared(report, rows, datasets, params, cancel)?;
     let all = computed.as_ref().unwrap_or(rows);
+    lay_out_view(report, all, (datasets, params, cancel, files), filters)
+}
+
+/// What a report is laid out with besides its rows.
+pub(crate) type Inputs<'a> = (&'a Datasets, &'a Params, &'a Cancel, &'a dyn PictureFiles);
+
+/// Lays `report` out over `all` (its named formulas and subreport results already computed),
+/// showing only the rows `filters` keep, as `render_view` does.
+fn lay_out_view(report: &Report, all: &RowSet, (datasets, params, cancel, files): Inputs<'_>, filters: &[Filter]) -> Result<Document> {
     let kept = filtered(all, filters);
     let ctx = Context { datasets, params, cancel, files, depth: 0, filters, all: Some(all) };
     let rows = kept.as_ref().unwrap_or(all);

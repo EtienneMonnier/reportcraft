@@ -2242,3 +2242,42 @@ so a bookmark is a name and filters.
   since the data a report runs on can change.
 - Not done: renaming and reordering (save under the new name, remove the old one), and the
   bookmarks of an HTML export (the next item: filters that work in the exported page).
+
+## Interactive HTML exports (R5.1)
+
+A dashboard exported to HTML is read by people without ReportCraft: its clicks should filter it
+as they do in the preview. The page can't lay the report out again itself (no browser build of
+the engine yet, and a report's data shouldn't need a server to be read), so it carries the
+answers.
+
+- **Every view laid out ahead.** The export lays the report out under the filters it was
+  exported with, under each bookmark's, then under each filter a click sets from those; each
+  view is a section of the page, the first shown. A few lines of script show the section a
+  click names: the page's attributes hold view numbers and element ids, never values, and
+  nothing is evaluated. Without script, the first view shows; printing prints the view shown,
+  without the bar and the lists.
+- **One value at a time**, over the export's or a bookmark's filters: a click on a value shows
+  it alone (in place of its field's filter, as a click without Ctrl does in the preview), a
+  second click takes it back. Clicks from clicks (two fields) or Ctrl+click (several values)
+  would multiply the views; range slicers would need a view per pair of bounds. They stay in the
+  designer: a range slicer shows its bounds.
+- **A set of filters is laid out once**, however a click reaches it: a click whose filters are a
+  bookmark's shows that bookmark (its button lit), and a click that replaces a bookmark's own
+  filter shows the page's view of that value (the bookmark is no longer what is shown). A view's
+  clicks start from the filters of the view it was first reached from.
+- **Caps**: at most 100 views and 1,000 pages over all of them; the views of the export's own
+  filters come first, then the bookmarks', then the clicks. A click left over does nothing, and a
+  warning counts them. The page grows with its views (a one-page dashboard of 20 views is about
+  250 KB).
+- **Bounded work on hostile data**: a drop-down offers every value of its field (a million, at
+  worst), and a bookmark's filters may hold 32 fields of 1,000 values. Each root's clicks are
+  listed once as keys (field and value); only the first 1,000 are followed, each building its
+  filters once; where a click goes is kept in a table that the writer reads, and the views keep
+  no drop-down lists (the menus hold the lines that have a view). The render's time limit stops
+  the rest.
+- **Opt-in** (`"interactive": true`, `--interactive`, its own item in the File menu): a plain
+  HTML export stays one view, byte for byte as before. It keeps every page, so `pages` is refused
+  with it.
+- Not done: the views of a dashboard that grows past the caps (a browser build of the engine
+  would lay views out on demand), and the keyboard: the bar's buttons take the focus, a chart's
+  bar or a drop-down's values don't.

@@ -389,6 +389,12 @@ impl Designer {
         self.export_with(params, path);
     }
 
+    /// Exports an HTML page whose clicks on charts, cross-tab headings and slicers filter the
+    /// report, the bookmarks as buttons, every page, from the viewer's filters, to `path`.
+    pub fn export_interactive(&mut self, path: &Path) {
+        self.export_with(json!({"format": "html", "interactive": true}), path);
+    }
+
     /// The pages the next PDF, HTML and Word exports keep ("1-3,5", "8-"); empty for all.
     pub fn set_export_pages(&mut self, pages: &str) {
         pages.clone_into(&mut self.export_pages);
@@ -812,6 +818,17 @@ impl Designer {
                         && let Some(p) = self.dialogs.save(tl!(label).trim_end_matches('…'), format, &format!("report.{format}"))
                     {
                         self.export(format, &p);
+                    }
+                    if format == "html"
+                        && ui
+                            .button(tl!("Export interactive HTML…"))
+                            .on_hover_text(tl!(
+                                "a page whose charts, cross-tab headings and slicers filter it on a click, with the report's bookmarks"
+                            ))
+                            .clicked()
+                        && let Some(p) = self.dialogs.save(tl!("Export interactive HTML…").trim_end_matches('…'), "html", "report.html")
+                    {
+                        self.export_interactive(&p);
                     }
                 }
                 if ui.button(tl!("Export Excel (data only)…")).on_hover_text(tl!("the detail rows as an Excel table, for further analysis")).clicked()

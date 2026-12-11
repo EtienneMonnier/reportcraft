@@ -17,7 +17,7 @@ pub const MAX_BOOKMARK_NAME: usize = 80;
 
 /// A viewer's filter: the rows whose `field` reads one of `values` (as `Value::to_string` writes
 /// them, as `Pick::value` does), and lies within `range`. Either may be left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Filter {
     pub field: String,
     #[serde(default)]
@@ -28,7 +28,7 @@ pub struct Filter {
 
 /// The values a filter keeps between two bounds, both kept, either left open: a number is
 /// compared as a number, a date by its day (`2026-03-31` keeps the whole of that day).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Range {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,

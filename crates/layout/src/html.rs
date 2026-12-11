@@ -9,6 +9,16 @@ use crate::{Document, Shape, color_is_valid};
 /// The document as a standalone HTML page.
 pub fn to_html(doc: &Document) -> String {
     let mut out = String::new();
+    head(&mut out, doc, "");
+    for page in &doc.pages {
+        sheet(&mut out, page, doc, (false, &|_| String::new()), "");
+    }
+    out.push_str("</body></html>\n");
+    out
+}
+
+/// The start of a page, up to its body: its title, and the style of its sheets, `css` last.
+pub(crate) fn head(out: &mut String, doc: &Document, css: &str) {
     let _ = write!(
         out,
         "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{}</title><style>\
@@ -17,45 +27,56 @@ pub fn to_html(doc: &Document) -> String {
          .item{{position:absolute;white-space:nowrap;overflow:hidden;line-height:1.2}}\
          @page{{size:{w}mm {h}mm;margin:0}}\
          @media print{{body{{background:none}}.page{{margin:0;break-after:page}}}}\
-         </style></head><body>\n",
+         {css}</style></head><body>\n",
         escape(&doc.title),
         w = doc.width_mm,
         h = doc.height_mm,
     );
-    for page in &doc.pages {
+}
+
+/// What `sheet` adds to items: whether the sheet carries its own size (the views of an
+/// interactive page differ), and the attributes of the item at an index (what a click on it
+/// does), empty for none.
+pub(crate) type Marks<'a> = (bool, &'a dyn Fn(usize) -> String);
+
+/// One page of `doc` as a sheet: its shapes under its texts, then `extra`.
+pub(crate) fn sheet(out: &mut String, page: &crate::Page, doc: &Document, (sized, marks): Marks<'_>, extra: &str) {
+    if sized {
+        let _ = writeln!(out, "<div class=\"page\" style=\"width:{}mm;height:{}mm\">", doc.width_mm, doc.height_mm);
+    } else {
         out.push_str("<div class=\"page\">\n");
-        shapes(&mut out, page, doc.width_mm, doc.height_mm);
-        // A chart's frame holds its totals for other writers: its items draw it here.
-        for it in page.items.iter().filter(|i| i.shape.is_none() && !matches!(i.chart, Some(crate::ChartPart::Frame(_)))) {
-            let align = match it.style.align {
-                Align::Left => "left",
-                Align::Center => "center",
-                Align::Right => "right",
-            };
-            // A turned text turns about the top corner on its side (CSS turns clockwise).
-            let turn =
-                it.turn().map_or_else(String::new, |(_, a)| format!(";transform:rotate({:.2}deg);transform-origin:{align} top", -a.to_degrees()));
-            let _ = writeln!(
-                out,
-                "<div class=\"item\" style=\"left:{:.2}mm;top:{:.2}mm;width:{:.2}mm;height:{:.2}mm;font-size:{:.1}pt;text-align:{align}{}{turn}\">{}</div>",
-                it.x_mm,
-                it.y_mm,
-                it.width_mm,
-                it.height_mm,
-                it.style.size_pt,
-                colours(it),
-                escape(&it.text),
-            );
-        }
-        out.push_str("</div>\n");
     }
-    out.push_str("</body></html>\n");
-    out
+    shapes(out, page, (doc.width_mm, doc.height_mm), marks);
+    // A chart's frame holds its totals for other writers: its items draw it here.
+    for (k, it) in page.items.iter().enumerate().filter(|(_, i)| i.shape.is_none() && !matches!(i.chart, Some(crate::ChartPart::Frame(_)))) {
+        let align = match it.style.align {
+            Align::Left => "left",
+            Align::Center => "center",
+            Align::Right => "right",
+        };
+        // A turned text turns about the top corner on its side (CSS turns clockwise).
+        let turn = it.turn().map_or_else(String::new, |(_, a)| format!(";transform:rotate({:.2}deg);transform-origin:{align} top", -a.to_degrees()));
+        let attrs = marks(k);
+        let class = if attrs.is_empty() { "item" } else { "item go" };
+        let _ = writeln!(
+            out,
+            "<div class=\"{class}\" style=\"left:{:.2}mm;top:{:.2}mm;width:{:.2}mm;height:{:.2}mm;font-size:{:.1}pt;text-align:{align}{}{turn}\"{attrs}>{}</div>",
+            it.x_mm,
+            it.y_mm,
+            it.width_mm,
+            it.height_mm,
+            it.style.size_pt,
+            colours(it),
+            escape(&it.text),
+        );
+    }
+    out.push_str(extra);
+    out.push_str("</div>\n");
 }
 
 /// The page's lines and rectangles as one SVG layer under the text, in millimetres.
-fn shapes(out: &mut String, page: &crate::Page, width: f64, height: f64) {
-    let drawn: Vec<(&crate::Item, &Shape)> = page.items.iter().filter_map(|i| i.shape.as_ref().map(|s| (i, s))).collect();
+fn shapes(out: &mut String, page: &crate::Page, (width, height): (f64, f64), marks: &dyn Fn(usize) -> String) {
+    let drawn: Vec<(usize, &crate::Item, &Shape)> = page.items.iter().enumerate().filter_map(|(k, i)| i.shape.as_ref().map(|s| (k, i, s))).collect();
     if drawn.is_empty() {
         return;
     }
@@ -63,16 +84,17 @@ fn shapes(out: &mut String, page: &crate::Page, width: f64, height: f64) {
         out,
         "<svg class=\"shapes\" style=\"position:absolute;left:0;top:0;width:{width}mm;height:{height}mm\" viewBox=\"0 0 {width} {height}\" xmlns=\"http://www.w3.org/2000/svg\">"
     );
-    for (it, shape) in drawn {
+    for (k, it, shape) in drawn {
         match shape {
             Shape::Line { thickness_mm, color } if color_is_valid(color) => {
                 let _ = writeln!(
                     out,
-                    "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{color}\" stroke-width=\"{thickness_mm:.2}\"/>",
+                    "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{color}\" stroke-width=\"{thickness_mm:.2}\"{}/>",
                     it.x_mm,
                     it.y_mm,
                     it.x_mm + it.width_mm,
-                    it.y_mm + it.height_mm
+                    it.y_mm + it.height_mm,
+                    marks(k)
                 );
             }
             Shape::Rect { border_mm, border_color, fill } if color_is_valid(border_color) && fill.as_deref().is_none_or(color_is_valid) => {
@@ -80,14 +102,18 @@ fn shapes(out: &mut String, page: &crate::Page, width: f64, height: f64) {
                 let stroke = if *border_mm > 0.0 { border_color.as_str() } else { "none" };
                 let _ = writeln!(
                     out,
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{border_mm:.2}\"/>",
-                    it.x_mm, it.y_mm, it.width_mm, it.height_mm
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{border_mm:.2}\"{}/>",
+                    it.x_mm,
+                    it.y_mm,
+                    it.width_mm,
+                    it.height_mm,
+                    marks(k)
                 );
             }
             Shape::Barcode { columns, rows, quiet, modules } => barcode(out, it, *columns, *rows, *quiet, modules),
             Shape::Polygon { points, fill } if color_is_valid(fill) => {
                 let pts: Vec<String> = points.iter().map(|[x, y]| format!("{x:.2},{y:.2}")).collect();
-                let _ = writeln!(out, "<polygon points=\"{}\" fill=\"{fill}\"/>", pts.join(" "));
+                let _ = writeln!(out, "<polygon points=\"{}\" fill=\"{fill}\"{}/>", pts.join(" "), marks(k));
             }
             Shape::Image { format, data, .. } => {
                 // The bytes were checked as a picture when laid out; base64 can't break the
@@ -144,7 +170,7 @@ fn barcode(out: &mut String, it: &crate::Item, columns: usize, rows: usize, quie
     let _ = writeln!(out, "<path transform=\"translate({ox:.3} {oy:.3}) scale({sx:.5} {sy:.5})\" fill=\"#000000\" d=\"{d}\"/>");
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
