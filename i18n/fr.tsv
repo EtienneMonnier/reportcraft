@@ -141,6 +141,11 @@
 	data labels	étiquettes de données
 	series	séries
 	more values	autres valeurs
+	legend	légende
+	auto	auto
+	top	en haut
+	bottom	en bas
+	hidden	masquée
 	stacked	empilées
 	100 %	100 %
 	by	par

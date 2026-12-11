@@ -35,3 +35,6 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
   and keeps a deleted legend entry (`c:legendEntry` `c:delete`). Check a chart's
   `xl/charts/chartN.xml` (colours, `c:dLbls`, ranges) as well as its picture, and say Excel wasn't
   checked.
+- **The designer's properties panel scrolls**: in a test window (1400 × 900) it shows only its
+  top rows, so `painted_texts` misses the rows below (a chart's legend, its title). Check the
+  panel's rows with `panel_texts`, which draws the panel alone.

@@ -1542,6 +1542,7 @@ fn charts() {
             stacked: false,
             percent: false,
             more_values: Vec::new(),
+            legend: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1600,6 +1601,7 @@ fn chart_scales() {
             stacked: false,
             percent: false,
             more_values: Vec::new(),
+            legend: None,
         },
         format: Some(format),
         visible_if: None,
@@ -1651,6 +1653,7 @@ fn chart_values() {
                 series: None,
                 stacked,
                 percent: false,
+                legend: None,
             },
             TextStyle::default(),
         )
@@ -1670,6 +1673,53 @@ fn chart_values() {
         ..Band::default()
     };
     check("chart_values", &r, &rentals(24), &Params::new());
+}
+
+/// Legends placed at will (R5.1): series below the plot, in a column on the right and on the
+/// left; a pie's shares below it, on its left, and none (the pie centred).
+#[test]
+fn chart_legends() {
+    use reportcraft_model::{ChartKind, LegendPosition};
+    let chart = |(x, y): (f64, f64), kind, series: Option<&str>, legend| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 85.0,
+        height_mm: 50.0,
+        format: Some(Format::Number { decimals: 0, grouping: true }),
+        ..el(
+            0.0,
+            0.0,
+            Content::Chart {
+                chart: kind,
+                category: "branch".into(),
+                value: "days".into(),
+                more_values: Vec::new(),
+                function: AggregateFn::Sum,
+                title: Some(format!("{legend:?}")),
+                axis: true,
+                hide_values: true,
+                series: series.map(str::to_owned),
+                stacked: false,
+                percent: false,
+                legend: Some(legend),
+            },
+            TextStyle::default(),
+        )
+    };
+    let mut r = Report::new("Chart legends");
+    r.report_footer = Band {
+        height_mm: 165.0,
+        elements: vec![
+            chart((0.0, 0.0), ChartKind::Bar, Some("region"), LegendPosition::Bottom),
+            chart((95.0, 0.0), ChartKind::Line, Some("item"), LegendPosition::Right),
+            chart((0.0, 55.0), ChartKind::Bar, Some("item"), LegendPosition::Left),
+            chart((95.0, 55.0), ChartKind::Pie, None, LegendPosition::Bottom),
+            chart((0.0, 110.0), ChartKind::Pie, None, LegendPosition::Left),
+            chart((95.0, 110.0), ChartKind::Pie, None, LegendPosition::Hidden),
+        ],
+        ..Band::default()
+    };
+    check("chart_legends", &r, &rentals(24), &Params::new());
 }
 
 /// Long and many category names under bars and lines (R5.1): 31 days, every few written, with a
@@ -1696,6 +1746,7 @@ fn chart_category_names() {
             stacked: false,
             percent: false,
             more_values: Vec::new(),
+            legend: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1757,6 +1808,7 @@ fn chart_series() {
             stacked,
             percent,
             more_values: Vec::new(),
+            legend: None,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1901,6 +1953,7 @@ fn filtered_dashboard() {
                     stacked: false,
                     percent: false,
                     more_values: Vec::new(),
+                    legend: None,
                 },
             ),
         ],
@@ -1955,6 +2008,7 @@ fn blank_values() {
                     stacked: true,
                     percent: false,
                     more_values: Vec::new(),
+                    legend: None,
                 },
             ),
             block(
@@ -2035,6 +2089,7 @@ fn fitted_dashboard() {
                     stacked: false,
                     percent: false,
                     more_values: Vec::new(),
+                    legend: None,
                 },
             ),
         ],

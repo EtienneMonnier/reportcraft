@@ -126,6 +126,9 @@ pub struct ChartData {
     /// Stacked bars as shares of each category's total (100 %).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub percent: bool,
+    /// Where the legend goes (`None`: the chart's default, above the series or right of a pie).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend: Option<reportcraft_model::LegendPosition>,
 }
 
 /// The rows a click on an item stands for: those whose `field` reads `value`.
@@ -3294,6 +3297,7 @@ mod tests {
             stacked: false,
             percent: false,
             more_values: Vec::new(),
+            legend: None,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3533,6 +3537,7 @@ mod tests {
                 stacked: false,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             })
         };
         let mut r = Report::new("t");
@@ -3593,6 +3598,7 @@ mod tests {
                 stacked: false,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             })
         };
         let mut r = Report::new("t");
@@ -3696,6 +3702,7 @@ mod tests {
                 stacked: false,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             })
         };
         let mut r = Report::new("t");
@@ -3774,6 +3781,47 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn a_legend_goes_above_below_left_or_right_of_the_plot_or_nowhere_and_still_picks() {
+        use reportcraft_model::{ChartKind, LegendPosition};
+        let items_with = |kind, legend| {
+            let mut chart = split_chart(kind, false);
+            if let Content::Chart { legend: at, .. } = &mut chart.content {
+                *at = legend;
+            }
+            let mut r = Report::new("t");
+            r.report_footer = Band { height_mm: 45.0, elements: vec![chart], ..Band::default() };
+            layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<Item>>()
+        };
+        let find = |items: &[Item], t: &str| items.iter().find(|i| i.text == t).cloned().unwrap_or_else(|| panic!("no {t:?}"));
+        let base = |items: &[Item]| {
+            items.iter().find(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if (*thickness_mm - 0.2).abs() < 1e-9)).cloned().unwrap()
+        };
+        // Above by default; below the names; a click on an entry filters on its series wherever it is.
+        let top = items_with(ChartKind::Bar, None);
+        assert!(find(&top, "Sale").y_mm < base(&top).y_mm);
+        let bottom = items_with(ChartKind::Bar, Some(LegendPosition::Bottom));
+        let lyon = find(&bottom, "Lyon");
+        assert!(find(&bottom, "Sale").y_mm > lyon.y_mm + lyon.height_mm, "under the names");
+        assert!(find(&bottom, "Rent").pick.as_ref().is_some_and(|p| p.field == "kind" && p.value == "Rent"));
+        // In a column right or left of the plot, which gives it the room.
+        let right = items_with(ChartKind::Line, Some(LegendPosition::Right));
+        let (sale, rent, axis) = (find(&right, "Sale"), find(&right, "Rent"), base(&right));
+        assert!(sale.x_mm > axis.x_mm + axis.width_mm && (sale.x_mm - rent.x_mm).abs() < 1e-9 && rent.y_mm > sale.y_mm, "one per line");
+        let left = items_with(ChartKind::Bar, Some(LegendPosition::Left));
+        assert!(find(&left, "Sale").x_mm + find(&left, "Sale").width_mm < base(&left).x_mm);
+        // None: no entry; the pie centred, its legend below it when asked.
+        assert!(!items_with(ChartKind::Bar, Some(LegendPosition::Hidden)).iter().any(|i| i.text == "Sale"));
+        let pie = items_with(ChartKind::Pie, Some(LegendPosition::Bottom));
+        let wedge = pie.iter().find(|i| matches!(i.shape, Some(Shape::Polygon { .. }))).cloned().unwrap();
+        let share = pie.iter().find(|i| i.text.starts_with("Lyon")).cloned().unwrap();
+        assert!(share.y_mm > wedge.y_mm + wedge.height_mm && share.pick.as_ref().is_some_and(|p| p.value == "Lyon"), "{share:?}");
+        let hidden = items_with(ChartKind::Pie, Some(LegendPosition::Hidden));
+        let wedge = hidden.iter().find(|i| matches!(i.shape, Some(Shape::Polygon { .. }))).cloned().unwrap();
+        assert!(((wedge.x_mm + wedge.width_mm / 2.0) - (15.0 + 45.0)).abs() < 1e-6, "centred in the 90 mm: {wedge:?}");
+        assert!(!hidden.iter().any(|i| i.text.contains('%')));
     }
 
     #[test]
@@ -3930,6 +3978,7 @@ mod tests {
                 stacked,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             })
         }
     }
@@ -4137,6 +4186,7 @@ mod tests {
                 stacked: false,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             })
         };
         let mut r = Report::new("t");

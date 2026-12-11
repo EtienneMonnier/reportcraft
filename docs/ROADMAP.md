@@ -247,13 +247,16 @@ Anything marked **decision** waits for a maintainer.
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
   - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
     - [x] Category names that don't fit their slot: on two lines cut between words, the rest shortened with "…"; under slots too narrow, every few names, evenly spaced (#23)
-      - [ ] Names tilted at 45° (rotated text in every writer), and a scale on the right for a second series
+      - [ ] Names tilted at 45° (rotated text in every writer)
   - [x] Several series: a field that splits each category's total, bars side by side or stacked, a line per series, a legend that filters on its series (#23)
     - [x] A total over each stacked bar, and 100 % stacked bars (#23)
       - [x] In XLSX, each stack's total over it, carried by a line with no stroke over a "Total" column (#23)
     - [x] Series as several value fields (sales and costs side by side) rather than one field's values (#23)
     - [x] A blank value named "(blank)" in the report's language (chart categories and series, cross-tab headings, slicer lines, listed last); a click on it keeps the blank rows (#23)
   - [ ] More charts: scatter, combined bars and line, legends placed at will
+    - [x] Legends placed at will: above, below, left or right of the plot or pie, or none (#23)
+    - [ ] Scatter charts
+    - [ ] Bars combined with a line, the line on its own scale on the right
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
     - [x] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels) (#23)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom

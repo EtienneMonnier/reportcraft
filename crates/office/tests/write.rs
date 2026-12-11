@@ -357,6 +357,7 @@ fn docx_draws_chart_wedges_as_pictures() {
                 stacked: false,
                 percent: false,
                 more_values: Vec::new(),
+                legend: None,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
@@ -534,6 +535,7 @@ fn sales_charts() -> (Report, RowSet) {
         stacked: true,
         percent: false,
         more_values: Vec::new(),
+        legend: None,
     };
     let mut r = Report::new("Sales");
     r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
@@ -658,6 +660,7 @@ fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
                     stacked: true,
                     percent: true,
                     more_values: Vec::new(),
+                    legend: None,
                 },
                 None,
                 Align::Left,
@@ -708,6 +711,7 @@ fn xlsx_charts_several_value_fields_as_series_named_by_their_fields() {
                     series: Some("kind".into()),
                     stacked: false,
                     percent: false,
+                    legend: None,
                 },
                 None,
                 Align::Left,
@@ -776,4 +780,35 @@ fn xlsx_writes_each_stacks_total_over_it_and_faded_parts_labels_dark() {
     let sale = faded.split("<c:ser>").nth(1).unwrap_or_default();
     assert!(sale.contains(r#"<c:dLbl><c:idx val="2"/>"#) && !sale.contains(r#"<c:dLbl><c:idx val="0"/>"#), "Nice's sale faded, Lyon's not: {sale}");
     assert!(sale.contains(r#"<a:srgbClr val="333333"/>"#) && sale.contains(r#"<a:srgbClr val="FFFFFF"/>"#), "{sale}");
+}
+
+#[test]
+fn xlsx_places_a_chart_legend_where_the_report_does() {
+    use reportcraft_model::{ChartKind, LegendPosition};
+    let (mut r, rows) = sales_charts();
+    let set = |r: &mut Report, at: usize, legend: Option<LegendPosition>| {
+        if let Some(Content::Chart { legend: l, .. }) = r.report_footer.elements.get_mut(at).map(|e| &mut e.content) {
+            *l = legend;
+        }
+    };
+    let charts = |r: &Report| {
+        let doc = render_continuous(r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+        let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+        (part(&out.bytes, "xl/charts/chart1.xml"), part(&out.bytes, "xl/charts/chart2.xml"))
+    };
+    // By default, the series' legend on top and the pie's on the right.
+    let (bars, pie) = charts(&r);
+    assert!(bars.contains(r#"<c:legendPos val="t"/>"#) && pie.contains(r#"<c:legendPos val="r"/>"#));
+    for (legend, pos) in [(LegendPosition::Bottom, "b"), (LegendPosition::Left, "l"), (LegendPosition::Right, "r"), (LegendPosition::Top, "t")] {
+        set(&mut r, 1, Some(legend));
+        set(&mut r, 2, Some(legend));
+        let (bars, pie) = charts(&r);
+        let at = format!(r#"<c:legendPos val="{pos}"/>"#);
+        assert!(bars.contains(&at) && pie.contains(&at), "{legend:?}");
+    }
+    set(&mut r, 1, Some(LegendPosition::Hidden));
+    set(&mut r, 2, Some(LegendPosition::Hidden));
+    let (bars, pie) = charts(&r);
+    assert!(!bars.contains("<c:legend>") && !pie.contains("<c:legend>"), "{pie}");
+    assert!(r.report_footer.elements.iter().any(|e| matches!(e.content, Content::Chart { chart: ChartKind::Pie, .. })));
 }

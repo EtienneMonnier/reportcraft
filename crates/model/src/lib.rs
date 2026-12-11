@@ -627,6 +627,10 @@ pub enum Content {
         /// bar as tall as 100 %.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         percent: bool,
+        /// Where the legend goes (of the series, or of a pie's categories with their shares):
+        /// above the plot, right of a pie when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        legend: Option<LegendPosition>,
     },
     /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
     /// summarises, in large type under its caption (`label`, else the total's name). With a
@@ -721,6 +725,23 @@ pub enum ChartKind {
     Bar,
     Line,
     Pie,
+}
+
+/// Where a chart's legend goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LegendPosition {
+    /// Above the plot, its entries side by side (series' default).
+    Top,
+    /// Below the categories' names, side by side.
+    Bottom,
+    /// In a column left of the plot or pie.
+    Left,
+    /// In a column right of the plot or pie (a pie's default).
+    Right,
+    /// No legend.
+    #[serde(rename = "none")]
+    Hidden,
 }
 
 fn sum() -> AggregateFn {

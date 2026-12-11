@@ -906,6 +906,15 @@ fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
 
 /// The texts a frame of the designer paints (labels, buttons, check boxes).
 fn painted_texts(designer: &mut Designer) -> Vec<String> {
+    texts_of_ui(designer, |d, ui| d.ui(ui))
+}
+
+/// The texts of the properties panel alone, all of it (the window's panel scrolls).
+fn panel_texts(designer: &mut Designer) -> Vec<String> {
+    texts_of_ui(designer, |d, ui| d.properties(ui))
+}
+
+fn texts_of_ui(designer: &mut Designer, draw: impl Fn(&mut Designer, &mut egui::Ui)) -> Vec<String> {
     fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
@@ -918,7 +927,7 @@ fn painted_texts(designer: &mut Designer) -> Vec<String> {
     for _ in 0..2 {
         let input =
             egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
-        let mut out = ctx.run_ui(input, |ui| designer.ui(ui));
+        let mut out = ctx.run_ui(input, |ui| draw(designer, ui));
         out.textures_delta.clear();
         texts = Vec::new();
         out.shapes.iter().for_each(|s| collect(&s.shape, &mut texts));
@@ -958,6 +967,8 @@ fn a_chart_takes_more_values_as_its_series_instead_of_a_split_field() {
     d.insert("Chart");
     let texts = painted_texts(&mut d);
     assert!(texts.iter().any(|t| t == "more values") && texts.iter().any(|t| t == "series"), "{texts:?}");
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "Title") && !panel.iter().any(|t| t == "legend"), "one series, no legend: {panel:?}");
     d.sync_draft();
     let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
     let Content::Chart { value, more_values, .. } = &mut el.content else { panic!("a chart") };
@@ -966,9 +977,11 @@ fn a_chart_takes_more_values_as_its_series_instead_of_a_split_field() {
     d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
     d.sync_draft();
     // The series are the values: no split field to choose, stacking offered; the canvas names both.
-    let texts = painted_texts(&mut d);
+    let texts = panel_texts(&mut d);
     assert!(!texts.iter().any(|t| t == "series") && texts.iter().any(|t| t == "stacked"), "{texts:?}");
-    assert!(texts.iter().any(|t| t.contains(&format!("([{value}], [{value}])"))), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "legend") && texts.iter().any(|t| t == "auto"), "where the legend goes: {texts:?}");
+    let canvas = painted_texts(&mut d);
+    assert!(canvas.iter().any(|t| t.contains(&format!("([{value}], [{value}])"))), "{canvas:?}");
 }
 
 #[test]
