@@ -4196,6 +4196,7 @@ dependencies = [
  "reportcraft-model",
  "rustls",
  "rustls-native-certs",
+ "tempfile",
  "tokio-postgres-rustls",
 ]
 

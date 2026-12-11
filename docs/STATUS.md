@@ -10,7 +10,10 @@
 - PostgreSQL data (native builds): one query in a read-only transaction, read through a cursor in
   batches, statement timeout, row cap; schema discovery across schemas (only what the user may
   read) and previews (`data.loadPostgres`, `data.describePostgres`, `data.previewPostgres`,
-  `--postgres CONN` in `render`, `validate` and `schema`). Encrypted as libpq's `sslmode` says, in
+  `--postgres CONN` in `render`, `validate` and `schema`). A password left out of the connection
+  comes from `PGPASSWORD`, else from the password file (`~/.pgpass`, `PGPASSFILE`; on Windows
+  `%APPDATA%\postgresql\pgpass.conf`) read as libpq reads it, and ignored, with a note in the
+  connection's error, when others may read it. Encrypted as libpq's `sslmode` says, in
   Rust (rustls): `prefer` (the default) and `require` encrypt without checking the certificate,
   `verify-full` also checks it against the system's authorities (or `SSL_CERT_FILE`) and the
   server's name, `disable` doesn't encrypt; saved connections keep their `sslmode`.
@@ -492,7 +495,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 450 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 454 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

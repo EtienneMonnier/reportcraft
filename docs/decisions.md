@@ -2339,3 +2339,21 @@ answers.
   first status messages are in it.
 - Codes are checked before they are written (letters, digits, `-`, `_`, at most 16): the file is
   TOML and the code ends up in it.
+
+## The PostgreSQL password file (R1.2)
+- **libpq's rules, from PostgreSQL's documentation** ("The Password File"): `PGPASSFILE`, else
+  `~/.pgpass` (`%APPDATA%\postgresql\pgpass.conf` on Windows); `host:port:database:user:password`,
+  `*` for any of the first four, `\` escaping `:` and `\` (an escaped `\*` is a star), `#`
+  comments, the first matching line wins; a Unix socket or no host is `localhost`, the database
+  defaults to the user's name. Written in Rust in `crates/postgres/src/pgpass.rs`: the driver
+  (tokio-postgres) doesn't read the file.
+- **Order**: the connection string's password, then `PGPASSWORD`, then the file, as libpq. A saved
+  connection's kept password is part of its connection string, so it wins too.
+- **Permissions**: on Unix a file that group or others may read is ignored, as libpq does. libpq
+  prints a warning; here the reason is added to the connection's error when the connection then
+  fails, so the person sees why the password was missing. The reason names the file, never its
+  contents.
+- **Hostile input**: at most 1 MB is read; a folder or a device is not read. With several hosts in
+  the connection string, the first host and port choose the line (the driver takes one password).
+- Verified against a throwaway server with `scram-sha-256`: no file, a 0600 file, a 0644 file,
+  `PGPASSWORD` over a wrong file, a wrong password in the file.
