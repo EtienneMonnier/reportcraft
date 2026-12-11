@@ -250,7 +250,7 @@
   narrower than 0.25 mm (too fine for most printers and scanners) gets a warning, once per element,
   in every render's `warnings` (and the laid-out document's), and above the designer's preview;
   `report.validate` warns about a fixed-text one without rendering.
-- Images (`"kind": "image"`): a PNG, JPEG or WebP picture embedded in the report (`data`, base64
+- Images (`"kind": "image"`): a PNG, JPEG, WebP or GIF picture (a GIF's first frame) embedded in the report (`data`, base64
   in the file) or read from a field of the current row: base64 text, a `data:` URI, a SQLite,
   PostgreSQL or SQL Server blob holding a picture (handed over as a `data:` URI), or a path
   relative to the picture folder. The picture folder is kept with a saved connection
@@ -495,7 +495,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 454 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 456 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

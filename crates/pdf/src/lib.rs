@@ -226,6 +226,7 @@ impl Pictures {
                         ImageFormat::Png => Image::from_png(bytes, true).ok(),
                         ImageFormat::Jpeg => Image::from_jpeg(bytes, true).ok(),
                         ImageFormat::Webp => Image::from_webp(bytes, true).ok(),
+                        ImageFormat::Gif => Image::from_gif(bytes, true).ok(),
                     }
                 });
                 if image.is_none() {

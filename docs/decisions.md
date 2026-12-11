@@ -2357,3 +2357,14 @@ answers.
   the connection string, the first host and port choose the line (the driver takes one password).
 - Verified against a throwaway server with `scram-sha-256`: no file, a 0600 file, a 0644 file,
   `PGPASSWORD` over a wrong file, a wrong password in the file.
+
+## GIF pictures (R2.4)
+- **The `gif` crate** (pure Rust, MIT/Apache, already in the dependency tree through Krilla's
+  decoders), without its default `color_quant` feature: ReportCraft only reads GIFs. Its memory
+  limit is set to the picture cap's RGBA size, so a small file can't ask for a huge frame.
+- **The first frame** is what a page shows: paper doesn't animate, and Crystal-style reports and
+  spreadsheets show the first frame too. It is drawn where it sits on the GIF's logical screen
+  (`sniff` reads the screen's size), the rest of the screen transparent.
+- **Writers**: PDF embeds the file through Krilla's own GIF support, DOCX and XLSX get a PNG
+  converted once (as for JPEG and WebP), HTML keeps the file in a `data:image/gif` URI (a browser
+  would animate it: the export shows the file as it is).

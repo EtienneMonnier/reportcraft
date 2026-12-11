@@ -570,7 +570,7 @@ fn an_inserted_image_embeds_the_chosen_picture_and_shows_it() {
     d.insert("Image");
     let el = d.session().report.detail.elements.last().cloned().unwrap();
     assert!(matches!(&el.content, Content::Image { data: None, field: Some(_), .. }), "falls back to a field");
-    assert!(d.status().contains("not a PNG, JPEG or WebP"), "{}", d.status());
+    assert!(d.status().contains("not a PNG, JPEG, WebP or GIF"), "{}", d.status());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -324,7 +324,7 @@ pub enum Shape {
         points: Vec<[f64; 2]>,
         fill: String,
     },
-    /// A PNG or JPEG picture stretched over the box (the layout has already fitted the box to
+    /// A picture (PNG, JPEG, WebP or GIF) stretched over the box (the layout has already fitted the box to
     /// the picture's proportions when they are kept).
     Image {
         format: reportcraft_core::image::ImageFormat,

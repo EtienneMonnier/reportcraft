@@ -292,7 +292,7 @@ fn to_value(data: &ColumnData<'static>) -> Value {
         ColumnData::Bit(Some(b)) => Value::Bool(*b),
         ColumnData::String(Some(s)) => Value::Text(s.to_string()),
         ColumnData::Guid(Some(g)) => Value::Text(g.to_string().to_uppercase()),
-        // A PNG or JPEG picture becomes a `data:` URI an image element can show.
+        // A picture (PNG, JPEG, WebP or GIF) becomes a `data:` URI an image element can show.
         ColumnData::Binary(Some(b)) => reportcraft_core::image::blob_value(b).unwrap_or_else(|| {
             Value::Text(b.iter().fold("0x".to_owned(), |mut s, byte| {
                 s.push_str(&format!("{byte:02X}"));
