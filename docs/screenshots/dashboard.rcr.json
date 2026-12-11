@@ -1,0 +1,211 @@
+{
+ "format_version": 1,
+ "title": "Equipment rentals",
+ "page": {
+  "paper": "A4",
+  "orientation": "landscape",
+  "width_mm": 297.0,
+  "height_mm": 210.0,
+  "margin_mm": 10.0,
+  "fit_to_content": true
+ },
+ "report_header": {
+  "height_mm": 166.0,
+  "elements": [
+   {
+    "x_mm": 0,
+    "y_mm": 0,
+    "width_mm": 200,
+    "height_mm": 9,
+    "content": {
+     "kind": "text",
+     "text": "Equipment rentals \u2014 first half of 2026"
+    },
+    "style": {
+     "align": "left",
+     "bold": true,
+     "size_pt": 18.0
+    }
+   },
+   {
+    "x_mm": 0,
+    "y_mm": 12,
+    "width_mm": 62,
+    "height_mm": 26,
+    "content": {
+     "kind": "kpi",
+     "value": "amount",
+     "function": "sum",
+     "label": "Revenue"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 0,
+     "grouping": true
+    }
+   },
+   {
+    "x_mm": 66,
+    "y_mm": 12,
+    "width_mm": 62,
+    "height_mm": 26,
+    "content": {
+     "kind": "kpi",
+     "value": "item",
+     "function": "count",
+     "label": "Rentals"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    }
+   },
+   {
+    "x_mm": 132,
+    "y_mm": 12,
+    "width_mm": 62,
+    "height_mm": 26,
+    "content": {
+     "kind": "kpi",
+     "value": "days",
+     "function": "avg",
+     "label": "Average days"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 1,
+     "grouping": true
+    }
+   },
+   {
+    "x_mm": 198,
+    "y_mm": 12,
+    "width_mm": 79,
+    "height_mm": 26,
+    "content": {
+     "kind": "slicer",
+     "field": "branch",
+     "label": "Branch",
+     "display": "dropdown"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    }
+   },
+   {
+    "x_mm": 0,
+    "y_mm": 42,
+    "width_mm": 118.0,
+    "height_mm": 68,
+    "content": {
+     "kind": "chart",
+     "chart": "bar",
+     "category": "branch",
+     "value": "amount",
+     "function": "sum",
+     "title": "Revenue by branch"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 0,
+     "grouping": true
+    }
+   },
+   {
+    "x_mm": 122.0,
+    "y_mm": 42,
+    "width_mm": 72.0,
+    "height_mm": 68,
+    "content": {
+     "kind": "chart",
+     "chart": "pie",
+     "category": "category",
+     "value": "amount",
+     "function": "sum",
+     "title": "By category"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 0,
+     "grouping": true
+    }
+   },
+   {
+    "x_mm": 198,
+    "y_mm": 42,
+    "width_mm": 79,
+    "height_mm": 68,
+    "content": {
+     "kind": "chart",
+     "chart": "line",
+     "category": "month",
+     "value": "amount",
+     "function": "sum",
+     "title": "Revenue by month",
+     "hide_values": true,
+     "axis": true
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 0,
+     "grouping": true
+    }
+   },
+   {
+    "x_mm": 0,
+    "y_mm": 116,
+    "width_mm": 200,
+    "height_mm": 48,
+    "content": {
+     "kind": "crosstab",
+     "rows": "category",
+     "columns": "branch",
+     "value": "amount",
+     "function": "sum"
+    },
+    "style": {
+     "align": "left",
+     "bold": false,
+     "size_pt": 10.0
+    },
+    "format": {
+     "kind": "number",
+     "decimals": 0,
+     "grouping": true
+    }
+   }
+  ]
+ },
+ "detail": {
+  "height_mm": 0.0,
+  "elements": []
+ }
+}
