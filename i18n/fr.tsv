@@ -148,6 +148,10 @@
 	hidden	masquée
 	line, right scale	courbe, échelle à droite
 	line format	format de la courbe
+	scatter	nuage
+	Scatter chart	Nuage de points
+	x axis	axe X
+	x format	format de l'axe X
 	stacked	empilées
 	100 %	100 %
 	by	par

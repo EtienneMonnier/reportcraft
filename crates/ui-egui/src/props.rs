@@ -93,6 +93,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         },
         _ => from.clone(),
     }
@@ -389,14 +390,21 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
     done
 }
 
-/// A chart's line on the right scale: its field (none: no line), how it is totalled (as the
-/// chart, by default) and its format.
-fn chart_line(ui: &mut Ui, line: &mut Option<reportcraft_model::LineValue>, fields: &[String], locale: &str) -> bool {
+/// A value a chart totals beside its own (its line on the right scale, a scatter's value
+/// across): its field (none: no such value), how it is totalled (as the chart, by default) and
+/// its format; `labels` are the row's, the combos' id and the format's.
+fn chart_value(
+    ui: &mut Ui,
+    (label, id, format_label): (&str, &str, &str),
+    line: &mut Option<Box<reportcraft_model::ChartValue>>,
+    fields: &[String],
+    locale: &str,
+) -> bool {
     let mut done = false;
     ui.horizontal(|ui| {
-        ui.label(tl!("line, right scale"));
+        ui.label(tl!(label));
         let shown = line.as_ref().map_or_else(|| tl!("none").to_owned(), |l| l.value.clone());
-        egui::ComboBox::from_id_salt("chart line").selected_text(shown).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(id.to_owned()).selected_text(shown).show_ui(ui, |ui| {
             if ui.selectable_label(line.is_none(), tl!("none")).clicked() && line.is_some() {
                 *line = None;
                 done = true;
@@ -405,7 +413,7 @@ fn chart_line(ui: &mut Ui, line: &mut Option<reportcraft_model::LineValue>, fiel
                 if ui.selectable_label(line.as_ref().is_some_and(|l| &l.value == f), f).clicked() {
                     match line {
                         Some(l) => l.value.clone_from(f),
-                        None => *line = Some(reportcraft_model::LineValue { value: f.clone(), function: None, format: None }),
+                        None => *line = Some(Box::new(reportcraft_model::ChartValue { value: f.clone(), function: None, format: None })),
                     }
                     done = true;
                 }
@@ -413,7 +421,7 @@ fn chart_line(ui: &mut Ui, line: &mut Option<reportcraft_model::LineValue>, fiel
         });
         if let Some(l) = line.as_mut() {
             let name = |f: Option<AggregateFn>| f.map_or_else(|| tl!("auto").to_owned(), |f| crate::canvas::aggregate_name(f).to_owned());
-            egui::ComboBox::from_id_salt("chart line function").selected_text(name(l.function)).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt(format!("{id} function")).selected_text(name(l.function)).show_ui(ui, |ui| {
                 for f in
                     [None, Some(AggregateFn::Sum), Some(AggregateFn::Count), Some(AggregateFn::Avg), Some(AggregateFn::Min), Some(AggregateFn::Max)]
                 {
@@ -423,8 +431,37 @@ fn chart_line(ui: &mut Ui, line: &mut Option<reportcraft_model::LineValue>, fiel
         }
     });
     if let Some(l) = line.as_mut() {
-        done |= ui.push_id("chart line format", |ui| format(ui, "line format", &mut l.format, locale)).inner;
+        done |= ui.push_id(format!("{id} format"), |ui| format(ui, format_label, &mut l.format, locale)).inner;
     }
+    done
+}
+
+/// More fields totalled beside a chart's value, each a series (sales and costs): a combo for
+/// each with a button that removes it, and one that adds another.
+fn more_values_row(ui: &mut Ui, more_values: &mut Vec<String>, fields: &[String]) -> bool {
+    let mut done = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("more values"));
+        let mut removed = None;
+        for (k, f) in more_values.iter_mut().enumerate() {
+            done |= field_pick(ui, &format!("chart value {k}"), f, fields);
+            if ui.button("×").on_hover_text(tl!("Remove")).clicked() {
+                removed = Some(k);
+            }
+        }
+        if let Some(k) = removed.filter(|k| *k < more_values.len()) {
+            more_values.remove(k);
+            done = true;
+        }
+        egui::ComboBox::from_id_salt("chart add value").selected_text("+").show_ui(ui, |ui| {
+            for f in fields {
+                if ui.selectable_label(false, f).clicked() {
+                    more_values.push(f.clone());
+                    done = true;
+                }
+            }
+        });
+    });
     done
 }
 
@@ -442,18 +479,19 @@ fn field_pick(ui: &mut Ui, id: &str, field: &mut String, fields: &[String]) -> b
 /// A chart's rows: its kind, value, category and series, more values, a line on the right
 /// scale, scale and labels, legend and title.
 fn chart(ui: &mut Ui, c: &mut Content, fields: &[String], locale: &str) -> bool {
-    let Content::Chart { chart, category, value, more_values, function, title, axis, hide_values, series, stacked, percent, legend, line } = c else {
+    let Content::Chart { chart, category, value, more_values, function, title, axis, hide_values, series, stacked, percent, legend, line, x } = c
+    else {
         return false;
     };
     let mut done = false;
     let field_combo = |ui: &mut Ui, id: &str, field: &mut String| field_pick(ui, id, field, fields);
     ui.horizontal(|ui| {
-        for (k, label) in
-            [(reportcraft_model::ChartKind::Bar, "bars"), (reportcraft_model::ChartKind::Line, "line"), (reportcraft_model::ChartKind::Pie, "pie")]
-        {
+        use reportcraft_model::ChartKind as K;
+        for (k, label) in [(K::Bar, "bars"), (K::Line, "line"), (K::Pie, "pie"), (K::Scatter, "scatter")] {
             done |= ui.radio_value(chart, k, tl!(label)).changed();
         }
     });
+    let scatter = *chart == reportcraft_model::ChartKind::Scatter;
     ui.horizontal(|ui| {
         egui::ComboBox::from_id_salt("chart function").selected_text(crate::canvas::aggregate_name(*function)).show_ui(ui, |ui| {
             for f in [AggregateFn::Sum, AggregateFn::Count, AggregateFn::Avg, AggregateFn::Min, AggregateFn::Max] {
@@ -465,33 +503,17 @@ fn chart(ui: &mut Ui, c: &mut Content, fields: &[String], locale: &str) -> bool 
         ui.label(tl!("by"));
         done |= field_combo(ui, "chart category", category);
     });
+    if scatter {
+        // The value across: the chart's value is up.
+        done |= chart_value(ui, ("x axis", "chart x", "x format"), x, fields, locale);
+    }
     if *chart != reportcraft_model::ChartKind::Pie {
-        // More fields totalled beside the value, each a series (sales and costs).
+        if !scatter {
+            done |= more_values_row(ui, more_values, fields);
+        }
         ui.horizontal(|ui| {
-            ui.label(tl!("more values"));
-            let mut removed = None;
-            for (k, f) in more_values.iter_mut().enumerate() {
-                done |= field_combo(ui, &format!("chart value {k}"), f);
-                if ui.button("×").on_hover_text(tl!("Remove")).clicked() {
-                    removed = Some(k);
-                }
-            }
-            if let Some(k) = removed.filter(|k| *k < more_values.len()) {
-                more_values.remove(k);
-                done = true;
-            }
-            egui::ComboBox::from_id_salt("chart add value").selected_text("+").show_ui(ui, |ui| {
-                for f in fields {
-                    if ui.selectable_label(false, f).clicked() {
-                        more_values.push(f.clone());
-                        done = true;
-                    }
-                }
-            });
-        });
-        ui.horizontal(|ui| {
-            // Several values are the series: no field splits them.
-            if more_values.is_empty() {
+            // Several values are the series: no field splits them. A scatter's colour its points.
+            if more_values.is_empty() || scatter {
                 ui.label(tl!("series"));
                 let shown = series.clone().unwrap_or_else(|| tl!("none").to_owned());
                 egui::ComboBox::from_id_salt("chart series").selected_text(shown).show_ui(ui, |ui| {
@@ -516,10 +538,12 @@ fn chart(ui: &mut Ui, c: &mut Content, fields: &[String], locale: &str) -> bool 
                 done = true;
             }
         });
-        done |= chart_line(ui, line, fields, locale);
+        if !scatter {
+            done |= chart_value(ui, ("line, right scale", "chart line", "line format"), line, fields, locale);
+        }
     }
     // A legend: a pie's categories, or the series and the line when there are some.
-    if *chart == reportcraft_model::ChartKind::Pie || series.is_some() || !more_values.is_empty() || line.is_some() {
+    if *chart == reportcraft_model::ChartKind::Pie || series.is_some() || (!scatter && (!more_values.is_empty() || line.is_some())) {
         use reportcraft_model::LegendPosition as At;
         let name = |at: Option<At>| match at {
             None => tl!("auto"),

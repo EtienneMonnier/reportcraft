@@ -253,9 +253,9 @@ Anything marked **decision** waits for a maintainer.
       - [x] In XLSX, each stack's total over it, carried by a line with no stroke over a "Total" column (#23)
     - [x] Series as several value fields (sales and costs side by side) rather than one field's values (#23)
     - [x] A blank value named "(blank)" in the report's language (chart categories and series, cross-tab headings, slicer lines, listed last); a click on it keeps the blank rows (#23)
-  - [ ] More charts: scatter, combined bars and line, legends placed at will
+  - [x] More charts: scatter, combined bars and line, legends placed at will (#23)
     - [x] Legends placed at will: above, below, left or right of the plot or pie, or none (#23)
-    - [ ] Scatter charts
+    - [x] Scatter charts: a point per category (and series) at two totals, on scales over their own range, named beside it (#23)
     - [x] Bars combined with a line, the line on its own scale on the right (#23)
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
     - [x] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels) (#23)

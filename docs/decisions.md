@@ -1954,3 +1954,36 @@ bottom. Dashboards draw such a pair as bars with a line over them, read on a sec
 - **XLSX**: the line is a series of the line chart combined with the bars (the one that already
   carries the stacks' totals), on the secondary axis, its totals in a column after theirs; its
   axis is written in its format, without gridlines, and hidden with the chart's value scale.
+
+## Scatter charts (R5.1)
+
+A scatter shows how two values go together (the amount against the days rented, per item), not
+how large they are: each category is a point at two totals.
+
+- **`chart: "scatter"`** with **`x`**: `{"value": field, "function"?, "format"?}`, the same shape
+  as a line's (`ChartValue`), totalled over the same rows as `value`. The function defaults to
+  the chart's, the format to none (plain numbers). Without `x` a scatter draws nothing and
+  `report.validate` warns; it ignores `line` and `more_values` (warned too). `series` splits the
+  points (a point per category and series, a colour each, a legend that picks the series).
+- **Scales over the values' own range** (`data_steps`): zero is not added, as it is to bars'
+  (a bar's length is its value; a point's place is only relative). Round steps of 1, 2, 2.5 or 5
+  times a power of ten around the values, a single value getting a tenth of itself either side.
+  Steps across are at least 14 mm apart (their values are written side by side), 6 mm up.
+  Without a value scale, the points spread over their range with a twentieth of room each side.
+- **Captions**: the field up above the scale, the field across under its values at the right,
+  because a scatter's two scales are otherwise anonymous.
+- **Names beside points, never over one**: when values are shown, each point's category is
+  written right of it, else left, above or below, the first place inside the plot that overlaps
+  no other point and no text already written; else it is left out (the point stays, and a click
+  on it still filters). All points are drawn first, so a name never hides under a later point.
+- **Picks and highlighting** as for other charts: a point and its name pick the category; a
+  report-level scatter under a filter on its category or series draws every point, the others
+  faded.
+- **XLSX**: a native scatter chart. The sheet of totals has, for each series, its totals across
+  then up; each series' points are round markers in its colour, and their labels are custom
+  labels reading the category cells (`='Chart data'!$A$n`), so Excel names each point as the PDF
+  does. Excel can't fade one marker of a series without a `c:dPt` per point; highlighting is left
+  to the drawn chart. The axes carry the fields' names and formats.
+- **`line` and `x` are boxed** (`Option<Box<ChartValue>>`): two inline `ChartValue`s made
+  `Content::Chart` too large beside the other variants (clippy's `large_enum_variant`); serde
+  reads and writes a box as its content, so files don't change.

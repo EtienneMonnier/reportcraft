@@ -132,6 +132,21 @@ pub struct ChartData {
     /// Bars and lines: another value drawn as a line over them, on its own scale on the right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<LineData>,
+    /// Scatter: the value across (`totals` are up).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<ScatterX>,
+}
+
+/// A scatter's value across, as it draws it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScatterX {
+    /// Its field: the scale's name, the heading of its totals.
+    pub value: String,
+    /// `totals[category][series]`, where the chart has a point (`None` elsewhere).
+    pub totals: Vec<Vec<Option<f64>>>,
+    /// Its totals' format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<reportcraft_model::Format>,
 }
 
 /// A chart's line on its own scale on the right, as it draws it.
@@ -3318,6 +3333,7 @@ mod tests {
             more_values: Vec::new(),
             legend: None,
             line: None,
+            x: None,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3559,6 +3575,7 @@ mod tests {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             })
         };
         let mut r = Report::new("t");
@@ -3621,6 +3638,7 @@ mod tests {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             })
         };
         let mut r = Report::new("t");
@@ -3726,6 +3744,7 @@ mod tests {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             })
         };
         let mut r = Report::new("t");
@@ -3808,12 +3827,12 @@ mod tests {
 
     #[test]
     fn a_line_on_its_own_scale_on_the_right_shares_the_gridlines_and_its_values_make_way() {
-        use reportcraft_model::{Align, ChartKind, LineValue};
+        use reportcraft_model::{Align, ChartKind, ChartValue};
         let chart = |axis: bool, values: bool| {
             let mut chart = split_chart(ChartKind::Bar, false);
             if let Content::Chart { series, line, axis: a, hide_values, .. } = &mut chart.content {
                 *series = None;
-                *line = Some(LineValue { value: "kind".into(), function: Some(AggregateFn::Count), format: None });
+                *line = Some(Box::new(ChartValue { value: "kind".into(), function: Some(AggregateFn::Count), format: None }));
                 (*a, *hide_values) = (axis, !values);
             }
             chart
@@ -3871,6 +3890,164 @@ mod tests {
             })
             .collect();
         assert!(fills.len() == 3 && fills[0] == chart::PALETTE[1] && fills[1] != fills[0] && fills[1] == fills[2], "{fills:?}");
+    }
+
+    /// Branches and kinds with an amount and days rented: Rome has no days.
+    fn amounts_and_days() -> RowSet {
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |b: &str, k: &str, a: f64, d: Option<f64>| {
+            vec![Value::Text(b.into()), Value::Text(k.into()), Value::Number(a), d.map_or(Value::Null, Value::Number)]
+        };
+        RowSet {
+            columns: vec![
+                col("branch", FieldType::Text),
+                col("kind", FieldType::Text),
+                col("amount", FieldType::Number),
+                col("days", FieldType::Number),
+            ],
+            rows: vec![
+                row("Lyon", "Sale", 100.0, Some(30.0)),
+                row("Lyon", "Rent", 60.0, Some(50.0)),
+                row("Paris", "Rent", 120.0, Some(70.0)),
+                row("Nice", "Sale", 140.0, Some(20.0)),
+                row("Rome", "Sale", 150.0, None),
+            ],
+        }
+    }
+
+    /// A scatter of the amount (up) by the days (across) of each branch, 100 × 60 mm.
+    fn scatter(series: Option<&str>, axis: bool) -> Element {
+        let mut chart = split_chart(reportcraft_model::ChartKind::Scatter, false);
+        (chart.width_mm, chart.height_mm) = (100.0, 60.0);
+        if let Content::Chart { series: s, x, axis: a, .. } = &mut chart.content {
+            *s = series.map(Into::into);
+            *x = Some(Box::new(reportcraft_model::ChartValue { value: "days".into(), function: None, format: None }));
+            *a = axis;
+        }
+        chart
+    }
+
+    fn footer_items(chart: Element, rows: &RowSet, filters: &[Filter]) -> Vec<Item> {
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 65.0, elements: vec![chart], ..Band::default() };
+        render_view(&r, rows, &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+            .unwrap()
+            .pages
+            .into_iter()
+            .flat_map(|p| p.items)
+            .collect()
+    }
+
+    /// A scatter's points: their centres and colours, in the order drawn.
+    fn dots(items: &[Item]) -> Vec<((f64, f64), String, Option<Pick>)> {
+        items
+            .iter()
+            .filter_map(|i| match &i.shape {
+                Some(Shape::Polygon { fill, .. }) => Some(((i.x_mm + i.width_mm / 2.0, i.y_mm + i.height_mm / 2.0), fill.clone(), i.pick.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_scatter_puts_each_category_at_its_two_totals_on_scales_of_their_own_range() {
+        use reportcraft_model::Align;
+        let items = footer_items(scatter(None, true), &amounts_and_days(), &[]);
+        // Rome has no days: no point. The frame has each branch's amount and days.
+        let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
+        assert_eq!(frame.categories, ["Lyon", "Paris", "Nice"]);
+        assert_eq!(frame.totals, [[Some(160.0)], [Some(120.0)], [Some(140.0)]]);
+        let x = frame.x.as_ref().unwrap();
+        assert_eq!((x.value.as_str(), x.totals.as_slice()), ("days", &[vec![Some(80.0)], vec![Some(70.0)], vec![Some(20.0)]][..]));
+        // Scales over the values only: 120..160 up, 20..80 across, no zero; the fields named.
+        let up: Vec<&Item> = items.iter().filter(|i| i.style.align == Align::Right && i.text.parse::<f64>().is_ok()).collect();
+        let across: Vec<&Item> = items.iter().filter(|i| i.style.align == Align::Center && i.text.parse::<f64>().is_ok()).collect();
+        let texts = |v: &[&Item]| v.iter().map(|i| i.text.clone()).collect::<Vec<String>>();
+        assert_eq!((texts(&up).first().cloned(), texts(&up).last().cloned()), (Some("120".into()), Some("160".into())), "{:?}", texts(&up));
+        assert_eq!((texts(&across).first().cloned(), texts(&across).last().cloned()), (Some("20".into()), Some("80".into())), "{:?}", texts(&across));
+        assert!(items.iter().any(|i| i.text == "amount") && items.iter().any(|i| i.text == "days"));
+        // Each point at its scales' values: Lyon at 80 across and 160 up; Nice at 20 and 140.
+        let at =
+            |labels: &[&Item], t: &str| labels.iter().find(|i| i.text == t).map(|i| (i.x_mm + i.width_mm / 2.0, i.y_mm + i.height_mm / 2.0)).unwrap();
+        let points = dots(&items);
+        assert_eq!(points.len(), 3);
+        let ((lx, ly), colour, pick) = &points[0];
+        assert!((lx - at(&across, "80").0).abs() < 1e-9 && (ly - at(&up, "160").1).abs() < 1e-9, "{:?}", points[0]);
+        assert_eq!(colour, chart::PALETTE[0]);
+        assert!(pick.as_ref().is_some_and(|p| p.field == "branch" && p.value == "Lyon"));
+        let ((nx, ny), ..) = &points[2];
+        assert!((nx - at(&across, "20").0).abs() < 1e-9 && (ny - at(&up, "140").1).abs() < 1e-9);
+        // Each name beside its point, picking its branch; Rome's nowhere.
+        for (name, ((px, py), ..)) in ["Lyon", "Paris", "Nice"].iter().zip(&points) {
+            let it = items.iter().find(|i| i.text == *name).unwrap();
+            let beside = (it.y_mm + it.height_mm / 2.0 - py).abs() < 1e-9 || (it.x_mm + it.width_mm / 2.0 - px).abs() < 1e-9;
+            assert!(beside && it.pick.as_ref().is_some_and(|p| p.field == "branch" && p.value == *name), "{it:?}");
+        }
+        assert!(!items.iter().any(|i| i.text == "Rome"));
+        // Without names, nor scales: the points alone, over the values with some room.
+        let mut bare = scatter(None, false);
+        if let Content::Chart { hide_values, .. } = &mut bare.content {
+            *hide_values = true;
+        }
+        let items = footer_items(bare, &amounts_and_days(), &[]);
+        assert!(items.iter().all(|i| i.text.is_empty()) && dots(&items).len() == 3, "{items:?}");
+        // No value across: nothing drawn.
+        let mut none = scatter(None, true);
+        if let Content::Chart { x, .. } = &mut none.content {
+            *x = None;
+        }
+        assert!(dots(&footer_items(none, &amounts_and_days(), &[])).is_empty());
+    }
+
+    #[test]
+    fn a_scatter_colours_its_series_and_fades_what_a_filter_leaves_out() {
+        let items = footer_items(scatter(Some("kind"), true), &amounts_and_days(), &[]);
+        // A point per branch and kind: Lyon's sale and rent, Paris's rent, Nice's sale.
+        let fills: Vec<String> = dots(&items).into_iter().map(|d| d.1).collect();
+        let (sale, rent) = (chart::PALETTE[0].to_owned(), chart::PALETTE[1].to_owned());
+        assert_eq!(fills, [sale.clone(), rent.clone(), rent.clone(), sale.clone()]);
+        // The kinds in a legend that picks them.
+        let legend = items.iter().find(|i| i.text == "Rent").unwrap();
+        assert!(legend.pick.as_ref().is_some_and(|p| p.field == "kind" && p.value == "Rent"));
+        let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
+        assert_eq!(frame.totals, [[Some(100.0), Some(60.0)], [None, Some(120.0)], [Some(140.0), None]]);
+        // Highlighted by a filter on Lyon: every point drawn, the other branches' faded.
+        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let fills: Vec<String> = dots(&footer_items(scatter(Some("kind"), true), &amounts_and_days(), &lyon)).into_iter().map(|d| d.1).collect();
+        assert!(fills.len() == 4 && fills[0] == sale && fills[1] == rent && fills[2] != rent && fills[3] != sale, "{fills:?}");
+    }
+
+    #[test]
+    fn scatter_names_make_way_for_other_points_and_names() {
+        // Eleven branches crowded together, one far away: the names written overlap nothing.
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let rows = RowSet {
+            columns: vec![
+                col("branch", FieldType::Text),
+                col("kind", FieldType::Text),
+                col("amount", FieldType::Number),
+                col("days", FieldType::Number),
+            ],
+            rows: (0..12)
+                .map(|k| {
+                    let (amount, days) = if k == 11 { (200.0, 50.0) } else { (100.0 + f64::from(k) / 100.0, 10.0 + f64::from(k * 7 % 5)) };
+                    vec![Value::Text(format!("Branch {k}")), Value::Text("Sale".into()), Value::Number(amount), Value::Number(days)]
+                })
+                .collect(),
+        };
+        let items = footer_items(scatter(None, true), &rows, &[]);
+        let points = dots(&items);
+        let names: Vec<&Item> = items.iter().filter(|i| i.text.starts_with("Branch")).collect();
+        assert!(points.len() == 12 && !names.is_empty() && names.len() < 12, "{}", names.len());
+        let boxes = |i: &Item| (i.x_mm, i.y_mm, i.x_mm + i.width_mm, i.y_mm + i.height_mm);
+        let apart =
+            |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| a.2 <= b.0 + 1e-9 || b.2 <= a.0 + 1e-9 || a.3 <= b.1 + 1e-9 || b.3 <= a.1 + 1e-9;
+        for (k, a) in names.iter().enumerate() {
+            assert!(names.iter().skip(k + 1).all(|b| apart(boxes(a), boxes(b))), "{a:?}");
+            let own = a.pick.as_ref().map(|p| p.value.clone());
+            let others = items.iter().filter(|i| matches!(i.shape, Some(Shape::Polygon { .. })) && i.pick.as_ref().map(|p| p.value.clone()) != own);
+            assert!(others.into_iter().all(|d| apart(boxes(a), boxes(d))), "{a:?}");
+        }
     }
 
     #[test]
@@ -4070,6 +4247,7 @@ mod tests {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             })
         }
     }
@@ -4283,6 +4461,7 @@ mod tests {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             })
         };
         let mut r = Report::new("t");

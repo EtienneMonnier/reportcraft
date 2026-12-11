@@ -1026,6 +1026,33 @@ fn a_chart_split_into_series_offers_stacking_for_bars() {
 }
 
 #[test]
+fn a_scatter_takes_its_value_across_from_the_panel() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    let Content::Chart { chart, .. } = &mut el.content else { panic!("a chart") };
+    *chart = reportcraft_model::ChartKind::Scatter;
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el.clone()}));
+    d.sync_draft();
+    // A scatter: a row for its value across, none for more values, stacks or a line.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "scatter") && panel.iter().any(|t| t == "x axis"), "{panel:?}");
+    assert!(!panel.iter().any(|t| t == "more values" || t == "line, right scale" || t == "x format"), "{panel:?}");
+    let Content::Chart { x, .. } = &mut el.content else { panic!("a chart") };
+    *x = Some(Box::new(reportcraft_model::ChartValue { value: "days".into(), function: None, format: None }));
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    // Its format once it has one; both values on the canvas.
+    let panel = panel_texts(&mut d);
+    assert!(panel.iter().any(|t| t == "x format"), "{panel:?}");
+    let canvas = painted_texts(&mut d);
+    assert!(canvas.iter().any(|t| t.starts_with("Scatter chart: ") && t.contains(" × SUM([days])")), "{canvas:?}");
+}
+
+#[test]
 fn a_chart_takes_a_line_on_the_right_scale_from_the_panel() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");
@@ -1036,7 +1063,8 @@ fn a_chart_takes_a_line_on_the_right_scale_from_the_panel() {
     d.sync_draft();
     let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
     let Content::Chart { line, .. } = &mut el.content else { panic!("a chart") };
-    *line = Some(reportcraft_model::LineValue { value: "days".into(), function: Some(reportcraft_model::AggregateFn::Count), format: None });
+    *line =
+        Some(Box::new(reportcraft_model::ChartValue { value: "days".into(), function: Some(reportcraft_model::AggregateFn::Count), format: None }));
     d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
     d.sync_draft();
     // Its field, function and format; a legend to tell it from the bars; named on the canvas.

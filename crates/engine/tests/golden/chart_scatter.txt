@@ -1,0 +1,103 @@
+document "Chart scatter" 210.00x297.00mm, 1 page(s)
+page 1 (88 items)
+    15.00   15.00  85.00x60.00 chart Scatter of "amount" by "item" [axis values] title "amount by item and days" across "days"
+                                 "Generator": (30.00, 1126.50) #3b6ea8
+                                 "Mini excavator": (39.00, 1464.25) #3b6ea8
+                                 "Scaffold tower": (35.00, 1314.50) #3b6ea8
+                                 "Scissor lift": (31.00, 1164.75) #3b6ea8
+                                 "Pressure washer": (27.00, 1014.00) #3b6ea8
+    15.00   15.00  85.00x5.00   9.0ptBC "amount by item and days"
+    15.00   65.62   8.15x2.75   6.5pt R "1,000\u{a0}€"
+    15.00   57.42   8.15x2.75   6.5pt R "1,100\u{a0}€"
+    24.15   58.80  73.62x0.00  line 0.10mm #d9d9d9
+    15.00   49.22   8.15x2.75   6.5pt R "1,200\u{a0}€"
+    24.15   50.60  73.62x0.00  line 0.10mm #d9d9d9
+    15.00   41.02   8.15x2.75   6.5pt R "1,300\u{a0}€"
+    24.15   42.40  73.62x0.00  line 0.10mm #d9d9d9
+    15.00   32.82   8.15x2.75   6.5pt R "1,400\u{a0}€"
+    24.15   34.20  73.62x0.00  line 0.10mm #d9d9d9
+    15.00   24.62   8.15x2.75   6.5pt R "1,500\u{a0}€"
+    24.15   26.00  73.62x0.00  line 0.10mm #d9d9d9
+    21.67   67.50   4.96x2.75   6.5pt C "25.0"
+    33.94   67.50   4.96x2.75   6.5pt C "27.5"
+    36.42   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    46.21   67.50   4.96x2.75   6.5pt C "30.0"
+    48.69   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    58.48   67.50   4.96x2.75   6.5pt C "32.5"
+    60.96   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    70.75   67.50   4.96x2.75   6.5pt C "35.0"
+    73.23   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    83.02   67.50   4.96x2.75   6.5pt C "37.5"
+    85.50   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    95.29   67.50   4.96x2.75   6.5pt C "40.0"
+    97.77   26.00   0.00x41.00 line 0.10mm #d9d9d9
+    24.15   67.00  73.62x0.00  line 0.20mm #666666
+    24.15   26.00   0.00x41.00 line 0.20mm #666666
+    15.00   21.00  85.00x3.50   6.5pt L "amount"
+    24.15   71.00  73.62x3.50   6.5pt R "days"
+    47.69   55.63   2.00x2.00  polygon 16 corners from 49.69,56.63 fill #3b6ea8
+    91.86   27.93   2.00x2.00  polygon 16 corners from 93.86,28.93 fill #3b6ea8
+    72.23   40.21   2.00x2.00  polygon 16 corners from 74.23,41.21 fill #3b6ea8
+    52.60   52.49   2.00x2.00  polygon 16 corners from 54.60,53.49 fill #3b6ea8
+    32.97   64.85   2.00x2.00  polygon 16 corners from 34.97,65.85 fill #3b6ea8
+    50.49   55.25  10.82x2.75   6.5pt L "Generator"
+    75.78   27.56  15.28x2.75   6.5pt R "Mini excavator"
+    75.03   39.84  15.03x2.75   6.5pt L "Scaffold tower"
+    55.40   52.11  10.95x2.75   6.5pt L "Scissor lift"
+    35.77   64.48  17.70x2.75   6.5pt L "Pressure washer"
+   110.00   15.00  85.00x60.00 chart Scatter of "amount" by "branch" and "region" ["North" #3b6ea8, "South" #e08a2e] [axis values] title "amount by region and days" across "days"
+                                 "Annecy": (6.00, 412.50) #3b6ea8, (-, -) #e08a2e
+                                 "Valence": (-, -) #3b6ea8, (6.50, 450.25) #e08a2e
+                                 "Lyon": (7.00, 450.50) #3b6ea8, (-, -) #e08a2e
+                                 "Grenoble": (-, -) #3b6ea8, (7.50, 488.25) #e08a2e
+   110.00   15.00  85.00x5.00   9.0ptBC "amount by region and days"
+   110.00   21.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+   113.60   21.00   6.54x4.00   7.0pt L "North"
+   123.14   21.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+   126.74   21.00   6.95x4.00   7.0pt L "South"
+   110.00   65.62   6.24x2.75   6.5pt R "400\u{a0}€"
+   110.00   58.32   6.24x2.75   6.5pt R "420\u{a0}€"
+   117.24   59.70  76.17x0.00  line 0.10mm #d9d9d9
+   110.00   51.02   6.24x2.75   6.5pt R "440\u{a0}€"
+   117.24   52.40  76.17x0.00  line 0.10mm #d9d9d9
+   110.00   43.72   6.24x2.75   6.5pt R "460\u{a0}€"
+   117.24   45.10  76.17x0.00  line 0.10mm #d9d9d9
+   110.00   36.42   6.24x2.75   6.5pt R "480\u{a0}€"
+   117.24   37.80  76.17x0.00  line 0.10mm #d9d9d9
+   110.00   29.12   6.24x2.75   6.5pt R "500\u{a0}€"
+   117.24   30.50  76.17x0.00  line 0.10mm #d9d9d9
+   115.39   67.50   3.69x2.75   6.5pt C "6.0"
+   140.78   67.50   3.69x2.75   6.5pt C "6.5"
+   142.63   30.50   0.00x36.50 line 0.10mm #d9d9d9
+   166.17   67.50   3.69x2.75   6.5pt C "7.0"
+   168.02   30.50   0.00x36.50 line 0.10mm #d9d9d9
+   191.56   67.50   3.69x2.75   6.5pt C "7.5"
+   193.41   30.50   0.00x36.50 line 0.10mm #d9d9d9
+   117.24   67.00  76.17x0.00  line 0.20mm #666666
+   117.24   30.50   0.00x36.50 line 0.20mm #666666
+   110.00   25.50  85.00x3.50   6.5pt L "amount"
+   117.24   71.00  76.17x3.50   6.5pt R "days"
+   116.24   61.44   2.00x2.00  polygon 16 corners from 118.24,62.44 fill #3b6ea8
+   141.63   47.66   2.00x2.00  polygon 16 corners from 143.63,48.66 fill #e08a2e
+   167.02   47.57   2.00x2.00  polygon 16 corners from 169.02,48.57 fill #3b6ea8
+   192.41   33.79   2.00x2.00  polygon 16 corners from 194.41,34.79 fill #e08a2e
+   119.04   61.06   8.15x2.75   6.5pt L "Annecy"
+   144.43   47.28   8.78x2.75   6.5pt L "Valence"
+   169.82   47.19   5.47x2.75   6.5pt L "Lyon"
+   181.67   33.41   9.93x2.75   6.5pt R "Grenoble"
+    15.00   80.00  85.00x60.00 chart Scatter of "amount" by "branch" and "region" ["North" #3b6ea8, "South" #e08a2e] [] title "amount by region and days" across "days"
+                                 "Annecy": (6.00, 412.50) #3b6ea8, (-, -) #e08a2e
+                                 "Valence": (-, -) #3b6ea8, (6.50, 450.25) #e08a2e
+                                 "Lyon": (7.00, 450.50) #3b6ea8, (-, -) #e08a2e
+                                 "Grenoble": (-, -) #3b6ea8, (7.50, 488.25) #e08a2e
+    15.00   80.00  85.00x5.00   9.0ptBC "amount by region and days"
+    15.00  136.30   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    18.60  135.50   6.54x4.00   7.0pt L "North"
+    28.14  136.30   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    31.74  135.50   6.95x4.00   7.0pt L "South"
+    16.00  133.50  83.00x0.00  line 0.20mm #666666
+    16.00   87.00   0.00x46.50 line 0.20mm #666666
+    18.77  130.39   2.00x2.00  polygon 16 corners from 20.77,131.39 fill #3b6ea8
+    43.92  109.32   2.00x2.00  polygon 16 corners from 45.92,110.32 fill #e08a2e
+    69.08  109.18   2.00x2.00  polygon 16 corners from 71.08,110.18 fill #3b6ea8
+    94.23   88.11   2.00x2.00  polygon 16 corners from 96.23,89.11 fill #e08a2e

@@ -359,6 +359,7 @@ fn docx_draws_chart_wedges_as_pictures() {
                 more_values: Vec::new(),
                 legend: None,
                 line: None,
+                x: None,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
@@ -538,6 +539,7 @@ fn sales_charts() -> (Report, RowSet) {
         more_values: Vec::new(),
         legend: None,
         line: None,
+        x: None,
     };
     let mut r = Report::new("Sales");
     r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
@@ -664,6 +666,7 @@ fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
                     more_values: Vec::new(),
                     legend: None,
                     line: None,
+                    x: None,
                 },
                 None,
                 Align::Left,
@@ -716,6 +719,7 @@ fn xlsx_charts_several_value_fields_as_series_named_by_their_fields() {
                     percent: false,
                     legend: None,
                     line: None,
+                    x: None,
                 },
                 None,
                 Align::Left,
@@ -818,12 +822,58 @@ fn xlsx_places_a_chart_legend_where_the_report_does() {
 }
 
 #[test]
+fn xlsx_draws_a_scatter_natively_each_point_named_by_its_category() {
+    use reportcraft_model::{AggregateFn, ChartKind, ChartValue};
+    let (mut r, rows) = sales_charts();
+    // The amount (up) by the rows counted (across) of each branch, split by kind.
+    if let Some(Content::Chart { chart, x, .. }) = r.report_footer.elements.get_mut(1).map(|e| &mut e.content) {
+        *chart = ChartKind::Scatter;
+        let format = Some(Format::Number { decimals: 0, grouping: true });
+        *x = Some(Box::new(ChartValue { value: "amount".into(), function: Some(AggregateFn::Count), format }));
+    }
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    // Each kind's totals across, then up: Lyon's two sales (12), its rent (4); Paris's rent (6);
+    // Nice's sale (-3).
+    let sheet = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    let value = |cell: &str| {
+        sheet
+            .split(&format!(r#"<c r="{cell}""#))
+            .nth(1)
+            .filter(|rest| !rest.starts_with("/>") && !rest.starts_with(r#" s="1"/>"#))
+            .and_then(|rest| rest.split("</c>").next())
+            .and_then(|c| c.split("<v>").nth(1))
+            .and_then(|v| v.split("</v>").next())
+            .map(str::to_owned)
+    };
+    let row = |n: u32| ["B", "C", "D", "E"].map(|c| value(&format!("{c}{n}")));
+    let some = |v: &str| Some(v.to_owned());
+    assert_eq!(row(3), [some("2"), some("12"), some("1"), some("4")], "{sheet}");
+    assert_eq!(row(4), [None, None, some("1"), some("6")], "{sheet}");
+    assert_eq!(row(5), [some("1"), some("-3"), None, None], "{sheet}");
+    // A scatter chart: each kind's points from its two columns, round, named by their branch.
+    let chart = part(&out.bytes, "xl/charts/chart1.xml");
+    assert!(chart.contains("<c:scatterChart>") && !chart.contains("<c:barChart>"), "{chart}");
+    for (across, up) in [("$B$3:$B$5", "$C$3:$C$5"), ("$D$3:$D$5", "$E$3:$E$5")] {
+        let xval = format!("<c:xVal><c:numRef><c:f>'Chart data'!{across}</c:f>");
+        let yval = format!("<c:yVal><c:numRef><c:f>'Chart data'!{up}</c:f>");
+        assert!(chart.contains(&xval) && chart.contains(&yval), "{chart}");
+    }
+    assert_eq!(chart.matches(r#"<c:symbol val="circle"/>"#).count(), 2, "{chart}");
+    assert!(["$A$3", "$A$4", "$A$5"].iter().all(|c| chart.contains(&format!("<c:tx><c:strRef><c:f>'Chart data'!{c}</c:f>"))), "{chart}");
+    // Its scales in their formats, named by their fields; the kinds in a legend.
+    assert!(chart.contains(r##"<c:axPos val="b"/>"##) && chart.contains(r##"<c:numFmt formatCode="#,##0" sourceLinked="0"/>"##), "{chart}");
+    assert!(chart.contains(r##"<c:numFmt formatCode="#,##0.0" sourceLinked="0"/>"##) && chart.contains("<a:t>amount</a:t>"), "{chart}");
+    assert!(chart.contains("<c:legend>"), "{chart}");
+}
+
+#[test]
 fn xlsx_draws_a_chart_line_on_the_right_axis_beside_the_stacks_totals() {
-    use reportcraft_model::{AggregateFn, LineValue};
+    use reportcraft_model::{AggregateFn, ChartValue};
     let (mut r, rows) = sales_charts();
     if let Some(Content::Chart { line, .. }) = r.report_footer.elements.get_mut(1).map(|e| &mut e.content) {
         let format = Some(Format::Number { decimals: 0, grouping: true });
-        *line = Some(LineValue { value: "kind".into(), function: Some(AggregateFn::Count), format });
+        *line = Some(Box::new(ChartValue { value: "kind".into(), function: Some(AggregateFn::Count), format }));
     }
     let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
     let out = to_xlsx(&doc, &Cancel::default()).unwrap();
