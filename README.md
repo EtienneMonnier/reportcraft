@@ -1,10 +1,11 @@
 # ReportCraft
 
-**Reports and dashboards from your data: an open-source, clean-room reporting tool in pure Rust,
-in the spirit of Crystal Reports and Power BI.** Built to sit beside the ArtCraft Crafting Apps
-(GridCraft, DeckCraft, WordCraft…), with the same conventions, a CLI and an MCP server.
+**Reports and dashboards from your data: an open-source, clean-room reporting tool in pure Rust.**
+Paginated reports first (lists, invoices, labels, grouped totals), interactive dashboards next
+(charts, cross-tabs, KPI tiles, filters). Built to the conventions of the Craft apps (GridCraft,
+DeckCraft, WordCraft…), with a CLI and an MCP server.
 
-> Status: **pre-alpha**. Paginated reports from CSV, SQLite, PostgreSQL or SQL Server data, with Excel-style
+> Status: **pre-alpha**. Paginated reports from CSV, SQLite, PostgreSQL or SQL Server data, with spreadsheet-style
 > formulas, to HTML, PDF, XLSX and DOCX work today. The designer edits and previews them, and
 > dashboards are taking shape: charts, cross-tabs, KPI tiles and slicers on a page fitted to its
 > content, filtered by a click in the preview (next steps on the [roadmap](docs/ROADMAP.md)).
@@ -18,7 +19,7 @@ cargo run -p reportcraft-cli -- render --sample rentals --param period="October 
 cargo run -p reportcraft-cli -- render --sample rentals --format pdf --out rentals.pdf
 cargo run -p reportcraft-cli -- render --sample rentals --format pdf --pages 2-3 --out part.pdf  # some pages only
 cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --out rentals.xlsx  # or docx
-cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --data-only --out rows.xlsx  # the detail rows as an Excel table
+cargo run -p reportcraft-cli -- render --sample rentals --format xlsx --data-only --out rows.xlsx  # the detail rows as a spreadsheet table
 cargo run -p reportcraft-cli -- sample rentals > rentals.rcr.json      # the report definition
 cargo run -p reportcraft-cli -- render rentals.rcr.json --data mydata.csv --out out.html
 cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --filter branch=Lyon --filter branch=Annecy --format pdf --out lyon-annecy.pdf  # as a viewer's filters
@@ -54,5 +55,5 @@ over.
 
 ## Licence
 
-MIT or Apache-2.0, at your option. Crystal Reports, SSRS and Power BI are trademarks of their
-owners; ReportCraft is not affiliated with them and contains none of their code or assets.
+MIT or Apache-2.0, at your option. Product names mentioned in the documentation are trademarks of
+their owners; ReportCraft is not affiliated with them and contains none of their code or assets.

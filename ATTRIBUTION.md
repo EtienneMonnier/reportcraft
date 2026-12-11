@@ -8,3 +8,14 @@ Samples and icons defined in code need no row.
 | `crates/layout/tests/pictures/red-blue-4x2.jpg` (test picture: two coloured squares) | ReportCraft contributors | made with ImageMagick: `magick -size 2x2 xc:red -size 2x2 xc:blue +append -strip -quality 95` | CC0-1.0 |
 | `crates/layout/tests/pictures/red-blue-4x2.webp` (the same picture, lossless WebP) | ReportCraft contributors | made with ImageMagick: `magick -size 2x2 xc:red -size 2x2 xc:blue +append -define webp:lossless=true -strip` | CC0-1.0 |
 | `crates/layout/tests/pictures/red-blue-4x2.gif` (the same picture, GIF) | ReportCraft contributors | made with ImageMagick: `magick -size 2x2 xc:red -size 2x2 xc:blue +append -strip` | CC0-1.0 |
+
+## Embedded by dependencies
+
+Not files of this repository: the designer embeds them through egui's default fonts. Their notices
+are in `NOTICE`.
+
+| File | Author | Source | Licence |
+|---|---|---|---|
+| `Ubuntu-Light.ttf` (interface font) | Dalton Maag for Canonical Ltd. | [storytold/egui `epaint_default_fonts`](https://github.com/storytold/egui/tree/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts), upstream https://design.ubuntu.com/font | Ubuntu-font-1.0 |
+| `Hack-Regular.ttf` (monospace font) | Source Foundry Authors; Bitstream (Vera), DejaVu | the same folder, upstream https://github.com/source-foundry/Hack | MIT AND Bitstream-Vera |
+| `egui-icons.ttf` (five icons, a subset of emoji-icon-font) | John Slegers | the same folder, upstream https://github.com/jslegers/emoji-icon-font | MIT |
