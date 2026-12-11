@@ -3204,6 +3204,8 @@ mod tests {
             value: "amount".into(),
             function: AggregateFn::Sum,
             title: Some("By branch".into()),
+            axis: false,
+            hide_values: false,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3425,6 +3427,63 @@ mod tests {
     }
 
     #[test]
+    fn a_value_scale_has_round_steps_with_gridlines_and_the_bars_follow_it() {
+        use reportcraft_model::{Align, ChartKind, Format};
+        let chart = |axis, hide_values| Element {
+            width_mm: 100.0,
+            height_mm: 40.0,
+            format: Some(Format::Number { decimals: 1, grouping: true }),
+            ..el(Content::Chart {
+                chart: ChartKind::Bar,
+                category: "branch".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                title: Some("By branch".into()),
+                axis,
+                hide_values,
+            })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 45.0, elements: vec![chart(true, false)], ..Band::default() };
+        let items = |r: &Report| layout(r, &rows(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect::<Vec<_>>();
+        let drawn = items(&r);
+        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        // 26 mm of plot (40 less the title's 6 and 4 above and below) holds 4 steps of 6 mm:
+        // 12.5 in steps of 5 up to 15, written without the format's decimal, which steps don't need.
+        assert_eq!(texts, ["By branch", "0", "5", "10", "15", "12.5", "Lyon", "5.0", "Paris"]);
+        let lines = |thickness: f64| -> Vec<&Item> {
+            drawn.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if (*thickness_mm - thickness).abs() < 1e-9)).collect()
+        };
+        let (grid, base) = (lines(0.1), lines(0.2));
+        assert_eq!((grid.len(), base.len()), (3, 1), "a gridline at 5, 10 and 15, the baseline at 0");
+        let base = base[0];
+        let step = 26.0 / 3.0;
+        for (i, g) in grid.iter().enumerate() {
+            assert!((base.y_mm - g.y_mm - step * (i + 1) as f64).abs() < 1e-9, "gridline {i} at {}", g.y_mm);
+        }
+        // The scale's values sit right of the chart's left edge, before the plot, centred on their line.
+        let (title, fifteen) = (&drawn[0], drawn.iter().find(|i| i.text == "15").unwrap());
+        assert_eq!(fifteen.style.align, Align::Right);
+        assert!((fifteen.y_mm + fifteen.height_mm / 2.0 - grid[2].y_mm).abs() < 1e-9);
+        assert!((fifteen.x_mm - title.x_mm).abs() < 1e-9 && fifteen.x_mm + fifteen.width_mm < base.x_mm, "the scale on the left of the plot");
+        assert!((base.x_mm + base.width_mm - title.x_mm - 100.0).abs() < 1e-9, "the plot ends at the chart's edge");
+        let bars: Vec<&Item> = drawn.iter().filter(|i| matches!(&i.shape, Some(Shape::Rect { .. }))).collect();
+        assert!((bars[0].height_mm - 12.5 / 15.0 * 26.0).abs() < 1e-9, "Lyon's bar on the scale: {}", bars[0].height_mm);
+        assert!((bars[1].height_mm - 5.0 / 15.0 * 26.0).abs() < 1e-9 && (bars[1].y_mm - grid[0].y_mm).abs() < 1e-9, "Paris's bar reaches 5");
+        // Without data labels, only the scale tells the values.
+        r.report_footer.elements = vec![chart(true, true)];
+        let drawn = items(&r);
+        let texts: Vec<&str> = drawn.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, ["By branch", "0", "5", "10", "15", "Lyon", "Paris"]);
+        // Without a scale, the chart is drawn as before: bars up to the largest total, no gridlines.
+        r.report_footer.elements = vec![chart(false, false)];
+        let drawn = items(&r);
+        assert!(!drawn.iter().any(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if *thickness_mm < 0.15)));
+        let tallest = drawn.iter().filter(|i| matches!(&i.shape, Some(Shape::Rect { .. }))).map(|i| i.height_mm).fold(0.0, f64::max);
+        assert!((tallest - 26.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn charts_total_each_category_and_draw_bars_lines_and_wedges() {
         use reportcraft_model::ChartKind;
         let chart = |kind| Element {
@@ -3436,6 +3495,8 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 title: Some("By branch".into()),
+                axis: false,
+                hide_values: false,
             })
         };
         let mut r = Report::new("t");
@@ -3533,6 +3594,8 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 title: Some("T".into()),
+                axis: false,
+                hide_values: false,
             })
         };
         let mut r = Report::new("t");
@@ -3619,7 +3682,15 @@ mod tests {
         let chart = |kind| Element {
             width_mm: 100.0,
             height_mm: 40.0,
-            ..el(Content::Chart { chart: kind, category: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, title: None })
+            ..el(Content::Chart {
+                chart: kind,
+                category: "branch".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                title: None,
+                axis: false,
+                hide_values: false,
+            })
         };
         let mut r = Report::new("t");
         r.report_footer = Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() };

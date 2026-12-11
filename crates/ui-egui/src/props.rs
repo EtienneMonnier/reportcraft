@@ -84,6 +84,9 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             value: field,
             function: AggregateFn::Sum,
             title: None,
+            // Charts drawn in the designer get a value scale, as dashboards draw them.
+            axis: true,
+            hide_values: false,
         },
         _ => from.clone(),
     }
@@ -361,7 +364,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 }
             });
         }
-        Content::Chart { chart, category, value, function, title } => {
+        Content::Chart { chart, category, value, function, title, axis, hide_values } => {
             ui.horizontal(|ui| {
                 for (k, label) in [
                     (reportcraft_model::ChartKind::Bar, "bars"),
@@ -382,6 +385,16 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], datasets: &DatasetCo
                 ui.label(tl!("by"));
                 done |= field_combo(ui, "chart category", category);
             });
+            if *chart != reportcraft_model::ChartKind::Pie {
+                ui.horizontal(|ui| {
+                    done |= ui.checkbox(axis, tl!("value scale")).changed();
+                    let mut labels = !*hide_values;
+                    if ui.checkbox(&mut labels, tl!("data labels")).changed() {
+                        *hide_values = !labels;
+                        done = true;
+                    }
+                });
+            }
             let mut t = title.clone().unwrap_or_default();
             ui.horizontal(|ui| {
                 ui.label(tl!("Title"));

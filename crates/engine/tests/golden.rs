@@ -1508,6 +1508,8 @@ fn charts() {
             value: "amount".into(),
             function: AggregateFn::Sum,
             title: Some(title.into()),
+            axis: false,
+            hide_values: false,
         },
         format: Some(Format::Number { decimals: 0, grouping: true }),
         visible_if: None,
@@ -1541,6 +1543,49 @@ fn charts() {
         ..Band::default()
     };
     check("charts", &r, &rentals(24), &Params::new());
+}
+
+/// Value scales on charts (R5.1): bars in euros with the scale alone (no data labels), a line
+/// with both, and bars of a margin that goes below zero (the scale and the baseline under it).
+#[test]
+fn chart_scales() {
+    use reportcraft_model::{ChartKind, FormulaField};
+    let chart = |(x, y): (f64, f64), kind, (category, value): (&str, &str), hide_values, format| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: 85.0,
+        height_mm: 55.0,
+        style: TextStyle::default(),
+        content: Content::Chart {
+            chart: kind,
+            category: category.into(),
+            value: value.into(),
+            function: AggregateFn::Sum,
+            title: Some(format!("{value} by {category}")),
+            axis: true,
+            hide_values,
+        },
+        format: Some(format),
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let euros = Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true };
+    let mut r = Report::new("Chart scales");
+    r.formulas = vec![FormulaField { name: "margin".into(), expression: "[amount] - 300".into() }];
+    r.report_footer = Band {
+        height_mm: 120.0,
+        elements: vec![
+            chart((0.0, 0.0), ChartKind::Bar, ("branch", "amount"), true, euros),
+            chart((95.0, 0.0), ChartKind::Line, ("item", "days"), false, Format::Number { decimals: 0, grouping: true }),
+            chart((0.0, 60.0), ChartKind::Bar, ("item", "margin"), false, Format::Number { decimals: 1, grouping: true }),
+        ],
+        ..Band::default()
+    };
+    check("chart_scales", &r, &rentals(24), &Params::new());
 }
 
 /// KPI tiles (R5.1): a row of tiles over every row (one with a target reached, one missed with
@@ -1658,6 +1703,8 @@ fn filtered_dashboard() {
                     value: "amount".into(),
                     function: AggregateFn::Sum,
                     title: None,
+                    axis: false,
+                    hide_values: false,
                 },
             ),
         ],
@@ -1718,6 +1765,8 @@ fn fitted_dashboard() {
                     value: "amount".into(),
                     function: AggregateFn::Sum,
                     title: None,
+                    axis: false,
+                    hide_values: false,
                 },
             ),
         ],

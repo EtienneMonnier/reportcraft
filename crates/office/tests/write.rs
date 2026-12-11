@@ -342,6 +342,8 @@ fn docx_draws_chart_wedges_as_pictures() {
                 value: "amount".into(),
                 function: reportcraft_model::AggregateFn::Sum,
                 title: None,
+                axis: false,
+                hide_values: false,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],

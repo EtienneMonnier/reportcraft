@@ -901,3 +901,49 @@ fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
     assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(13.0, 13.0), 1.0).is_some());
     assert!(crate::preview::pick_at(&items, egui::Pos2::ZERO, egui::pos2(5.0, 5.0), 1.0).is_none(), "inside the box, outside the wedge");
 }
+
+/// The texts a frame of the designer paints (labels, buttons, check boxes).
+fn painted_texts(designer: &mut Designer) -> Vec<String> {
+    fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+            _ => {}
+        }
+    }
+    let ctx = egui::Context::default();
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        let input =
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| designer.ui(ui));
+        out.textures_delta.clear();
+        texts = Vec::new();
+        out.shapes.iter().for_each(|s| collect(&s.shape, &mut texts));
+    }
+    texts
+}
+
+#[test]
+fn a_chart_drawn_in_the_designer_has_a_value_scale_and_the_panel_offers_it() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    d.selected_band = Some("report_footer".into());
+    d.insert("Chart");
+    let Some((band, index)) = d.selected.clone() else { panic!("nothing inserted") };
+    let bands = d.session().report.bands();
+    let Some(el) = bands.iter().find(|(n, _)| *n == band).and_then(|(_, b)| b.elements.get(index)) else { panic!("no element {band}/{index}") };
+    assert!(matches!(&el.content, Content::Chart { axis: true, hide_values: false, .. }), "{:?}", el.content);
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "value scale") && texts.iter().any(|t| t == "data labels"), "{texts:?}");
+    // A pie has no scale: the panel leaves the boxes out.
+    d.sync_draft();
+    let Some((_, crate::Draft::Element(band, i, mut el))) = d.draft.take() else { panic!("the chart is selected") };
+    if let Content::Chart { chart, .. } = &mut el.content {
+        *chart = reportcraft_model::ChartKind::Pie;
+    }
+    d.run("report.setElement", serde_json::json!({"band": band, "index": i, "element": el}));
+    d.sync_draft();
+    let texts = painted_texts(&mut d);
+    assert!(texts.iter().any(|t| t == "pie") && !texts.iter().any(|t| t == "value scale"), "{texts:?}");
+}

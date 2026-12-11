@@ -107,6 +107,19 @@ fn title_case(text: &str) -> String {
     out
 }
 
+/// A step of a chart's value scale with `decimals` (the step's own, not the format's): in the
+/// number, currency or percent format of the chart's values, else as a grouped number.
+pub(crate) fn scale(n: f64, decimals: u8, format: Option<&Format>, locale: &LocaleStyle) -> String {
+    match format {
+        Some(Format::Number { grouping, .. }) => number(n, decimals, *grouping, locale),
+        Some(Format::Currency { symbol, symbol_after, .. }) => currency(n, symbol, decimals, *symbol_after, locale),
+        Some(Format::Percent { .. }) => {
+            format!("{}{}%", number(n * 100.0, decimals.saturating_sub(2), true, locale), locale.unit_space)
+        }
+        _ => number(n, decimals, true, locale),
+    }
+}
+
 /// `n` rounded to `decimals`, with the locale's separators. Never writes `-0`.
 fn number(n: f64, decimals: u8, grouping: bool, locale: &LocaleStyle) -> String {
     let decimals = usize::from(decimals.min(MAX_DECIMALS));

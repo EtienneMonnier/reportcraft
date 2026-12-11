@@ -600,6 +600,13 @@ pub enum Content {
         function: AggregateFn,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// Bars and lines: a value scale on the left, in round steps (1, 2, 2.5 or 5 times a
+        /// power of ten), each written in the chart's format with a light gridline across.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        axis: bool,
+        /// Bars and lines: no total written over each bar or point (the scale tells them).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hide_values: bool,
     },
     /// A KPI tile, as dashboards show them: `value` totalled by `function` over the rows the band
     /// summarises, in large type under its caption (`label`, else the total's name). With a

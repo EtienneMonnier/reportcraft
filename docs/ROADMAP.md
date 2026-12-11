@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Last updated:** 2026-12-05
+> **Last updated:** 2026-12-11
 
 Items have an id (`R<milestone>.<n>`), an owner (**maintainers** or **open**) and pending changes
 (`- [ ]`). Each item points to the requirement it serves in [specification.md](specification.md)
@@ -245,7 +245,9 @@ Anything marked **decision** waits for a maintainer.
 ## R5 — Dashboards (owner: maintainers)
 - [ ] R5.1 KPI tiles, charts, pivot tables, filters
   - [x] Charts in reports: bars, line, pie of a field totalled by category, over the rows a band summarises (#23)
-  - [ ] More charts: several series, stacked bars, scatter, axes with ticks and gridlines, legends placed at will
+  - [x] A value scale on bars and lines: round steps with gridlines, in the chart's format; data labels optional (#23)
+    - [ ] A category axis that tilts or thins out long names (today cut to their slot), and a scale on the right for a second series
+  - [ ] More charts: several series, stacked bars, scatter, legends placed at will
   - [ ] Charts in XLSX exports (native Excel charts through rust_xlsxwriter)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
