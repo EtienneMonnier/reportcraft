@@ -1,8 +1,9 @@
 //! The banded canvas: every band of the report, in print order, at its height, each element in
 //! its box with what it shows (`[field]`, `SUM([amount])`, `=formula`…). Elements are selected
 //! by a click, moved by dragging (into another band too) and resized by the handle at their
-//! bottom-right corner; fields dragged from the field list are dropped into a band. The canvas
-//! only reports what happened ([`Event`]); the designer turns it into engine commands.
+//! bottom-right corner; a band's height is dragged by its bottom edge; fields dragged from the
+//! field list are dropped into a band. The canvas only reports what happened ([`Event`]); the
+//! designer turns it into engine commands.
 
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use reportcraft_model::{AggregateFn, Content, Element, Report};
@@ -72,6 +73,11 @@ pub(crate) enum Event {
         y_mm: f64,
         what: FieldDrop,
     },
+    /// A band's bottom edge dragged: its new height, never above its lowest element's bottom.
+    BandHeight {
+        band: String,
+        height_mm: f64,
+    },
 }
 
 /// A drag in progress: the element and how far it has gone, in pixels.
@@ -87,6 +93,10 @@ pub(crate) struct Drag {
 #[derive(Debug, Default)]
 pub(crate) struct State {
     drag: Option<Drag>,
+    /// A band's bottom edge being dragged: the band and how far it has gone, in pixels.
+    band_drag: Option<(String, f32)>,
+    /// Where each band was drawn last frame (screen pixels), by name.
+    pub(crate) band_rects: Vec<(String, Rect)>,
 }
 
 /// What an element shows on the canvas.
@@ -186,6 +196,20 @@ pub(crate) fn snap(v: f64) -> f64 {
     ((v / SNAP_MM).round() * SNAP_MM).max(0.0)
 }
 
+/// The least height a band can be dragged to (mm): the bottom of its lowest element, so that
+/// dragging never leaves an element hanging below its band.
+pub(crate) fn least_band_height(band: &reportcraft_model::Band) -> f64 {
+    let lowest = band.elements.iter().map(|e| e.y_mm + e.height_mm.max(0.0)).fold(0.0_f64, f64::max);
+    if lowest.is_finite() { (lowest / SNAP_MM).ceil() * SNAP_MM } else { 0.0 }
+}
+
+/// The height a band's bottom edge dragged by `dy_px` gives it (mm), snapped, never below
+/// [`least_band_height`].
+pub(crate) fn dragged_band_height(band: &reportcraft_model::Band, dy_px: f32, zoom: f32) -> f64 {
+    let zoom = if zoom > 0.0 { zoom } else { 1.0 };
+    snap(band.height_mm + f64::from(dy_px / zoom)).max(least_band_height(band))
+}
+
 /// How wide the bands are drawn (mm): the page's body; a page fitted to its content grows with
 /// elements placed past it, and keeps the paper's body as room to place more.
 pub(crate) fn canvas_width(report: &Report) -> f64 {
@@ -218,11 +242,18 @@ pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Opti
                 ui.visuals().strong_text_color(),
             );
             y += LABEL_PX;
-            let band_rect = Rect::from_min_size(Pos2::new(area.left(), y), Vec2::new(width_mm * zoom, (band.height_mm as f32 * zoom).max(2.0)));
+            // A band whose edge is being dragged is drawn at its new height; the bands below follow.
+            let height_mm = match state.band_drag.as_ref().filter(|(b, _)| b == name) {
+                Some((_, dy)) => dragged_band_height(band, *dy, zoom),
+                None => band.height_mm,
+            };
+            let band_rect = Rect::from_min_size(Pos2::new(area.left(), y), Vec2::new(width_mm * zoom, (height_mm as f32 * zoom).max(2.0)));
             painter.rect(band_rect, CornerRadius::ZERO, Color32::WHITE, Stroke::new(1.0, Color32::from_gray(170)), StrokeKind::Inside);
+            band_edge(ui, (name, band), band_rect, zoom, state, &mut events);
             rects.push((name.clone(), band_rect));
             y += band_rect.height() + GAP_PX;
         }
+        state.band_rects.clone_from(&rects);
         let band_at = |p: Pos2| rects.iter().find(|(_, r)| r.expand2(Vec2::new(0.0, GAP_PX / 2.0)).contains(p)).map(|(n, r)| (n.clone(), *r));
         for ((name, band), (_, band_rect)) in bands.iter().zip(&rects) {
             let frame = Frame { painter: &painter, band_rect: *band_rect, zoom, selected, band_at: &band_at };
@@ -251,6 +282,39 @@ pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Opti
         }
     });
     events
+}
+
+/// A band's bottom edge: dragged up or down, it sets the band's height. Its grip lies over the
+/// gap below the band, so the elements at the band's bottom keep their own drag.
+fn band_edge(
+    ui: &egui::Ui,
+    (name, band): (&String, &reportcraft_model::Band),
+    band_rect: Rect,
+    zoom: f32,
+    state: &mut State,
+    events: &mut Vec<Event>,
+) {
+    let grip = Rect::from_x_y_ranges(band_rect.x_range(), band_rect.bottom() - 1.0..=band_rect.bottom() + GAP_PX - 1.0);
+    let r = ui.interact(grip, ui.make_persistent_id(("band-edge", name.as_str())), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    let dragging = state.band_drag.as_ref().is_some_and(|(b, _)| b == name);
+    if r.hovered() || dragging {
+        let colour = Color32::from_rgb(0x1e, 0x6f, 0xd9);
+        ui.painter().line_segment([band_rect.left_bottom(), band_rect.right_bottom()], Stroke::new(2.0, colour));
+    }
+    if r.dragged() {
+        let before = state.band_drag.as_ref().filter(|_| dragging).map_or(0.0, |(_, dy)| *dy);
+        let dy = dragged_by(ui, Vec2::new(0.0, before + r.drag_delta().y)).y;
+        state.band_drag = Some((name.clone(), dy));
+    }
+    if r.drag_stopped()
+        && let Some((b, dy)) = state.band_drag.take()
+        && &b == name
+    {
+        let height_mm = dragged_band_height(band, dy, zoom);
+        if (height_mm - band.height_mm).abs() > 1e-9 {
+            events.push(Event::BandHeight { band: b, height_mm });
+        }
+    }
 }
 
 /// What every element of a band is drawn with.

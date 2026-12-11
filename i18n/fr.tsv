@@ -272,6 +272,7 @@
 	redone: {step}	rétabli : {step}
 	Move element	Déplacer l'élément
 	Resize element	Redimensionner l'élément
+	Resize band	Redimensionner la bande
 	Change picture	Changer l'image
 	Add element	Ajouter un élément
 	Element properties	Propriétés de l'élément
