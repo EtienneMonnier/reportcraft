@@ -1538,3 +1538,92 @@ fn the_language_chosen_in_the_view_menu_is_kept_for_the_next_start() {
     assert_eq!(d.session().saved_language(), None);
     crate::set_language("en");
 }
+
+#[test]
+fn several_elements_are_selected_moved_nudged_and_deleted_together() {
+    use crate::canvas::Event;
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let detail = d.session().report.detail.elements.clone();
+    let footer = d.session().report.report_footer.elements.clone();
+    // A click, then Shift+click in another band: both selected, the last one the panel's.
+    d.apply(Event::Select { band: "detail".into(), index: 0, add: false });
+    d.apply(Event::Select { band: "report_footer".into(), index: 0, add: true });
+    assert_eq!(d.selection(), vec![("detail".to_owned(), 0), ("report_footer".to_owned(), 0)]);
+    assert_eq!(d.selected, Some(("report_footer".into(), 0)));
+    // Dragged together: each moves in its own band, one undo step, still both selected.
+    d.apply(Event::MoveMany { dx_mm: 2.0, dy_mm: 0.5 });
+    assert_eq!(d.session().report.detail.elements[0].x_mm, detail[0].x_mm + 2.0);
+    assert_eq!(d.session().report.report_footer.elements[0].y_mm, footer[0].y_mm + 0.5);
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Move elements"));
+    assert_eq!(d.selection().len(), 2, "the selection stays");
+    // The arrows move them all.
+    d.nudge_selected(0.5, 0.0);
+    assert_eq!(d.session().report.detail.elements[0].x_mm, detail[0].x_mm + 2.5);
+    assert_eq!(d.session().report.report_footer.elements[0].x_mm, footer[0].x_mm + 2.5);
+    assert_eq!(d.session().report.report_footer.elements[0].y_mm, footer[0].y_mm + 0.5, "moved down once, by the drag");
+    d.undo();
+    d.undo();
+    assert_eq!((&d.session().report.detail.elements, &d.session().report.report_footer.elements), (&detail, &footer));
+    // An edit elsewhere (undo) may have moved indexes: the selection is back to one.
+    assert_eq!(d.selection().len(), 1);
+    // Shift+click on a selected one takes it out.
+    d.apply(Event::SelectMany { items: vec![("detail".into(), 0), ("detail".into(), 1), ("detail".into(), 2)], add: false });
+    d.apply(Event::Select { band: "detail".into(), index: 1, add: true });
+    assert_eq!(d.selection(), vec![("detail".to_owned(), 0), ("detail".to_owned(), 2)]);
+    // Delete removes both in one step.
+    d.delete_selected();
+    assert_eq!(d.session().report.detail.elements.len(), detail.len() - 2);
+    assert_eq!(d.session().report.detail.elements.first(), detail.get(1));
+    assert!(d.selection().is_empty());
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Delete elements"));
+    d.undo();
+    // A click on the canvas outside every element clears the selection.
+    d.apply(Event::SelectMany { items: vec![("detail".into(), 0), ("detail".into(), 1)], add: false });
+    d.apply(Event::ClearSelection);
+    assert!(d.selection().is_empty() && d.selected_band.is_none());
+}
+
+#[test]
+fn with_the_mouse_a_rectangle_selects_and_a_drag_moves_the_selection() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame_with(&ctx, &mut d, vec![]);
+    }
+    let rect = |d: &Designer, name: &str| d.canvas.band_rects.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+    let Some(detail) = rect(&d, "detail") else { panic!("drawn") };
+    let before = d.session().report.detail.elements.clone();
+    // A rectangle from right of every element (past the band, on the canvas's background) back over
+    // the detail band's middle: it touches the detail elements right of that point only.
+    let mid_mm = 100.0_f64;
+    let from = egui::pos2(detail.right() + 1.0, detail.top() - 3.0);
+    let to = egui::pos2(detail.left() + (mid_mm * 3.5) as f32, detail.bottom() - 1.0);
+    pointer(&ctx, &mut d, from, to);
+    let wanted: Vec<(String, usize)> =
+        before.iter().enumerate().filter(|(_, e)| e.x_mm + e.width_mm > mid_mm).map(|(i, _)| ("detail".to_owned(), i)).collect();
+    assert!(wanted.len() >= 2, "{before:?}");
+    let mut got = d.selection();
+    got.sort();
+    assert_eq!(got, wanted);
+    // One of them dragged 7 px right: all of them move 2 mm, the others stay.
+    let Some(first) = before.get(wanted[0].1) else { panic!("there") };
+    let at = detail.min + egui::vec2(((first.x_mm + first.width_mm / 2.0) * 3.5) as f32, ((first.y_mm + first.height_mm / 2.0) * 3.5) as f32);
+    pointer(&ctx, &mut d, at, at + egui::vec2(7.0, 0.0));
+    for (i, (el, was)) in d.session().report.detail.elements.iter().zip(&before).enumerate() {
+        let moved = wanted.iter().any(|(_, k)| *k == i);
+        assert_eq!(el.x_mm, if moved { was.x_mm + 2.0 } else { was.x_mm }, "element {i}");
+    }
+    assert_eq!(d.selection().len(), wanted.len(), "still selected");
+    // A click on the background (in the report header, right of its elements) clears it.
+    let Some(top) = rect(&d, "report_header") else { panic!("drawn") };
+    let right = d.session().report.report_header.elements.iter().map(|e| e.x_mm + e.width_mm).fold(0.0_f64, f64::max);
+    let blank = egui::pos2(top.left() + ((right + 5.0) * 3.5) as f32, top.center().y);
+    assert!(blank.x < top.right(), "room right of the header's elements");
+    let press = |pressed| egui::Event::PointerButton { pos: blank, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    frame_with(&ctx, &mut d, vec![egui::Event::PointerMoved(blank)]);
+    frame_with(&ctx, &mut d, vec![press(true)]);
+    frame_with(&ctx, &mut d, vec![press(false)]);
+    assert!(d.selection().is_empty());
+}

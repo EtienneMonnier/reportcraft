@@ -1105,6 +1105,57 @@ mod tests {
     }
 
     #[test]
+    fn several_elements_are_changed_or_deleted_in_one_step() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let detail = s.report.detail.elements.clone();
+        let footer = s.report.report_footer.elements.clone();
+        let mut a = serde_json::to_value(&detail[0]).unwrap();
+        let mut b = serde_json::to_value(&footer[0]).unwrap();
+        a["x_mm"] = json!(1.5);
+        b["y_mm"] = json!(2.0);
+        let r = s
+            .execute(
+                "report.setElements",
+                &json!({"elements": [{"band": "detail", "index": 0, "element": a}, {"band": "report_footer", "index": 0, "element": b}]}),
+            )
+            .unwrap();
+        assert_eq!(r["changed"], json!(2));
+        assert_eq!((s.report.detail.elements[0].x_mm, s.report.report_footer.elements[0].y_mm), (1.5, 2.0));
+        // One step: one undo puts both back.
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!((&s.report.detail.elements, &s.report.report_footer.elements), (&detail, &footer));
+        // Removed by their indexes before any goes, the same one twice counted once.
+        let r = s
+            .execute(
+                "report.removeElements",
+                &json!({"elements": [{"band": "detail", "index": 0}, {"band": "detail", "index": 2}, {"band": "detail", "index": 0}, {"band": "report_footer", "index": 0}]}),
+            )
+            .unwrap();
+        assert_eq!(r["removed"], json!(3));
+        assert_eq!(s.report.detail.elements, vec![detail[1].clone()].into_iter().chain(detail[3..].iter().cloned()).collect::<Vec<_>>());
+        assert_eq!(s.report.report_footer.elements.len(), footer.len() - 1);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.report.detail.elements, detail);
+        // One bad item and nothing changes.
+        let before = s.report.clone();
+        let many = vec![json!({"band": "detail", "index": 0}); 5_000];
+        for (id, params) in [
+            (
+                "report.setElements",
+                json!({"elements": [{"band": "detail", "index": 0, "element": a}, {"band": "detail", "index": 99, "element": a}]}),
+            ),
+            ("report.setElements", json!({"elements": [{"band": "detail", "index": 0}]})),
+            ("report.removeElements", json!({"elements": [{"band": "detail", "index": 0}, {"band": "nowhere", "index": 0}]})),
+            ("report.removeElements", json!({"elements": "detail"})),
+            ("report.removeElements", json!({"elements": many})),
+        ] {
+            assert!(s.execute(id, &params).is_err(), "{id} {params}");
+            assert_eq!(s.report, before);
+        }
+    }
+
+    #[test]
     fn report_edits_are_undone_and_redone() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

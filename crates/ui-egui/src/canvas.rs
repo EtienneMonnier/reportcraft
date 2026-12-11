@@ -1,7 +1,8 @@
 //! The banded canvas: every band of the report, in print order, at its height, each element in
 //! its box with what it shows (`[field]`, `SUM([amount])`, `=formula`…). Elements are selected
-//! by a click, moved by dragging (into another band too) and resized by the handle at their
-//! bottom-right corner; a band's height is dragged by its bottom edge; fields dragged from the
+//! by a click (Shift or Ctrl+click adds or takes one away, a rectangle dragged over the canvas
+//! takes those it touches), moved by dragging (into another band too; a selection of several moves
+//! together, each in its band) and resized by the handle at their bottom-right corner; a band's height is dragged by its bottom edge; fields dragged from the
 //! field list are dropped into a band. The canvas only reports what happened ([`Event`]); the
 //! designer turns it into engine commands.
 
@@ -51,8 +52,26 @@ impl FieldDrop {
 /// What the person did on the canvas this frame.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Event {
-    Select(String, usize),
+    /// An element clicked; `add`: with Shift or Ctrl, it joins the selection or leaves it.
+    Select {
+        band: String,
+        index: usize,
+        add: bool,
+    },
+    /// The elements a rectangle dragged over the canvas touches; `add`: with Shift or Ctrl, they
+    /// join the selection.
+    SelectMany {
+        items: Vec<(String, usize)>,
+        add: bool,
+    },
+    /// A click on the canvas outside every element and band name.
+    ClearSelection,
     SelectBand(String),
+    /// The selected elements dragged together by `dx`, `dy` millimetres (each stays in its band).
+    MoveMany {
+        dx_mm: f64,
+        dy_mm: f64,
+    },
     /// An element dragged to `x`, `y` (millimetres) in `to` (its own band or another).
     Move {
         band: String,
@@ -86,7 +105,21 @@ pub(crate) struct Drag {
     band: String,
     index: usize,
     resize: bool,
+    /// The whole selection moves with it.
+    group: bool,
     offset: Vec2,
+}
+
+/// The elements selected on the canvas, by band and index.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Selection<'a> {
+    pub(crate) items: &'a [(String, usize)],
+}
+
+impl Selection<'_> {
+    fn has(&self, band: &str, index: usize) -> bool {
+        self.items.iter().any(|(b, i)| b == band && *i == index)
+    }
 }
 
 /// The canvas's own state between frames.
@@ -97,6 +130,8 @@ pub(crate) struct State {
     band_drag: Option<(String, f32)>,
     /// Where each band was drawn last frame (screen pixels), by name.
     pub(crate) band_rects: Vec<(String, Rect)>,
+    /// The selection rectangle being dragged over the canvas (screen pixels).
+    marquee: Option<Rect>,
 }
 
 /// What an element shows on the canvas.
@@ -191,6 +226,11 @@ fn colour(c: &str) -> Color32 {
     reportcraft_model::Color::parse(c).map_or(Color32::BLACK, |c| Color32::from_rgb(c.0, c.1, c.2))
 }
 
+/// A distance in millimetres snapped to the grid (negative stays negative).
+pub(crate) fn snap_delta(v: f64) -> f64 {
+    (v / SNAP_MM).round() * SNAP_MM
+}
+
 /// `v` millimetres snapped to the grid, never negative.
 pub(crate) fn snap(v: f64) -> f64 {
     ((v / SNAP_MM).round() * SNAP_MM).max(0.0)
@@ -218,7 +258,7 @@ pub(crate) fn canvas_width(report: &Report) -> f64 {
 }
 
 /// Draws the canvas; returns what the person did this frame.
-pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Option<&(String, usize)>, state: &mut State) -> Vec<Event> {
+pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Selection<'_>, state: &mut State) -> Vec<Event> {
     let width_mm = canvas_width(report) as f32;
     let bands = report.bands();
     let mut events = Vec::new();
@@ -226,6 +266,9 @@ pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Opti
         let height: f32 = bands.iter().map(|(_, b)| LABEL_PX + (b.height_mm as f32 * zoom).max(2.0) + GAP_PX).sum();
         let (area, _) = ui.allocate_exact_size(Vec2::new(width_mm * zoom + 2.0, height.max(1.0)), Sense::hover());
         let painter = ui.painter_at(area);
+        // The canvas's background, under everything else: a click there clears the selection, a
+        // drag draws the selection rectangle.
+        let background = ui.interact(area, ui.make_persistent_id("canvas-background"), Sense::click_and_drag());
         // Band rectangles first: drops and moves land in the band under the pointer.
         let mut rects: Vec<(String, Rect)> = Vec::with_capacity(bands.len());
         let mut y = area.top();
@@ -261,6 +304,7 @@ pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Opti
                 element(ui, &frame, (name, i, el), state, &mut events);
             }
         }
+        marquee(ui, &painter, &background, (&bands, &rects), zoom, state, &mut events);
         // A field dropped from the field list.
         if egui::DragAndDrop::has_payload_of_type::<FieldDrop>(ui.ctx()) {
             let pointer = ui.ctx().pointer_interact_pos();
@@ -282,6 +326,49 @@ pub(crate) fn show(ui: &mut egui::Ui, report: &Report, zoom: f32, selected: Opti
         }
     });
     events
+}
+
+/// A band and its name, as `Report::bands` lists them.
+type NamedBand<'a> = (String, &'a reportcraft_model::Band);
+
+/// The selection rectangle: dragged over the canvas's background, it selects the elements it
+/// touches; a click there clears the selection.
+fn marquee(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    background: &egui::Response,
+    (bands, rects): (&[NamedBand<'_>], &[(String, Rect)]),
+    zoom: f32,
+    state: &mut State,
+    events: &mut Vec<Event>,
+) {
+    let add = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
+    if background.clicked() && !add {
+        events.push(Event::ClearSelection);
+    }
+    if background.dragged() {
+        state.marquee = ui.input(|i| match (i.pointer.press_origin(), i.pointer.interact_pos()) {
+            (Some(from), Some(to)) => Some(Rect::from_two_pos(from, to)),
+            _ => None,
+        });
+    }
+    if let Some(r) = state.marquee {
+        let blue = Color32::from_rgb(0x1e, 0x6f, 0xd9);
+        painter.rect(r, CornerRadius::ZERO, blue.gamma_multiply(0.12), Stroke::new(1.0, blue), StrokeKind::Inside);
+    }
+    if background.drag_stopped()
+        && let Some(r) = state.marquee.take()
+    {
+        let mut items = Vec::new();
+        for ((name, band), (_, band_rect)) in bands.iter().zip(rects) {
+            for (i, el) in band.elements.iter().enumerate() {
+                if element_rect(band_rect.min, el, zoom).intersects(r) {
+                    items.push((name.clone(), i));
+                }
+            }
+        }
+        events.push(Event::SelectMany { items, add });
+    }
 }
 
 /// A band's bottom edge: dragged up or down, it sets the band's height. Its grip lies over the
@@ -322,7 +409,7 @@ struct Frame<'a> {
     painter: &'a egui::Painter,
     band_rect: Rect,
     zoom: f32,
-    selected: Option<&'a (String, usize)>,
+    selected: Selection<'a>,
     band_at: &'a dyn Fn(Pos2) -> Option<(String, Rect)>,
 }
 
@@ -331,38 +418,50 @@ struct Frame<'a> {
 fn element(ui: &egui::Ui, f: &Frame<'_>, (name, i, el): (&String, usize, &Element), state: &mut State, events: &mut Vec<Event>) {
     let Frame { painter, band_rect, zoom, selected, band_at } = *f;
     let home = element_rect(band_rect.min, el, zoom);
+    let is_selected = selected.has(name, i);
     let mut rect = home;
-    if let Some(d) = state.drag.as_ref().filter(|d| &d.band == name && d.index == i) {
-        if d.resize {
+    if let Some(d) = state.drag.as_ref() {
+        let own = d.band == *name && d.index == i;
+        if own && d.resize {
             rect.max += d.offset;
-        } else {
+        } else if own || (d.group && !d.resize && is_selected) {
+            // The dragged element, or one of the selection moving with it.
             rect = rect.translate(d.offset);
         }
     }
-    let is_selected = selected.is_some_and(|(b, k)| b == name && *k == i);
     draw_element(painter, el, rect, zoom, is_selected);
     let response = ui.interact(home.expand(2.0), ui.make_persistent_id(("element", name.as_str(), i)), Sense::click_and_drag());
-    if response.clicked() || response.drag_started() {
-        events.push(Event::Select(name.clone(), i));
+    let add = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
+    if response.clicked() {
+        events.push(Event::Select { band: name.clone(), index: i, add });
+    } else if response.drag_started() && !is_selected {
+        // Dragging an element outside the selection selects it; one inside moves the selection.
+        events.push(Event::Select { band: name.clone(), index: i, add: false });
     }
     if response.dragged() {
-        let d = state.drag.get_or_insert_with(|| Drag { band: name.clone(), index: i, resize: false, offset: Vec2::ZERO });
+        let group = is_selected && selected.items.len() > 1;
+        let d = state.drag.get_or_insert_with(|| Drag { band: name.clone(), index: i, resize: false, group, offset: Vec2::ZERO });
         d.offset = dragged_by(ui, d.offset + response.drag_delta());
     }
     if response.drag_stopped()
         && let Some(d) = state.drag.take()
     {
-        let moved = home.translate(d.offset);
-        let (to, target) = response.interact_pointer_pos().and_then(band_at).unwrap_or((name.clone(), band_rect));
-        events.push(Event::Move {
-            band: name.clone(),
-            index: i,
-            to,
-            x_mm: snap(f64::from((moved.left() - target.left()) / zoom)),
-            y_mm: snap(f64::from((moved.top() - target.top()) / zoom)),
-        });
+        if d.group {
+            events.push(Event::MoveMany { dx_mm: snap_delta(f64::from(d.offset.x / zoom)), dy_mm: snap_delta(f64::from(d.offset.y / zoom)) });
+        } else {
+            let moved = home.translate(d.offset);
+            let (to, target) = response.interact_pointer_pos().and_then(band_at).unwrap_or((name.clone(), band_rect));
+            events.push(Event::Move {
+                band: name.clone(),
+                index: i,
+                to,
+                x_mm: snap(f64::from((moved.left() - target.left()) / zoom)),
+                y_mm: snap(f64::from((moved.top() - target.top()) / zoom)),
+            });
+        }
     }
-    if is_selected {
+    // The resize handle: on a selection of one only.
+    if is_selected && selected.items.len() == 1 {
         let handle = Rect::from_center_size(rect.right_bottom(), Vec2::splat(HANDLE_PX));
         painter.rect_filled(handle, CornerRadius::ZERO, Color32::from_rgb(0x1e, 0x6f, 0xd9));
         let r = ui.interact(
@@ -371,7 +470,7 @@ fn element(ui: &egui::Ui, f: &Frame<'_>, (name, i, el): (&String, usize, &Elemen
             Sense::drag(),
         );
         if r.dragged() {
-            let d = state.drag.get_or_insert_with(|| Drag { band: name.clone(), index: i, resize: true, offset: Vec2::ZERO });
+            let d = state.drag.get_or_insert_with(|| Drag { band: name.clone(), index: i, resize: true, group: false, offset: Vec2::ZERO });
             d.offset = dragged_by(ui, d.offset + r.drag_delta());
         }
         if r.drag_stopped()

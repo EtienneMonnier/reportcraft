@@ -181,10 +181,11 @@ Anything marked **decision** waits for a maintainer.
   - [ ] Packaging: desktop entry, icon, RPM (as the suite's apps)
 - [x] R3.2 Field list, drag-and-drop of fields into bands, property panel (#16)
   - [x] Groups, sort, named formulas and parameters edited in the designer (Report ▸ Groups, sort, formulas and parameters; `report.setStructure`)
-  - [ ] Several elements selected at once; align, distribute
+  - [x] Several elements selected at once (Shift or Ctrl+click, a rectangle over the canvas), moved, nudged and deleted together in one step; `report.setElements`, `report.removeElements` (#16)
+    - [ ] Align and distribute the selection
   - [x] The arrow keys move the selected element: 0.5 mm, 5 mm with Shift (#16)
   - [x] Cut, copy, paste and duplicate the selected element (Edit menu, Ctrl+X/C/V/D), through the system clipboard as JSON between windows (#16)
-    - [ ] Copy and paste several elements, once several can be selected
+    - [ ] Copy and paste several elements (several can be selected now; copy takes the last clicked)
   - [x] Band height dragged on the canvas by its bottom edge, never above its lowest element (#16)
   - [x] Barcodes edited in the panel; parameters in the structure window
   - [ ] Subreports edited in the designer (today in the file)

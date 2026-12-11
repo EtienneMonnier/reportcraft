@@ -295,6 +295,22 @@ static COMMANDS: &[CommandSpec] = &[
         run: report_set_element,
     },
     CommandSpec {
+        id: "report.setElements",
+        label: "Edit elements",
+        menu: "Report",
+        params: r#"{"elements": [{"band": string, "index": integer, "element": {…} (replaces it)}] (several elements changed at once, one undo step: a group moved, aligned or spaced; at most 4096)}"#,
+        access: Access::Edit,
+        run: report_set_elements,
+    },
+    CommandSpec {
+        id: "report.removeElements",
+        label: "Delete elements",
+        menu: "Edit",
+        params: r#"{"elements": [{"band": string, "index": integer}] (indexes as they are before any is removed; at most 4096)}"#,
+        access: Access::Edit,
+        run: report_remove_elements,
+    },
+    CommandSpec {
         id: "report.removeElement",
         label: "Delete element",
         menu: "Edit",
@@ -1503,6 +1519,60 @@ fn report_remove_element(s: &mut Session, params: &Json) -> EngineResult<Json> {
         let index = index_param(CMD, params, band.elements.len())?;
         band.elements.remove(index);
         Ok(json!({"removed": index}))
+    })
+}
+
+/// Most elements `report.setElements` and `report.removeElements` take at once.
+const MAX_ELEMENTS_AT_ONCE: usize = 4_096;
+
+/// The `elements` list of `report.setElements` / `report.removeElements`: each item's band and index.
+fn element_list<'p>(command: &str, params: &'p Json) -> EngineResult<&'p Vec<Json>> {
+    let list = params.get("elements").and_then(Json::as_array).ok_or_else(|| bad(command, "`elements` (a list) is required"))?;
+    if list.len() > MAX_ELEMENTS_AT_ONCE {
+        return Err(bad(command, format!("at most {MAX_ELEMENTS_AT_ONCE} elements at once")));
+    }
+    Ok(list)
+}
+
+fn report_set_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.setElements";
+    let list = element_list(CMD, params)?;
+    let mut changes = Vec::with_capacity(list.len());
+    for item in list {
+        changes.push((str_param(CMD, item, "band")?.to_owned(), item.clone(), element_param(CMD, item)?));
+    }
+    edit_report(s, CMD, |r| {
+        for (name, item, element) in changes {
+            let band = band_param(r, CMD, &json!({"band": name}))?;
+            let index = index_param(CMD, &item, band.elements.len())?;
+            if let Some(slot) = band.elements.get_mut(index) {
+                *slot = element;
+            }
+        }
+        Ok(json!({"changed": list.len()}))
+    })
+}
+
+fn report_remove_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.removeElements";
+    let list = element_list(CMD, params)?;
+    edit_report(s, CMD, |r| {
+        let mut gone: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>> = Default::default();
+        for item in list {
+            let band = band_param(r, CMD, item)?;
+            let index = index_param(CMD, item, band.elements.len())?;
+            gone.entry(str_param(CMD, item, "band")?.to_owned()).or_default().insert(index);
+        }
+        let mut removed = 0;
+        for (name, indexes) in &gone {
+            let band = band_param(r, CMD, &json!({"band": name}))?;
+            // From the last, so the indexes still name the elements they named.
+            for index in indexes.iter().rev() {
+                band.elements.remove(*index);
+                removed += 1;
+            }
+        }
+        Ok(json!({"removed": removed}))
     })
 }
 

@@ -29,6 +29,10 @@ impl Designer {
     /// Moves the selected element by `dx`, `dy` millimetres, on the grid and never past the
     /// band's top or left edge; nothing when no element is selected or it can't move further.
     pub fn nudge_selected(&mut self, dx: f64, dy: f64) {
+        if self.selection().len() > 1 {
+            self.move_selection(dx, dy, "Move elements");
+            return;
+        }
         let Some((band, index)) = self.selected.clone() else { return };
         let Some(mut el) = self.element(&band, index) else { return };
         let (x, y) = (snap(el.x_mm + dx), snap(el.y_mm + dy));
