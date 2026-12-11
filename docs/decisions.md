@@ -1987,3 +1987,25 @@ how large they are: each category is a point at two totals.
 - **`line` and `x` are boxed** (`Option<Box<ChartValue>>`): two inline `ChartValue`s made
   `Content::Chart` too large beside the other variants (clippy's `large_enum_variant`); serde
   reads and writes a box as its content, so files don't change.
+
+## KPI targets from formulas (R5.1)
+
+A tile's target was a number typed in the report. Targets usually live elsewhere: a budget
+column, a figure the reader passes in, last year's total plus ten percent.
+
+- **`target` is a number or a formula**: `1000`, or a string `"SUM([budget])"`. One field
+  covers the field, the parameter (`PARAM("goal")`) and the computed target, with the formula
+  language the report already has, rather than three fields that each cover one. A number keeps
+  reading as before (an untagged enum), so files don't change.
+- **Worked out as a formula element of its band**: over the rows the tile totals, so a tile in a
+  group footer gets its group's target (`COUNTA([item]) * 250`: 250 per rental there). It is
+  checked as one too: parse errors refuse the report, unknown fields are errors and undeclared
+  parameters warnings, located at the tile's `.target`.
+- **A result that isn't a number gives no target**: the tile shows its total without colour or
+  share, as without a target. Text that reads as a number counts (a parameter passed on the
+  command line without being declared is text).
+- **The designer** picks the target's kind (none, number, formula), then a number box or a
+  formula field, rather than guessing from what is typed: "1,000" reads as one thousand in
+  English and one in French.
+- **COUNT counts numbers**, as in spreadsheets; a target per row of text fields needs COUNTA
+  (`report.validate` warns when COUNT is given a text field).

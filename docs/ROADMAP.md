@@ -262,7 +262,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
   - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
   - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)
-    - [ ] A target read from a field, a formula or a parameter; a trend (previous period) and a sparkline
+    - [x] A target read from a field, a formula or a parameter: a formula worked out for the tile's band (#23)
+    - [ ] A trend (previous period) and a sparkline
   - [x] Filters in the preview: a click on a bar, a point, a pie wedge or a cross-tab heading filters the whole report on that category, Ctrl+click adds values; `view.setFilter` for the CLI and agents (#23)
     - [x] Slicers: an element listing a field's values over all the data, the kept ones ticked; filters applied after named formulas, `--filter` in the CLI (#23)
     - [x] DOCX: texts the line flow would push down (dashboards: tiles, slicers, legends side by side) placed as frames (`w:framePr`) (#23)

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use reportcraft_core::{Column, FieldType, RowSet, Value};
 use reportcraft_engine::sample;
 use reportcraft_layout::{ChartData, ChartPart, Document, Params, Shape, layout};
-use reportcraft_model::{AggregateFn, Align, Band, Content, Element, Flow, Format, Group, Report, SortKey, TextStyle};
+use reportcraft_model::{AggregateFn, Align, Band, Content, Element, Flow, Format, Group, Report, SortKey, Target, TextStyle};
 
 /// The snapshot text of a document: one header line per page, one line per item.
 fn snapshot(doc: &Document) -> String {
@@ -1971,6 +1971,52 @@ fn chart_series() {
     check("chart_series", &r, &rentals(24), &Params::new());
 }
 
+/// KPI targets from formulas (R5.1): over every row, the target a parameter gives (its default)
+/// and a formula that gives no number (no target shown); per region, 250 € per rental there.
+#[test]
+fn kpi_targets() {
+    use reportcraft_model::{ParamType, Parameter};
+    let tile = |x: f64, label: &str, target: &str| Element {
+        x_mm: x,
+        y_mm: 1.0,
+        width_mm: 60.0,
+        height_mm: 24.0,
+        style: TextStyle::default(),
+        content: Content::Kpi {
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            label: Some(label.into()),
+            target: Some(Target::Formula(target.into())),
+            lower_is_better: false,
+        },
+        format: Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let mut r = Report::new("KPI targets");
+    r.parameters.push(Parameter { kind: ParamType::Number, ..Parameter::text("goal", "Goal", Some("9000".into())) });
+    r.report_header = Band {
+        height_mm: 27.0,
+        elements: vec![tile(0.0, "Revenue", r#"PARAM("goal")"#), tile(65.0, "Revenue, no target yet", r#""to be decided""#)],
+        ..Band::default()
+    };
+    r.groups.push(Group {
+        field: "region".into(),
+        keep_together: false,
+        repeat_header: false,
+        page_break_before: false,
+        header: Band::default(),
+        footer: Band { height_mm: 27.0, elements: vec![tile(0.0, "Region", "COUNTA([item]) * 250")], ..Band::default() },
+        restart_page_numbers: false,
+        min_rows: None,
+    });
+    check("kpi_targets", &r, &rentals(24), &Params::new());
+}
+
 /// KPI tiles (R5.1): a row of tiles over every row (one with a target reached, one missed with
 /// lower being better, a count, a currency), then one per region in its group footer.
 #[test]
@@ -1981,7 +2027,7 @@ fn kpi_tiles() {
         width_mm: 42.0,
         height_mm: 24.0,
         style: TextStyle::default(),
-        content: Content::Kpi { value: value.into(), function, label: label.map(str::to_owned), target, lower_is_better },
+        content: Content::Kpi { value: value.into(), function, label: label.map(str::to_owned), target: target.map(Target::Value), lower_is_better },
         format,
         visible_if: None,
         color_formula: None,

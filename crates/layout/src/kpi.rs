@@ -52,19 +52,28 @@ pub(crate) fn caption(el: &Element) -> String {
 }
 
 /// Whether the total meets the target: `None` without a target or a number to compare.
-pub(crate) fn reached(el: &Element, total: &Value) -> Option<bool> {
-    let Content::Kpi { target: Some(target), lower_is_better, .. } = &el.content else { return None };
-    let v = total.as_f64()?;
-    Some(if *lower_is_better { v <= *target } else { v >= *target })
+pub(crate) fn reached(el: &Element, target: Option<f64>, total: &Value) -> Option<bool> {
+    let Content::Kpi { lower_is_better, .. } = &el.content else { return None };
+    let (v, target) = (total.as_f64()?, target?);
+    Some(if *lower_is_better { v <= target } else { v >= target })
 }
 
 fn text((x, y, w, h): (f64, f64, f64, f64), style: TextStyle, t: String) -> Item {
     Item { x_mm: x, y_mm: y, width_mm: w.max(0.0), height_mm: h.max(0.0), style, text: t, shape: None, cell: None, pick: None, chart: None }
 }
 
-/// The tile of `el` over `summary`, its box's top-left corner at `(x, y)`, `width` wide.
-pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], (x, y, width): (f64, f64, f64), locale: &LocaleStyle) -> Vec<Item> {
-    let Content::Kpi { target, .. } = &el.content else { return Vec::new() };
+/// The tile of `el` over `summary`, its box's top-left corner at `(x, y)`, `width` wide; `target`
+/// is its target worked out for the band (none when its formula gives no number).
+pub(crate) fn draw(
+    el: &Element,
+    (rows, summary): (&RowSet, &[usize]),
+    target: Option<f64>,
+    (x, y, width): (f64, f64, f64),
+    locale: &LocaleStyle,
+) -> Vec<Item> {
+    if !matches!(el.content, Content::Kpi { .. }) {
+        return Vec::new();
+    }
     let height = el.height_mm;
     let mut items = vec![Item {
         x_mm: x,
@@ -84,7 +93,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], (x, y, width)
     }
     let total = total(el, rows, summary);
     let shown = written(&total, el, locale);
-    let reached = reached(el, &total);
+    let reached = reached(el, target, &total);
     let colour = match reached {
         Some(true) => Some(GOOD),
         Some(false) => Some(BAD),

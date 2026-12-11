@@ -351,17 +351,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
                 done |= finished(&ui.text_edit_singleline(&mut t));
             });
             *label = (!t.is_empty()).then_some(t);
-            ui.horizontal(|ui| {
-                let mut has = target.is_some();
-                if ui.checkbox(&mut has, tl!("target")).changed() {
-                    *target = has.then_some(0.0);
-                    done = true;
-                }
-                if let Some(t) = target.as_mut() {
-                    done |= finished(&ui.add(egui::DragValue::new(t).speed(1.0)));
-                    done |= ui.checkbox(lower_is_better, tl!("lower is better")).changed();
-                }
-            });
+            done |= kpi_target(ui, target, lower_is_better);
         }
         Content::Chart { .. } => done |= chart(ui, c, fields, locale),
         Content::Line { thickness_mm, color } => {
@@ -433,6 +423,45 @@ fn chart_value(
     if let Some(l) = line.as_mut() {
         done |= ui.push_id(format!("{id} format"), |ui| format(ui, format_label, &mut l.format, locale)).inner;
     }
+    done
+}
+
+/// A KPI tile's target: none, a number, or a formula worked out over the tile's rows
+/// (`SUM([budget])`, `PARAM("goal")`); and whether lower is better.
+fn kpi_target(ui: &mut Ui, target: &mut Option<reportcraft_model::Target>, lower_is_better: &mut bool) -> bool {
+    use reportcraft_model::Target;
+    let mut done = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("target"));
+        let kind = |t: &Option<Target>| match t {
+            None => tl!("none"),
+            Some(Target::Value(_)) => tl!("number"),
+            Some(Target::Formula(_)) => tl!("formula"),
+        };
+        egui::ComboBox::from_id_salt("kpi target").selected_text(kind(target)).show_ui(ui, |ui| {
+            for choice in [None, Some(Target::Value(0.0)), Some(Target::Formula(String::new()))] {
+                let same = matches!(
+                    (&*target, &choice),
+                    (None, None) | (Some(Target::Value(_)), Some(Target::Value(_))) | (Some(Target::Formula(_)), Some(Target::Formula(_)))
+                );
+                if ui.selectable_label(same, kind(&choice)).clicked() && !same {
+                    *target = choice;
+                    done = true;
+                }
+            }
+        });
+        match target {
+            Some(Target::Value(t)) => done |= finished(&ui.add(egui::DragValue::new(t).speed(1.0))),
+            Some(Target::Formula(f)) => {
+                let hint = "SUM([budget]), PARAM(\"goal\")";
+                done |= finished(&ui.add(egui::TextEdit::singleline(f).hint_text(hint).desired_width(180.0)));
+            }
+            None => {}
+        }
+        if target.is_some() {
+            done |= ui.checkbox(lower_is_better, tl!("lower is better")).changed();
+        }
+    });
     done
 }
 
