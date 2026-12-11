@@ -2163,3 +2163,34 @@ Crystal Reports' and SSRS's do, page after page.
 - **Computed once**: `crosstab::Table` keeps the lines' and columns' values and each cell's rows
   (only the cells that have some); totals are worked out as each part draws its lines, so a
   fitted cross-tab of many lines totals only those it shows.
+
+## Several values per cell in a cross-tab (R5.1)
+
+A cross-tab totalled one field; reports often want two or three per cell: the amount, the
+number of rentals, the average days.
+
+- **One under the other**, as Crystal Reports stacks a cross-tab's summaries by default, rather
+  than side by side under a second header line, as Power BI's matrix does. A report page is
+  short of width, not of height: side by side, three values over four quarters make twelve
+  narrow columns; stacked, the columns keep their width and the cross-tab grows down, which
+  `can_grow` already carries across pages. A line's totals (its text lines) never split across
+  a page; nor do the totals line's.
+- **Named in a column of their own** after the line headings, on every text line, so that a
+  line is readable after a page break. A name is its field's for a sum, else its field's and its
+  function's word in the report's language: "amount (count)", "jours (moyenne)",
+  "amount (Anzahl)". The field stays in the name because a count of a field with blanks counts
+  only its filled rows (`return_date (count)` is the returned rentals). Names come from the data
+  (a query can alias its columns); naming them by hand is left for when someone asks. A single
+  value has no names column, so existing cross-tabs draw exactly as before.
+- **`more_values: Vec<ChartValue>`**, the type of a chart's line and a scatter's value across
+  (a field, an optional function, an optional format), rather than a new type of the same shape.
+  Its absent format means "as the first value" in a cross-tab (the element's format, counts as
+  whole numbers), not "plain numbers" as in a chart: values beside an amount are most often
+  amounts, and a plain average would print 16 decimals. Absent function: the cross-tab's.
+- **8 values at most** (`MAX_CROSSTAB_VALUES`): a warning beyond, the rest left out. A value
+  whose field the data lacks is an error in the checks and is left out of the drawing, so that
+  the others still show.
+- **A count's cell carries no number format** to a spreadsheet: it used to carry the element's
+  (a count of rentals came out as "2,00 €" in Excel while the PDF said "2").
+- **A light rule** (`#cccccc`, 0.1 mm) between lines when they hold several totals, so the eye
+  finds which totals go together; a single value keeps the rules it had.

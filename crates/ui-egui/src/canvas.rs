@@ -107,8 +107,9 @@ pub(crate) fn label(content: &Content) -> String {
         Content::Subreport { dataset, .. } => format!("subreport over `{dataset}`"),
         Content::Image { field: Some(f), .. } => format!("{}: [{f}]", tl!("Image")),
         Content::Image { .. } => tl!("Image").to_owned(),
-        Content::Crosstab { rows, columns, value, function, .. } => {
-            format!("{}: {}([{value}]) / [{rows}] × [{columns}]", tl!("Cross-tab"), aggregate_name(*function))
+        Content::Crosstab { rows, columns, value, function, more_values, .. } => {
+            let more = more_values.iter().map(|v| format!(", {}([{}])", aggregate_name(v.function.unwrap_or(*function)), v.value));
+            format!("{}: {}([{value}]){} / [{rows}] × [{columns}]", tl!("Cross-tab"), aggregate_name(*function), more.collect::<String>())
         }
         Content::Slicer { field, .. } => format!("{}: [{field}]", tl!("Slicer")),
         Content::Kpi { value, function, label, .. } => match label {

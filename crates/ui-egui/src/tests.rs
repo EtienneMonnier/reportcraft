@@ -248,6 +248,21 @@ fn insert_adds_each_kind_to_the_selected_band_and_the_panel_edits_it() {
     let elements = &d.session().report.report_footer.elements;
     assert!(elements.last().is_some_and(|e| matches!(e.content, Content::Crosstab { .. }) && e.can_grow));
     assert!(elements.iter().filter(|e| !matches!(e.content, Content::Crosstab { .. })).all(|e| !e.can_grow));
+    // Its more totals in each cell have their editor, and the canvas names them all.
+    let index = elements.len() - 1;
+    let Some(mut cross) = elements.last().cloned() else { panic!("no cross-tab") };
+    if let Content::Crosstab { more_values, .. } = &mut cross.content {
+        let one = Some(reportcraft_model::Format::Number { decimals: 1, grouping: true });
+        more_values.push(reportcraft_model::ChartValue { value: "days".into(), function: Some(reportcraft_model::AggregateFn::Avg), format: one });
+    }
+    d.run("report.setElement", serde_json::json!({"band": "report_footer", "index": index, "element": cross}));
+    d.selected = Some(("report_footer".into(), index));
+    d.sync_draft();
+    assert!(
+        matches!(&d.draft, Some((_, crate::Draft::Element(_, _, e))) if matches!(&e.content, Content::Crosstab { more_values, .. } if more_values.len() == 1))
+    );
+    assert!(frames(&mut d, 2) > 50, "{}", d.status());
+    assert!(crate::canvas::label(&cross.content).ends_with(", AVERAGE([days]) / [branch] × [branch]"), "{}", crate::canvas::label(&cross.content));
 }
 
 /// Runs one frame with these pointer events (a 1400 × 900 window, as `frames`).

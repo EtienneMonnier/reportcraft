@@ -65,6 +65,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
             value: field,
             function: AggregateFn::Sum,
             totals: true,
+            more_values: Vec::new(),
         },
         "Barcode" => Content::Barcode {
             symbology: reportcraft_model::Symbology::Code128,
@@ -307,7 +308,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
                 });
             }
         }
-        Content::Crosstab { rows, columns, value, function, totals } => {
+        Content::Crosstab { rows, columns, value, function, totals, more_values } => {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("crosstab function").selected_text(crate::canvas::aggregate_name(*function)).show_ui(ui, |ui| {
                     for f in [AggregateFn::Sum, AggregateFn::Count, AggregateFn::Avg, AggregateFn::Min, AggregateFn::Max] {
@@ -324,6 +325,7 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
                 done |= field_combo(ui, "crosstab columns", columns);
                 done |= ui.checkbox(totals, tl!("totals")).changed();
             });
+            done |= crosstab_values(ui, more_values, fields, locale);
         }
         Content::Slicer { field, label, display } => {
             ui.horizontal(|ui| {
@@ -426,6 +428,40 @@ fn chart_value(
     });
     if let Some(l) = line.as_mut() {
         done |= ui.push_id(format!("{id} format"), |ui| format(ui, format_label, &mut l.format, locale)).inner;
+    }
+    done
+}
+
+/// A cross-tab's more totals in each cell, one under the other: each with its field (none
+/// removes it), its function and its format, as a chart's line; and a combo that adds one.
+fn crosstab_values(ui: &mut Ui, more_values: &mut Vec<reportcraft_model::ChartValue>, fields: &[String], locale: &str) -> bool {
+    let mut done = false;
+    let mut removed = None;
+    for (k, v) in more_values.iter_mut().enumerate() {
+        let mut slot = Some(Box::new(v.clone()));
+        if chart_value(ui, ("and", &format!("crosstab value {k}"), "its format"), &mut slot, fields, locale) {
+            match slot {
+                Some(changed) => *v = *changed,
+                None => removed = Some(k),
+            }
+            done = true;
+        }
+    }
+    if let Some(k) = removed.filter(|k| *k < more_values.len()) {
+        more_values.remove(k);
+    }
+    if more_values.len() + 1 < reportcraft_model::MAX_CROSSTAB_VALUES {
+        ui.horizontal(|ui| {
+            ui.label(tl!("more values"));
+            egui::ComboBox::from_id_salt("crosstab add value").selected_text("+").show_ui(ui, |ui| {
+                for f in fields {
+                    if ui.selectable_label(false, f).clicked() {
+                        more_values.push(reportcraft_model::ChartValue { value: f.clone(), function: None, format: None });
+                        done = true;
+                    }
+                }
+            });
+        });
     }
     done
 }
