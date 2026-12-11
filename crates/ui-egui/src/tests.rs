@@ -1440,3 +1440,78 @@ fn pasted_text_is_an_element_only_when_it_reads_as_one() {
     let el = canvas::FieldDrop::Field("days".into()).element(1.0, 2.0);
     assert_eq!(crate::clipboard::element_of(&serde_json::to_string(&el).unwrap_or_default()), Some(el));
 }
+
+#[test]
+fn the_arrow_keys_move_the_selected_element_on_the_grid() {
+    use crate::nudge::step;
+    use egui::{Key, Modifiers};
+    assert_eq!(step(Key::ArrowRight, Modifiers::NONE), Some((0.5, 0.0)));
+    assert_eq!(step(Key::ArrowUp, Modifiers::SHIFT), Some((0.0, -5.0)));
+    assert_eq!(step(Key::ArrowLeft, Modifiers::COMMAND), None, "Ctrl+arrow is left to the window");
+    assert_eq!(step(Key::A, Modifiers::NONE), None);
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    // Nothing selected: nothing moves, no step.
+    let steps = d.menu_steps();
+    d.nudge_selected(1.0, 1.0);
+    assert_eq!(d.menu_steps(), steps);
+    d.selected = Some(("detail".into(), 0));
+    let Some(el) = d.session().report.detail.elements.first().cloned() else { panic!("the sample has a detail") };
+    d.nudge_selected(5.0, 0.5);
+    assert_eq!(d.session().report.detail.elements.first().map(|e| (e.x_mm, e.y_mm)), Some((el.x_mm + 5.0, el.y_mm + 0.5)));
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Move element"));
+    // Against the band's top and left edges it stops, and a move that changes nothing is no step.
+    d.nudge_selected(-1_000.0, -1_000.0);
+    assert_eq!(d.session().report.detail.elements.first().map(|e| (e.x_mm, e.y_mm)), Some((0.0, 0.0)));
+    d.undo();
+    d.nudge_selected(-0.5, -0.5);
+    d.nudge_selected(-0.5, -0.5);
+    d.undo();
+    assert_eq!(d.session().report.detail.elements.first().map(|e| (e.x_mm, e.y_mm)), Some((el.x_mm + 4.5, el.y_mm)));
+}
+
+#[test]
+fn an_element_clicked_on_the_canvas_then_moved_with_the_arrows() {
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame_with(&ctx, &mut d, vec![]);
+    }
+    let Some(band) = d.canvas.band_rects.iter().find(|(n, _)| n == "detail").map(|(_, r)| *r) else { panic!("drawn") };
+    let Some(el) = d.session().report.detail.elements.last().cloned() else { panic!("the sample has a detail") };
+    // A click in the middle of the last detail element selects it.
+    let at = band.min + egui::vec2(((el.x_mm + el.width_mm / 2.0) * 3.5) as f32, ((el.y_mm + el.height_mm / 2.0) * 3.5) as f32);
+    let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    frame_with(&ctx, &mut d, vec![egui::Event::PointerMoved(at)]);
+    frame_with(&ctx, &mut d, vec![press(true)]);
+    frame_with(&ctx, &mut d, vec![press(false)]);
+    let last = d.session().report.detail.elements.len() - 1;
+    assert_eq!(d.selected, Some(("detail".into(), last)));
+    let key = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    let zoom = d.zoom;
+    // Three presses to the left, one Shift+down, each in its own frame (focus may move between them).
+    for _ in 0..3 {
+        frame_with(&ctx, &mut d, vec![key(egui::Key::ArrowLeft, egui::Modifiers::NONE)]);
+    }
+    frame_with(&ctx, &mut d, vec![key(egui::Key::ArrowDown, egui::Modifiers::SHIFT)]);
+    assert_eq!(d.session().report.detail.elements.get(last).map(|e| (e.x_mm, e.y_mm)), Some((el.x_mm - 1.5, el.y_mm + 5.0)));
+    assert_eq!(d.zoom, zoom, "no other widget took the arrows");
+    // While a text box has the keyboard, the arrows are its own.
+    let mut text = String::from("abc");
+    let input = |events| egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))),
+        events,
+        ..Default::default()
+    };
+    let id = egui::Id::unique("typing");
+    for events in [vec![], vec![key(egui::Key::ArrowLeft, egui::Modifiers::NONE)]] {
+        let mut out = ctx.run_ui(input(events), |ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut text).id(id));
+            r.request_focus();
+            d.ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+    assert_eq!(d.session().report.detail.elements.get(last).map(|e| e.x_mm), Some(el.x_mm - 1.5));
+}

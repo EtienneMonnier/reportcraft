@@ -2314,3 +2314,12 @@ answers.
   element; the report then validates it as any other added element.
 - **Duplicate** (Ctrl+D) adds the copy beside the original without touching the clipboard.
 - Not done: several elements at once (it waits for multiple selection).
+
+## Arrow keys move the selected element (R3.2)
+- One grid step (0.5 mm) per press, 5 mm with Shift, as banded designers do; never past the
+  band's top or left edge (the grid's `snap` stops at 0). Down and right it may go past the band,
+  as a drag can; `report.validate` warns.
+- Each press is one `report.setElement` and one undo step, "Move element", as a drag is: a held
+  key makes a step per repeat (the history keeps 100). A press that moves nothing is no step.
+- Ctrl, Alt or Cmd with an arrow is left to the window, and the arrows belong to a text box that
+  has the keyboard (the same rule as Delete and Ctrl+Z).
