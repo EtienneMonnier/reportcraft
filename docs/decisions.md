@@ -1852,3 +1852,23 @@ needs bars of the same height.
   works the shares out, so the sheet keeps the real totals for anyone reworking the chart. The
   stack totals are not written in XLSX yet: Excel has no label over a stack, and the usual
   workaround (a hidden line series of the totals with labels above) is left for later.
+
+## Blank values named (R5.1)
+
+A blank value was a category with no name under its bar, a legend entry with no text, an empty
+cross-tab heading, and slicers left it out, so a viewer could neither see nor pick the rows
+with no branch.
+
+- **One blank**: a null, an empty text and text of spaces only are the same blank value. Charts,
+  cross-tabs and slicers group them under one key, "" (`key`), and a filter value that is blank
+  keeps all three (`filtered`). Grouping by the plain text would have made three categories that
+  all look empty.
+- **Its name** is a word of the report's locale (`LocaleStyle::blank`: "(blank)", "(vide)",
+  "(leer)", "(vacío)", "(vuoto)", "(leeg)", "(vazio)"), in brackets so it doesn't read as a
+  value. It names the category under its bar or in a pie's legend, the series in the legend, a
+  cross-tab's line or column heading, and a slicer's line, and goes into the XLSX chart data as
+  written. Picks keep the key "", so a click on "(blank)" filters on the blank value; a text that
+  reads "(blank)" stays a value of its own.
+- **Listed last** in slicers and cross-tabs, as spreadsheets list it, whatever the sort puts
+  first (nulls sort first). Chart categories keep the order the data has them in.
+- Group headers of banded reports are left as they are: they write the value, not a name to pick.

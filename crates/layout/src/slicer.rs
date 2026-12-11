@@ -6,7 +6,7 @@ use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{Align, Content, Element, LocaleStyle, TextStyle};
 
 use crate::kpi::{CAPTION_COLOR, FRAME};
-use crate::{Filter, Item, Pick, Shape, format, measure};
+use crate::{Filter, Item, Pick, Shape, format, key, measure};
 
 /// Room around the slicer's contents.
 const PAD_MM: f64 = 2.0;
@@ -17,13 +17,27 @@ const TICKED: &str = "#3a6ea5";
 /// Most values a slicer lists, whatever its height.
 const MAX_LINES: usize = 500;
 
-/// The distinct values of `field` over `rows`, ascending, blanks left out.
-pub(crate) fn values(rows: &RowSet, field: &str) -> Vec<Value> {
+/// The distinct values of `field` over `rows`, ascending, each with its key; a blank one last,
+/// as `None` (a line named by the locale's word for it).
+pub(crate) fn values(rows: &RowSet, field: &str) -> Vec<(String, Option<Value>)> {
     let Some(c) = rows.column_index(field) else { return Vec::new() };
-    let mut v: Vec<Value> = rows.rows.iter().map(|r| rows.value(r, c)).filter(|v| !v.is_null()).cloned().collect();
-    v.sort_by(Value::sort_cmp);
-    v.dedup();
-    v
+    let mut v: Vec<&Value> = rows.rows.iter().map(|r| rows.value(r, c)).collect();
+    v.sort_by(|a, b| a.sort_cmp(b));
+    let mut seen = std::collections::HashSet::new();
+    let mut lines: Vec<(String, Option<Value>)> = Vec::new();
+    let mut blank = false;
+    for value in v {
+        let k = key(value);
+        if k.is_empty() {
+            blank = true;
+        } else if seen.insert(k.clone()) {
+            lines.push((k, Some(value.clone())));
+        }
+    }
+    if blank {
+        lines.push((String::new(), None));
+    }
+    lines
 }
 
 /// The caption a slicer shows: its label, else the field it lists.
@@ -67,17 +81,17 @@ pub(crate) fn draw(el: &Element, all: &RowSet, filters: &[Filter], (x, y, width)
     let shown = if values.len() > fits { fits.saturating_sub(1) } else { values.len() };
     let side = line_mm * BOX_SHARE;
     let text_style = TextStyle { align: Align::Left, background: None, ..el.style };
-    for (k, v) in values.iter().take(shown).enumerate() {
+    for (k, (key, v)) in values.iter().take(shown).enumerate() {
         let line_top = top + k as f64 * line_mm;
-        let key = v.to_string();
-        let ticked = kept.is_some_and(|vals| vals.contains(&key));
-        let pick = Some(Pick { field: field.clone(), value: key });
+        let ticked = kept.is_some_and(|vals| vals.iter().any(|f| f == key || (key.is_empty() && f.trim().is_empty())));
+        let pick = Some(Pick { field: field.clone(), value: key.clone() });
         let tick = Shape::Rect { border_mm: 0.3, border_color: "#7a808a".into(), fill: ticked.then(|| TICKED.into()) };
         let box_top = line_top + (line_mm - side) / 2.0;
         items.push(item((x + PAD_MM, box_top, side, side), TextStyle::default(), String::new(), Some(tick), pick.clone()));
         let text_x = x + PAD_MM + side + 1.5;
         let style = TextStyle { bold: ticked || text_style.bold, ..text_style };
-        items.push(item((text_x, line_top, x + width - PAD_MM - text_x, line_mm), style, format::write(v, el.format.as_ref(), locale), None, pick));
+        let shown = v.as_ref().map_or_else(|| locale.blank.to_owned(), |v| format::write(v, el.format.as_ref(), locale));
+        items.push(item((text_x, line_top, x + width - PAD_MM - text_x, line_mm), style, shown, None, pick));
     }
     if shown < values.len() {
         let line_top = top + shown as f64 * line_mm;

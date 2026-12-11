@@ -1,0 +1,81 @@
+document "Blank values" 210.00x297.00mm, 1 page(s)
+page 1 (65 items)
+    15.00   16.00  40.00x40.00 rect 0.30mm #d0d4da fill none
+    17.00   18.00  36.00x3.81   9.0pt L "branch"
+          colour #555b66 on -
+    17.00   23.32   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   22.31  31.48x5.03  10.0pt L "Annecy"
+    17.00   28.35   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   27.34  31.48x5.03  10.0pt L "Grenoble"
+    17.00   33.38   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   32.38  31.48x5.03  10.0pt L "Lyon"
+    17.00   38.42   3.02x3.02  rect 0.30mm #7a808a fill none
+    21.52   37.41  31.48x5.03  10.0pt L "Valence"
+    17.00   43.45   3.02x3.02  rect 0.30mm #7a808a fill #3a6ea5
+    21.52   42.44  31.48x5.03  10.0ptBL "(vide)"
+    59.00   16.00  90.00x55.00 chart Bar of "days" by "branch" and "region" ["North" #3b6ea8, "South" #e08a2e, "(vide)" #4c9a5b] [values stacked] title ""
+                                 "Annecy": 6.00 #c4d4e5, - #f6dcc0, - #c9e1ce
+                                 "(vide)": 3.00 #3b6ea8, 8.00 #e08a2e, 11.00 #4c9a5b
+                                 "Lyon": 6.00 #c4d4e5, - #f6dcc0, 6.00 #c9e1ce
+                                 "Grenoble": - #c4d4e5, 22.00 #f6dcc0, - #c9e1ce
+                                 "Valence": - #c4d4e5, 22.00 #f6dcc0, - #c9e1ce
+    59.00   16.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    62.60   16.00   6.54x4.00   7.0pt L "North"
+    72.14   16.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    75.74   16.00   6.95x4.00   7.0pt L "South"
+    85.69   16.80   2.60x2.60  rect 0.00mm #4c9a5b fill #4c9a5b
+    89.29   16.00   6.67x4.00   7.0pt L "(vide)"
+    59.00   67.00  90.00x0.00  line 0.20mm #666666
+    61.70   55.41  12.60x11.59 rect 0.00mm #c4d4e5 fill #c4d4e5
+    61.70   59.83  12.60x2.75   6.5pt C "6"
+          colour #333333 on -
+    59.00   51.91  18.00x3.50   6.5pt C "6"
+    59.00   67.50  18.00x3.50   7.0pt C "Annecy"
+    79.70   61.20  12.60x5.80  rect 0.00mm #3b6ea8 fill #3b6ea8
+    79.70   62.73  12.60x2.75   6.5pt C "3"
+          colour #ffffff on -
+    79.70   45.75  12.60x15.45 rect 0.00mm #e08a2e fill #e08a2e
+    79.70   52.10  12.60x2.75   6.5pt C "8"
+          colour #ffffff on -
+    79.70   24.50  12.60x21.25 rect 0.00mm #4c9a5b fill #4c9a5b
+    79.70   33.75  12.60x2.75   6.5pt C "11"
+          colour #ffffff on -
+    77.00   21.00  18.00x3.50   6.5pt C "22"
+    77.00   67.50  18.00x3.50   7.0pt C "(vide)"
+    97.70   55.41  12.60x11.59 rect 0.00mm #c4d4e5 fill #c4d4e5
+    97.70   59.83  12.60x2.75   6.5pt C "6"
+          colour #333333 on -
+    97.70   43.82  12.60x11.59 rect 0.00mm #c9e1ce fill #c9e1ce
+    97.70   48.24  12.60x2.75   6.5pt C "6"
+          colour #333333 on -
+    95.00   40.32  18.00x3.50   6.5pt C "12"
+    95.00   67.50  18.00x3.50   7.0pt C "Lyon"
+   115.70   24.50  12.60x42.50 rect 0.00mm #f6dcc0 fill #f6dcc0
+   115.70   44.37  12.60x2.75   6.5pt C "22"
+          colour #333333 on -
+   113.00   21.00  18.00x3.50   6.5pt C "22"
+   113.00   67.50  18.00x3.50   7.0pt C "Grenoble"
+   133.70   24.50  12.60x42.50 rect 0.00mm #f6dcc0 fill #f6dcc0
+   133.70   44.37  12.60x2.75   6.5pt C "22"
+          colour #333333 on -
+   131.00   21.00  18.00x3.50   6.5pt C "22"
+   131.00   67.50  18.00x3.50   7.0pt C "Valence"
+    56.00   75.50  21.85x4.23  10.0ptBR "North"
+    79.45   75.50  21.85x4.23  10.0ptBR "South"
+   102.90   75.50  21.85x4.23  10.0ptBR "(vide)"
+   126.35   75.50  21.85x4.23  10.0ptBR "Total"
+    15.80   80.73  38.60x4.23  10.0pt L "(vide)"
+    56.00   80.73  21.85x4.23  10.0pt R "3"
+    79.45   80.73  21.85x4.23  10.0pt R "8"
+   102.90   80.73  21.85x4.23  10.0pt R "11"
+   126.35   80.73  21.85x4.23  10.0ptBR "22"
+    15.80   85.97  38.60x4.23  10.0ptBL "Total"
+    56.00   85.97  21.85x4.23  10.0ptBR "3"
+    79.45   85.97  21.85x4.23  10.0ptBR "8"
+   102.90   85.97  21.85x4.23  10.0ptBR "11"
+   126.35   85.97  21.85x4.23  10.0ptBR "22"
+    15.00   75.00 134.00x15.70 rect 0.20mm #888888 fill none
+    15.00   80.23 134.00x0.00  line 0.20mm #888888
+    55.20   75.00   0.00x15.70 line 0.20mm #888888
+    15.00   85.47 134.00x0.00  line 0.20mm #888888
+   125.55   75.00   0.00x15.70 line 0.20mm #888888

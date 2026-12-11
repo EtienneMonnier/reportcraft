@@ -2,23 +2,29 @@
 //! each cell the total of its rows, totals on the right and at the bottom, a frame and rules.
 //! Cells keep their typed value, so a spreadsheet gets numbers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{AggregateFn, Align, Content, Element, LocaleStyle, MAX_CROSSTAB_COLUMNS, TextStyle};
 
-use crate::{Cell, Item, Pick, Shape, aggregate, format, row_of};
+use crate::{Cell, Item, Pick, Shape, aggregate, format, key, named, row_of};
 
 const MM_PER_PT: f64 = 25.4 / 72.0;
 /// Most lines a cross-tab draws, whatever its height.
 const MAX_LINES: usize = 500;
 
-/// The distinct values of column `c` over `rows`, ascending.
-fn keys(set: &RowSet, rows: &[usize], c: usize) -> Vec<Value> {
-    let mut v: Vec<Value> = rows.iter().map(|&r| set.value(row_of(set, r), c).clone()).collect();
-    v.sort_by(Value::sort_cmp);
-    v.dedup();
-    v
+/// The keys of the distinct values of column `c` over `rows`, in the values' ascending order,
+/// a blank one last (as spreadsheets list it).
+fn keys(set: &RowSet, rows: &[usize], c: usize) -> Vec<String> {
+    let mut v: Vec<&Value> = rows.iter().map(|&r| set.value(row_of(set, r), c)).collect();
+    v.sort_by(|a, b| a.sort_cmp(b));
+    let mut seen = HashSet::new();
+    let mut keys: Vec<String> = v.into_iter().map(key).filter(|k| seen.insert(k.clone())).collect();
+    if let Some(at) = keys.iter().position(String::is_empty) {
+        let blank = keys.remove(at);
+        keys.push(blank);
+    }
+    keys
 }
 
 /// The cross-tab of `el` in `area` (its box's top-left corner on the page, and its width).
@@ -29,11 +35,10 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
     let mut col_keys = keys(set, summary, cc);
     col_keys.truncate(MAX_CROSSTAB_COLUMNS);
     // The rows of each cell, line and column.
-    let index = |v: &Value| v.to_string();
     let mut cells: HashMap<(String, String), Vec<usize>> = HashMap::new();
     for &r in summary {
         let row = row_of(set, r);
-        cells.entry((index(set.value(row, rc)), index(set.value(row, cc)))).or_default().push(r);
+        cells.entry((key(set.value(row, rc)), key(set.value(row, cc)))).or_default().push(r);
     }
     let total_of = |members: &mut dyn Iterator<Item = usize>| {
         aggregate(*function, members.map(|r| set.value(row_of(set, r), vc)).collect::<Vec<_>>().into_iter())
@@ -73,9 +78,9 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
             x0 + first + i as f64 * col_w,
             0,
             col_w,
-            k.to_string(),
+            named(k, locale.blank).to_owned(),
             style(true, Align::Right),
-            (None, Some(Pick { field: columns.clone(), value: index(k) })),
+            (None, Some(Pick { field: columns.clone(), value: k.clone() })),
         );
     }
     if *totals {
@@ -84,15 +89,16 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
     // Body.
     for (line, rk) in row_keys.iter().take(shown).enumerate() {
         let line = line + 1;
-        text(x0, line, first, rk.to_string(), style(false, Align::Left), (None, Some(Pick { field: rows.clone(), value: index(rk) })));
+        let pick = Some(Pick { field: rows.clone(), value: rk.clone() });
+        text(x0, line, first, named(rk, locale.blank).to_owned(), style(false, Align::Left), (None, pick));
         for (i, ck) in col_keys.iter().enumerate() {
-            if let Some(members) = cells.get(&(index(rk), index(ck))) {
+            if let Some(members) = cells.get(&(rk.clone(), ck.clone())) {
                 let (t, st, cell) = number(total_of(&mut members.iter().copied()), false);
                 text(x0 + first + i as f64 * col_w, line, col_w, t, st, (cell, None));
             }
         }
         if *totals {
-            let mut all = col_keys.iter().filter_map(|ck| cells.get(&(index(rk), index(ck)))).flatten().copied();
+            let mut all = col_keys.iter().filter_map(|ck| cells.get(&(rk.clone(), ck.clone()))).flatten().copied();
             let (t, st, cell) = number(total_of(&mut all), true);
             text(x0 + first + col_keys.len() as f64 * col_w, line, col_w, t, st, (cell, None));
         }
@@ -107,7 +113,7 @@ pub(crate) fn draw(el: &Element, set: &RowSet, summary: &[usize], area: (f64, f6
     if *totals {
         text(x0, last, first, "Total".into(), style(true, Align::Left), (None, None));
         for (i, ck) in col_keys.iter().enumerate() {
-            let mut column = row_keys.iter().filter_map(|rk| cells.get(&(index(rk), index(ck)))).flatten().copied();
+            let mut column = row_keys.iter().filter_map(|rk| cells.get(&(rk.clone(), ck.clone()))).flatten().copied();
             let (t, st, cell) = number(total_of(&mut column), true);
             text(x0 + first + i as f64 * col_w, last, col_w, t, st, (cell, None));
         }
