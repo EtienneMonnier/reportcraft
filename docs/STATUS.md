@@ -170,7 +170,13 @@
   ascending order under a caption, each with a box ticked when the viewer's filters keep it; a click
   on one filters the report as a click on a chart does. Filters apply after named formulas and
   subreport results, so they may name those too; `reportcraft-cli render|print --filter FIELD=VALUE`
-  sets them from the command line.
+  sets them from the command line. `"display": "dropdown"` shows a slicer as one box with the
+  values kept ("All" without a filter, "Annecy +2" when they don't fit) and an arrow;
+  `"display": "range"` as the two bounds kept, over a track of the field's days (dates) or numbers
+  with the part kept in colour. A click on either in the preview opens a small window: the values
+  to tick, or two sliders and Clear. Range filters (`view.setFilter` with `from` and `to`, numbers
+  or dates compared by the day, either left open; `--range FIELD=FROM..TO` in the CLI) keep the
+  rows between both bounds; blanks are left out. The panel's "shown as" chooses the display.
 - Highlighting: a chart of the report header or footer whose category the viewer filters on keeps
   every category, over the rows the other filters keep, and fades those its filter leaves out (as
   Power BI highlights the visual a filter was picked from); the rest of the report stays filtered.
@@ -438,7 +444,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 410 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 37 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 415 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 38 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

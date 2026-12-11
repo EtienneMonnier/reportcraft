@@ -267,7 +267,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Filters in the preview: a click on a bar, a point, a pie wedge or a cross-tab heading filters the whole report on that category, Ctrl+click adds values; `view.setFilter` for the CLI and agents (#23)
     - [x] Slicers: an element listing a field's values over all the data, the kept ones ticked; filters applied after named formulas, `--filter` in the CLI (#23)
     - [x] DOCX: texts the line flow would push down (dashboards: tiles, slicers, legends side by side) placed as frames (`w:framePr`) (#23)
-    - [ ] Slicers as a drop-down or a date range
+    - [x] Slicers as a drop-down or a date range: a box of the values kept, or two bounds over a track (dates by the day, or numbers); range filters in `view.setFilter` and `--range` (#23)
     - [x] A dashboard page: one page fitted to its content, no paper size (#23)
       - [x] A width fitted to the content too, and a designer canvas that shows the page's size (#23)
     - [x] Highlighting: a report-level chart whose category is filtered shows every category, the left-out ones faded (#23)

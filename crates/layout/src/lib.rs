@@ -165,19 +165,95 @@ pub struct LineData {
     pub format: Option<reportcraft_model::Format>,
 }
 
-/// The rows a click on an item stands for: those whose `field` reads `value`.
+/// The rows a click on an item stands for: those whose `field` reads `value`. A slicer shown as a
+/// drop-down or a range offers its `choices` instead, which the designer opens on a click.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pick {
     pub field: String,
     pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Choices>,
+}
+
+/// What a drop-down or range slicer offers: the field's values over all the data, ascending
+/// (dates by the day for a range).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choices {
+    /// `true`: the rows between two of the values are kept (`Filter::range`); `false`: the values
+    /// are ticked one by one (`Filter::values`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub range: bool,
+    pub values: Vec<Choice>,
+}
+
+/// One value a slicer offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    /// What a filter keeps it by: a value of `Filter::values`, or a bound of its range.
+    pub key: String,
+    /// What it shows, in the slicer's format.
+    pub text: String,
 }
 
 /// A viewer's filter: the rows whose `field` reads one of `values` (as `Value::to_string` writes
-/// them, as `Pick::value` does).
+/// them, as `Pick::value` does), and lies within `range`. Either may be left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filter {
     pub field: String,
+    #[serde(default)]
     pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Range>,
+}
+
+/// The values a filter keeps between two bounds, both kept, either left open: a number is
+/// compared as a number, a date by its day (`2026-03-31` keeps the whole of that day).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Range {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+impl Range {
+    /// Whether `bound` can bound a range: a number or a date.
+    pub fn reads(bound: &str) -> bool {
+        number(bound).is_some() || day(bound).is_some()
+    }
+
+    /// Whether `v` lies within the range: a number between numbers, a text that reads as a date
+    /// between dates (by the day), else a text that reads as a number between numbers. A blank
+    /// value, or one a bound can't be compared with, is left out.
+    pub fn keeps(&self, v: &Value) -> bool {
+        let bounds = (self.from.as_deref(), self.to.as_deref());
+        match v {
+            Value::Int(_) | Value::Number(_) => v.as_f64().is_some_and(|n| within(n, bounds, number)),
+            Value::Text(t) => match (day(t), number(t)) {
+                (Some(d), _) => within(d, bounds, day),
+                (None, Some(n)) => within(n, bounds, number),
+                (None, None) => false,
+            },
+            Value::Null | Value::Bool(_) => false,
+        }
+    }
+}
+
+/// `text` as a finite number.
+fn number(text: &str) -> Option<f64> {
+    text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// The day of `text` read as a date.
+pub(crate) fn day(text: &str) -> Option<chrono::NaiveDate> {
+    format::parse_date(text).map(|d| d.date())
+}
+
+/// Whether `v` lies between the bounds that are set, each read by `read`: a bound that doesn't
+/// read leaves nothing within.
+fn within<T: PartialOrd>(v: T, (from, to): (Option<&str>, Option<&str>), read: fn(&str) -> Option<T>) -> bool {
+    let holds = |bound: Option<&str>, ok: fn(&T, &T) -> bool| bound.is_none_or(|b| read(b).is_some_and(|b| ok(&v, &b)));
+    holds(from, T::ge) && holds(to, T::le)
 }
 
 /// The rows of `rows` every filter keeps; filters on fields `rows` doesn't have are ignored.
@@ -188,8 +264,12 @@ pub fn filtered(rows: &RowSet, filters: &[Filter]) -> Option<RowSet> {
     if active.is_empty() {
         return None;
     }
-    let wanted = |f: &Filter, k: &str| f.values.iter().any(|v| if v.trim().is_empty() { k.is_empty() } else { v == k });
-    let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| wanted(f, &row.get(*c).map(key).unwrap_or_default()));
+    let wanted = |f: &Filter, v: &Value| {
+        let k = key(v);
+        (f.values.is_empty() || f.values.iter().any(|w| if w.trim().is_empty() { k.is_empty() } else { *w == k }))
+            && f.range.as_ref().is_none_or(|r| r.keeps(v))
+    };
+    let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| row.get(*c).is_some_and(|v| wanted(f, v)));
     Some(RowSet { columns: rows.columns.clone(), rows: rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
 }
 
@@ -3947,7 +4027,11 @@ mod tests {
     fn filters_narrow_the_totals_and_slicers_list_every_value_with_the_kept_ones_ticked() {
         let mut r = Report::new("t");
         r.formulas = vec![reportcraft_model::FormulaField { name: "size".into(), expression: r#"IF([amount] > 4, "big", "small")"#.into() }];
-        let slicer = |field: &str| Element { width_mm: 50.0, height_mm: 40.0, ..el(Content::Slicer { field: field.into(), label: None }) };
+        let slicer = |field: &str| Element {
+            width_mm: 50.0,
+            height_mm: 40.0,
+            ..el(Content::Slicer { field: field.into(), label: None, display: reportcraft_model::SlicerDisplay::List })
+        };
         let total = Element { y_mm: 45.0, ..el(Content::Aggregate { function: AggregateFn::Sum, field: "amount".into() }) };
         r.report_footer = Band { height_mm: 60.0, elements: vec![slicer("branch"), total], ..Band::default() };
         let view = |r: &Report, filters: &[Filter]| {
@@ -3958,7 +4042,8 @@ mod tests {
                 .flat_map(|p| p.items)
                 .collect::<Vec<_>>()
         };
-        let filter = |field: &str, values: &[&str]| Filter { field: field.into(), values: values.iter().map(|v| (*v).to_owned()).collect() };
+        let filter =
+            |field: &str, values: &[&str]| Filter { field: field.into(), values: values.iter().map(|v| (*v).to_owned()).collect(), range: None };
         let ticked = |items: &[Item]| -> Vec<String> {
             items
                 .iter()
@@ -3983,6 +4068,114 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn a_range_keeps_numbers_between_numbers_and_dates_by_the_day() {
+        let range = |from: Option<&str>, to: Option<&str>| Range { from: from.map(str::to_owned), to: to.map(str::to_owned) };
+        let text = |t: &str| Value::Text(t.into());
+        let r = range(Some("2.5"), Some("10"));
+        assert!(r.keeps(&Value::Int(10)) && r.keeps(&Value::Number(2.5)) && r.keeps(&text(" 7 ")));
+        assert!(!r.keeps(&Value::Int(11)) && !r.keeps(&Value::Number(2.49)) && !r.keeps(&Value::Null) && !r.keeps(&Value::Bool(true)));
+        // The last day is kept whole; a bound that isn't a date keeps no date.
+        let march = range(Some("2026-03-01"), Some("2026-03-31"));
+        assert!(march.keeps(&text("2026-03-31T23:59:00")) && march.keeps(&text("2026-03-01")) && !march.keeps(&text("2026-02-28 23:00")));
+        assert!(!march.keeps(&text("soon")) && !march.keeps(&text("")) && !march.keeps(&Value::Int(5)));
+        assert!(range(None, Some("2026-01-01")).keeps(&text("1999-12-31")) && range(Some("2026-01-01"), None).keeps(&text("2099-01-01")));
+        assert!(!range(Some("abc"), None).keeps(&Value::Int(5)));
+        assert!(Range::reads("2026-03-31") && Range::reads("-4.5") && !Range::reads("soon") && !Range::reads("NaN"));
+        // In a filter, with values or alone; the rows it keeps.
+        let kept = |filter: Filter| filtered(&rows(), &[filter]).map(|rs| rs.rows.len());
+        let f =
+            |values: &[&str], r: Option<Range>| Filter { field: "amount".into(), values: values.iter().map(|v| (*v).to_owned()).collect(), range: r };
+        assert_eq!(kept(f(&[], Some(range(Some("3"), None)))), Some(2));
+        assert_eq!(kept(f(&["10", "2.5"], Some(range(None, Some("5"))))), Some(1));
+        assert_eq!(kept(f(&[], None)), Some(3), "nothing asked: every row");
+    }
+
+    #[test]
+    fn a_slicer_shows_as_a_drop_down_or_a_range_and_opens_its_choices() {
+        use reportcraft_model::SlicerDisplay;
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |branch: Option<&str>, date: &str, amount: f64| {
+            vec![branch.map_or(Value::Null, |b| Value::Text(b.into())), Value::Text(date.into()), Value::Number(amount)]
+        };
+        let data = RowSet {
+            columns: vec![col("branch", FieldType::Text), col("date", FieldType::Text), col("amount", FieldType::Number)],
+            rows: vec![
+                row(Some("Paris"), "2026-01-10", 40.0),
+                row(Some("Lyon"), "2026-01-10T15:00:00", 10.0),
+                row(Some("Annecy"), "2026-03-01", 30.0),
+                row(None, "2026-05-31", 20.0),
+                row(Some("Lyon"), "later", 50.0),
+            ],
+        };
+        let slicer = |field: &str, display, width_mm| Element {
+            width_mm,
+            height_mm: 22.0,
+            ..el(Content::Slicer { field: field.into(), label: None, display })
+        };
+        let view = |element: Element, filters: &[Filter]| {
+            let mut r = Report::new("t");
+            r.report_footer = Band { height_mm: 22.0, elements: vec![element], ..Band::default() };
+            render_view(&r, &data, &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+                .unwrap()
+                .pages
+                .into_iter()
+                .flat_map(|p| p.items)
+                .collect::<Vec<_>>()
+        };
+        let keep = |field: &str, values: &[&str], range: Option<(&str, &str)>| Filter {
+            field: field.into(),
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+            range: range.map(|(a, b)| Range { from: Some(a.into()), to: Some(b.into()) }),
+        };
+        let texts = |items: &[Item]| items.iter().filter(|i| !i.text.is_empty()).map(|i| (i.text.clone(), i.style.bold)).collect::<Vec<_>>();
+        let choices = |items: &[Item]| items.first().and_then(|i| i.pick.clone()).and_then(|p| p.choices);
+        // A drop-down: "All", an arrow, and its whole frame offering every value, the blank last.
+        let all = view(slicer("branch", SlicerDisplay::Dropdown, 50.0), &[]);
+        assert_eq!(texts(&all), [("branch".to_owned(), false), ("All".to_owned(), false)]);
+        assert_eq!(all.iter().filter(|i| matches!(&i.shape, Some(Shape::Polygon { points, .. }) if points.len() == 3)).count(), 1);
+        let offered = choices(&all).unwrap();
+        assert!(!offered.range);
+        let keys: Vec<(&str, &str)> = offered.values.iter().map(|c| (c.key.as_str(), c.text.as_str())).collect();
+        assert_eq!(keys, [("Annecy", "Annecy"), ("Lyon", "Lyon"), ("Paris", "Paris"), ("", "(blank)")]);
+        assert!(all.iter().skip(1).all(|i| i.pick.is_none()), "only the frame picks");
+        // The values kept, in the slicer's order and bold; the first and how many more when they
+        // don't fit.
+        let two = view(slicer("branch", SlicerDisplay::Dropdown, 50.0), &[keep("branch", &["Paris", "Annecy"], None)]);
+        assert_eq!(texts(&two).last(), Some(&("Annecy, Paris".to_owned(), true)));
+        let narrow = view(slicer("branch", SlicerDisplay::Dropdown, 20.0), &[keep("branch", &["Paris", "Annecy", ""], None)]);
+        assert_eq!(texts(&narrow).last(), Some(&("Annecy +2".to_owned(), true)));
+        // A range over the days of the dates (the afternoon of January 10 is that day; "later"
+        // isn't a date): from the first to the last, the whole track kept.
+        let span = view(slicer("date", SlicerDisplay::Range, 60.0), &[]);
+        assert_eq!(texts(&span), [("date".to_owned(), false), ("2026-01-10".to_owned(), false), ("2026-05-31".to_owned(), false)]);
+        let offered = choices(&span).unwrap();
+        assert!(offered.range);
+        assert_eq!(offered.values.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["2026-01-10", "2026-03-01", "2026-05-31"]);
+        let bars = |items: &[Item]| {
+            items
+                .iter()
+                .filter(|i| matches!(&i.shape, Some(Shape::Rect { border_mm, .. }) if *border_mm == 0.0))
+                .map(|i| (i.x_mm, i.width_mm))
+                .collect::<Vec<_>>()
+        };
+        let [(track_x, track_w), kept_bar] = bars(&span)[..] else { panic!("{:?}", bars(&span)) };
+        assert_eq!(kept_bar, (track_x, track_w));
+        // A range kept: its bounds bold, the part kept from March 1 (50 of 141 days in) to the end.
+        let march = view(slicer("date", SlicerDisplay::Range, 60.0), &[keep("date", &[], Some(("2026-03-01", "2026-12-31")))]);
+        assert_eq!(texts(&march)[1..], [("2026-03-01".to_owned(), true), ("2026-12-31".to_owned(), true)]);
+        let [_, (x, w)] = bars(&march)[..] else { panic!("{:?}", bars(&march)) };
+        assert!((x - (track_x + track_w * 50.0 / 141.0)).abs() < 1e-9 && (x + w - (track_x + track_w)).abs() < 1e-9, "{x} {w}");
+        // Numbers in the element's format; a field with neither numbers nor dates offers nothing.
+        let money = Element {
+            format: Some(reportcraft_model::Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true }),
+            ..slicer("amount", SlicerDisplay::Range, 60.0)
+        };
+        assert_eq!(texts(&view(money, &[]))[1..], [("10\u{a0}€".to_owned(), false), ("50\u{a0}€".to_owned(), false)]);
+        let words = view(slicer("branch", SlicerDisplay::Range, 60.0), &[]);
+        assert!(choices(&words).is_none() && texts(&words)[1..] == [("–".to_owned(), false), ("–".to_owned(), false)], "{:?}", texts(&words));
     }
 
     #[test]
@@ -4041,7 +4234,7 @@ mod tests {
         let three = items.iter().find(|i| i.text == "3").unwrap();
         assert!(items.iter().any(|i| i.text == "16") && three.y_mm > points(&items)[0].y_mm, "{three:?}");
         // Highlighted by a filter on Lyon: the other branches' points fade.
-        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()], range: None }];
         let fills: Vec<String> = points(&items_of(chart(true, false), &lyon))
             .into_iter()
             .filter_map(|i| match i.shape {
@@ -4172,7 +4365,7 @@ mod tests {
         let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
         assert_eq!(frame.totals, [[Some(100.0), Some(60.0)], [None, Some(120.0)], [Some(140.0), None]]);
         // Highlighted by a filter on Lyon: every point drawn, the other branches' faded.
-        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()], range: None }];
         let fills: Vec<String> = dots(&footer_items(scatter(Some("kind"), true), &amounts_and_days(), &lyon)).into_iter().map(|d| d.1).collect();
         assert!(fills.len() == 4 && fills[0] == sale && fills[1] == rent && fills[2] != rent && fills[3] != sale, "{fills:?}");
     }
@@ -4262,7 +4455,7 @@ mod tests {
         let mut r = Report::new("t");
         r.formulas = vec![reportcraft_model::FormulaField { name: "double".into(), expression: "[amount] * 2".into() }];
         r.report_footer = Band { height_mm: 45.0, elements: vec![chart], ..Band::default() };
-        let filters = [Filter { field: "kind".into(), values: vec!["Sale".into()] }];
+        let filters = [Filter { field: "kind".into(), values: vec!["Sale".into()], range: None }];
         let doc = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &filters).unwrap();
         let items: Vec<Item> = doc.pages.into_iter().flat_map(|p| p.items).collect();
         let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
@@ -4302,7 +4495,12 @@ mod tests {
                 row(text("  "), text("Rent"), 1.0),
             ],
         };
-        let slicer = Element { y_mm: 45.0, width_mm: 40.0, height_mm: 30.0, ..el(Content::Slicer { field: "branch".into(), label: None }) };
+        let slicer = Element {
+            y_mm: 45.0,
+            width_mm: 40.0,
+            height_mm: 30.0,
+            ..el(Content::Slicer { field: "branch".into(), label: None, display: reportcraft_model::SlicerDisplay::List })
+        };
         let crosstab = Element {
             x_mm: 45.0,
             y_mm: 45.0,
@@ -4352,7 +4550,7 @@ mod tests {
             .collect();
         assert_eq!(lines, ["Lyon", "Paris", "(blank)", "Lyon", "Paris", "(blank)"]);
         // A click on "(blank)" keeps the null, empty and spaces-only rows, and ticks the blank line.
-        let blank = [Filter { field: "branch".into(), values: vec![String::new()] }];
+        let blank = [Filter { field: "branch".into(), values: vec![String::new()], range: None }];
         let rows_kept = filtered(&set, &blank).map(|s| s.rows.len());
         assert_eq!(rows_kept, Some(3));
         let kept = view(&r, &blank);
@@ -4576,7 +4774,7 @@ mod tests {
         use reportcraft_model::ChartKind;
         let mut r = Report::new("t");
         r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Bar, false)], ..Band::default() };
-        let rents = [Filter { field: "kind".into(), values: vec!["Rent".into()] }];
+        let rents = [Filter { field: "kind".into(), values: vec!["Rent".into()], range: None }];
         let items: Vec<Item> = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &rents)
             .unwrap()
             .pages
@@ -4590,7 +4788,7 @@ mod tests {
         assert!(fills[0] != sale && fills[1] == rent, "{fills:?}");
         assert_eq!(fills[2..].iter().map(|f| f == &rent || f == &sale).collect::<Vec<_>>(), [false, true, true, false], "{fills:?}");
         // With a filter on the branch too, both fade: Lyon's rental is the only part kept.
-        let both = [rents[0].clone(), Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let both = [rents[0].clone(), Filter { field: "branch".into(), values: vec!["Lyon".into()], range: None }];
         let items: Vec<Item> = render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, &both)
             .unwrap()
             .pages
@@ -4626,7 +4824,7 @@ mod tests {
         };
         let mut r = Report::new("t");
         r.report_footer = Band { height_mm: 45.0, elements: vec![chart(ChartKind::Bar)], ..Band::default() };
-        let paris = [Filter { field: "branch".into(), values: vec!["Paris".into()] }];
+        let paris = [Filter { field: "branch".into(), values: vec!["Paris".into()], range: None }];
         let view = |r: &Report, filters: &[Filter]| {
             render_view(r, &rows(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
                 .unwrap()
@@ -4653,7 +4851,7 @@ mod tests {
         let pie = view(&r, &paris);
         assert!(fill(&pie, "Lyon").is_some_and(|f| f != chart::PALETTE[0]), "{:?}", fill(&pie, "Lyon"));
         // A filter on another field narrows the chart's rows as before, nothing faded.
-        let small = [Filter { field: "amount".into(), values: vec!["10".into(), "5".into()] }];
+        let small = [Filter { field: "amount".into(), values: vec!["10".into(), "5".into()], range: None }];
         r.report_footer.elements = vec![chart(ChartKind::Bar)];
         let narrowed = view(&r, &small);
         assert!(texts_of(&narrowed).contains(&"10") && !texts_of(&narrowed).contains(&"12.5"));

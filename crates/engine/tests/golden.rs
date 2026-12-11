@@ -44,6 +44,14 @@ fn snapshot(doc: &Document) -> String {
                     }
                 };
                 let _ = writeln!(out, "  {:>7.2} {:>7.2} {:>6.2}x{:<5.2} {what}", it.x_mm, it.y_mm, it.width_mm, it.height_mm);
+                // What a drop-down or range slicer offers when clicked.
+                if let Some(choices) = it.pick.as_ref().and_then(|p| p.choices.as_ref()) {
+                    let keys: Vec<String> = choices.values.iter().map(|c| format!("{:?}={:?}", c.key, c.text)).collect();
+                    let shown =
+                        if keys.len() > 6 { format!("{} … {}", keys[..3].join(", "), keys[keys.len() - 2..].join(", ")) } else { keys.join(", ") };
+                    let what = if choices.range { "a range over" } else { "the values" };
+                    let _ = writeln!(out, "          offers {what} ({}): {shown}", keys.len());
+                }
                 continue;
             }
             let align = match it.style.align {
@@ -2186,7 +2194,13 @@ fn filtered_dashboard() {
     r.report_header = Band {
         height_mm: 62.0,
         elements: vec![
-            block(0.0, 1.0, 40.0, 40.0, Content::Slicer { field: "branch".into(), label: Some("Branches".into()) }),
+            block(
+                0.0,
+                1.0,
+                40.0,
+                40.0,
+                Content::Slicer { field: "branch".into(), label: Some("Branches".into()), display: reportcraft_model::SlicerDisplay::List },
+            ),
             block(
                 44.0,
                 1.0,
@@ -2219,7 +2233,7 @@ fn filtered_dashboard() {
         ],
         ..Band::default()
     };
-    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into(), "Valence".into()] }];
+    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into(), "Valence".into()], range: None }];
     let doc = reportcraft_layout::render_view(
         &r,
         &rentals(24),
@@ -2250,7 +2264,7 @@ fn blank_values() {
     r.report_header = Band {
         height_mm: 92.0,
         elements: vec![
-            block(0.0, 1.0, 40.0, 40.0, Content::Slicer { field: "branch".into(), label: None }),
+            block(0.0, 1.0, 40.0, 40.0, Content::Slicer { field: "branch".into(), label: None, display: reportcraft_model::SlicerDisplay::List }),
             block(
                 44.0,
                 1.0,
@@ -2290,7 +2304,7 @@ fn blank_values() {
     }
     rows.rows[7][g] = Value::Null;
     rows.rows[10][g] = Value::Null;
-    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec![String::new()] }];
+    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec![String::new()], range: None }];
     let doc = reportcraft_layout::render_view(
         &r,
         &rows,
@@ -2302,6 +2316,100 @@ fn blank_values() {
     )
     .unwrap();
     check_doc("blank_values", &doc);
+}
+
+/// Slicers shown as drop-downs and ranges (R5.1), in French, over rentals filtered on two
+/// branches and a range of dates: the values kept ("Annecy, Lyon", "Annecy +1" when narrow), "Tout"
+/// without a filter, the range kept over the track of the days, and the amounts' whole span.
+#[test]
+fn slicer_display() {
+    use reportcraft_model::SlicerDisplay;
+    let col = |name: &str, t| Column { name: name.into(), field_type: t };
+    // A rental every 8 days from January 3rd, 2026, in three branches and one left blank.
+    let rows = RowSet {
+        columns: vec![
+            col("date", FieldType::Text),
+            col("branch", FieldType::Text),
+            col("days", FieldType::Integer),
+            col("amount", FieldType::Number),
+        ],
+        rows: (0..41_i64)
+            .map(|i| {
+                let date = chrono::NaiveDate::from_ymd_opt(2026, 1, 3).and_then(|d| d.checked_add_days(chrono::Days::new(i as u64 * 8)));
+                let branch = ["Lyon", "Annecy", "Grenoble", ""]
+                    .get(i as usize % 4)
+                    .map_or(Value::Null, |b| if b.is_empty() { Value::Null } else { Value::Text((*b).into()) });
+                let days = i * 5 % 9 + 1;
+                vec![
+                    Value::Text(date.map(|d| d.to_string()).unwrap_or_default()),
+                    branch,
+                    Value::Int(days),
+                    Value::Number(days as f64 * 40.0 + (i % 3) as f64 * 15.0),
+                ]
+            })
+            .collect(),
+    };
+    let euros = || Some(Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true });
+    let block = |(x, y, w, h): (f64, f64, f64, f64), content: Content, format: Option<Format>| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        style: TextStyle::default(),
+        content,
+        format,
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let slicer = |field: &str, label: &str, display| Content::Slicer { field: field.into(), label: Some(label.into()), display };
+    let mut r = Report::new("Slicer display");
+    r.locale = "fr".into();
+    r.report_header = Band {
+        height_mm: 40.0,
+        elements: vec![
+            block((0.0, 0.0, 50.0, 14.0), slicer("branch", "Agence", SlicerDisplay::Dropdown), None),
+            block((55.0, 0.0, 24.0, 14.0), slicer("branch", "Agence", SlicerDisplay::Dropdown), None),
+            block((84.0, 0.0, 50.0, 14.0), slicer("days", "Jours", SlicerDisplay::Dropdown), None),
+            block((0.0, 18.0, 62.0, 20.0), slicer("date", "Période", SlicerDisplay::Range), None),
+            block((67.0, 18.0, 62.0, 20.0), slicer("amount", "Montant", SlicerDisplay::Range), euros()),
+            block(
+                (134.0, 18.0, 40.0, 20.0),
+                Content::Kpi {
+                    value: "amount".into(),
+                    function: AggregateFn::Sum,
+                    label: Some("CA".into()),
+                    target: None,
+                    lower_is_better: false,
+                    trend: None,
+                },
+                euros(),
+            ),
+        ],
+        ..Band::default()
+    };
+    let filters = [
+        reportcraft_layout::Filter { field: "branch".into(), values: vec!["Lyon".into(), "Annecy".into()], range: None },
+        reportcraft_layout::Filter {
+            field: "date".into(),
+            values: Vec::new(),
+            range: Some(reportcraft_layout::Range { from: Some("2026-03-01".into()), to: Some("2026-06-30".into()) }),
+        },
+    ];
+    let doc = reportcraft_layout::render_view(
+        &r,
+        &rows,
+        &reportcraft_layout::Datasets::new(),
+        &Params::new(),
+        &reportcraft_core::Cancel::default(),
+        &reportcraft_layout::NoPictureFiles,
+        &filters,
+    )
+    .unwrap();
+    check_doc("slicer_display", &doc);
 }
 
 /// A dashboard on a page fitted to its content (R5.1): A4 landscape wide, as tall as its title,

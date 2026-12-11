@@ -9,6 +9,7 @@
 #[macro_use]
 mod i18n;
 mod canvas;
+mod chooser;
 mod forms;
 mod pictures;
 mod preview;
@@ -110,6 +111,8 @@ pub struct Designer {
     export_skip_labels: u32,
     print: Option<forms::Print>,
     connections: Option<forms::Connections>,
+    /// The choices of a drop-down or range slicer clicked in the preview, while they are open.
+    chooser: Option<chooser::Chooser>,
 }
 
 /// What the properties panel edits.
@@ -141,6 +144,7 @@ impl Designer {
             export_skip_labels: 0,
             print: None,
             connections: None,
+            chooser: None,
         }
     }
 
@@ -453,6 +457,28 @@ impl Designer {
         self.run("view.setFilter", json!({"field": pick.field, "values": values}));
     }
 
+    /// A click in the preview: a drop-down or range slicer opens its choices, anything else
+    /// filters on what it stands for (`toggle_filter`).
+    pub(crate) fn picked(&mut self, pick: reportcraft_layout::Pick, add: bool, at: Option<egui::Pos2>) {
+        match pick.choices {
+            Some(choices) => self.chooser = Some(chooser::Chooser { field: pick.field, choices, at, span: None }),
+            None => self.toggle_filter(&pick, add),
+        }
+    }
+
+    /// The open slicer's choices; a change filters the report.
+    fn chooser_window(&mut self, ui: &mut egui::Ui) {
+        let Some(open) = self.chooser.as_mut() else { return };
+        let current = self.session.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&open.field));
+        let (set, still_open) = chooser::window(ui.ctx(), open, current);
+        if let Some(params) = set {
+            self.run("view.setFilter", params);
+        }
+        if !still_open {
+            self.chooser = None;
+        }
+    }
+
     /// The viewer's filters above the preview: each with a button that removes it, and one that
     /// clears them all.
     fn filter_bar(&mut self, ui: &mut egui::Ui) {
@@ -464,7 +490,7 @@ impl Designer {
         ui.horizontal_wrapped(|ui| {
             ui.label(tl!("Filtered:"));
             for f in &self.session.filters {
-                if ui.button(format!("{} = {}  ×", f.field, f.values.join(", "))).on_hover_text(tl!("Remove")).clicked() {
+                if ui.button(format!("{} = {}  ×", f.field, chooser::filter_text(f))).on_hover_text(tl!("Remove")).clicked() {
                     remove = Some(f.field.clone());
                 }
             }
@@ -521,7 +547,8 @@ impl Designer {
             }
         });
         if let Some((pick, add)) = picked {
-            self.toggle_filter(&pick, add);
+            let at = ui.ctx().pointer_latest_pos();
+            self.picked(pick, add, at);
         }
         egui::Panel::bottom("properties").resizable(true).default_size(190.0).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.properties(ui));
@@ -557,6 +584,7 @@ impl Designer {
         self.structure_window(ui);
         self.print_window(ui);
         self.connections_window(ui);
+        self.chooser_window(ui);
     }
 
     /// The size of a page fitted to its content, as the preview laid it out (`page 297 × 187 mm`).

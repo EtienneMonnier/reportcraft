@@ -667,11 +667,15 @@ pub enum Content {
     /// ascending order under its caption (`label`, else the field's name), each with a box ticked
     /// when the viewer's filters keep it. A click on a value in the designer's preview filters the
     /// report on it, as a click on a chart's bar does. Values that don't fit the element's height
-    /// are left out, with a last line saying how many.
+    /// are left out, with a last line saying how many. Shown as a drop-down, it is one box with
+    /// the values kept; as a range, the two values the filter keeps the rows between (numbers, or
+    /// dates by the day) over a track of all of them; a click on either opens its choices.
     Slicer {
         field: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        #[serde(default, skip_serializing_if = "SlicerDisplay::is_list")]
+        display: SlicerDisplay,
     },
     /// A cross-tab of the rows the band summarises: one row per value of `rows`, one column per
     /// value of `columns` (both in ascending order), each cell `value` totalled by `function`,
@@ -778,6 +782,26 @@ pub struct Trend {
     pub date: String,
     #[serde(default)]
     pub period: Period,
+}
+
+/// How a slicer shows its values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlicerDisplay {
+    /// One line per value, each with a tick box.
+    #[default]
+    List,
+    /// One box with the values kept ("All" without a filter), the others offered on a click.
+    Dropdown,
+    /// The lowest and highest value kept, over a track of the field's values (numbers, or dates
+    /// by the day): the filter keeps the rows between them.
+    Range,
+}
+
+impl SlicerDisplay {
+    fn is_list(&self) -> bool {
+        *self == SlicerDisplay::List
+    }
 }
 
 /// A stretch of the calendar a trend totals: weeks start on Monday (ISO weeks).
@@ -1344,6 +1368,13 @@ fn check_trend(at: &str, trend: &Trend, columns: Option<&[Column]>) -> Option<Di
     }
 }
 
+/// A range slicer over a field of yes/no values has nothing to keep between.
+fn check_range(at: &str, field: &str, display: SlicerDisplay, columns: Option<&[Column]>) -> Option<Diagnostic> {
+    let column = columns?.iter().find(|c| c.name.eq_ignore_ascii_case(field))?;
+    (display == SlicerDisplay::Range && column.field_type == FieldType::Bool)
+        .then(|| Diagnostic::warning(at, format!("`{field}` holds yes/no values: a range needs numbers or dates (show it as a list)")))
+}
+
 fn check_kpi_value(at: &str, value: &String, function: AggregateFn, columns: Option<&[Column]>, no_rows: bool) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = check_chart(at, &[value], columns, no_rows).into_iter().take(1).collect();
     let column = columns.and_then(|cols| cols.iter().find(|c| c.name.eq_ignore_ascii_case(value)));
@@ -1512,7 +1543,10 @@ impl Report {
                         out.extend(self.check_kpi(&at, (value, *function, target.as_ref()), columns, no_rows));
                         out.extend(trend.as_ref().and_then(|t| check_trend(&at, t, columns)));
                     }
-                    Content::Slicer { field, .. } => out.extend(check_chart(&at, &[field], columns, false)),
+                    Content::Slicer { field, display, .. } => {
+                        out.extend(check_chart(&at, &[field], columns, false));
+                        out.extend(check_range(&at, field, *display, columns));
+                    }
                     Content::Crosstab { rows, columns: across, value, .. } => {
                         out.extend(check_chart(&at, &[rows, across], columns, no_rows));
                         out.extend(check_chart(&at, &[value], columns, false));
@@ -2732,7 +2766,7 @@ mod tests {
     fn slicers_read_check_and_validate() {
         let json = r#"{"kind": "slicer", "field": "branch"}"#;
         let content: Content = serde_json::from_str(json).unwrap();
-        assert_eq!(content, Content::Slicer { field: "branch".into(), label: None });
+        assert_eq!(content, Content::Slicer { field: "branch".into(), label: None, display: SlicerDisplay::List });
         assert_eq!(serde_json::to_value(&content).unwrap(), serde_json::json!({"kind": "slicer", "field": "branch"}));
         let columns = [Column { name: "branch".into(), field_type: FieldType::Text }];
         let mut r = Report::new("t");
@@ -2753,15 +2787,30 @@ mod tests {
         };
         r.report_header = Band { height_mm: 30.0, ..Band::default() };
         r.page_header = Band { height_mm: 30.0, ..Band::default() };
-        r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: None })];
+        r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: None, display: SlicerDisplay::List })];
         assert!(r.check(Some(&columns)).is_empty());
         // In the page header too (it lists all the data, not the rows of the page).
         r.page_header.elements = r.report_header.elements.clone();
         assert!(r.check(Some(&columns)).is_empty());
-        r.report_header.elements = vec![el(Content::Slicer { field: "brnch".into(), label: None })];
+        r.report_header.elements = vec![el(Content::Slicer { field: "brnch".into(), label: None, display: SlicerDisplay::List })];
         assert!(r.check(Some(&columns)).iter().any(|d| d.severity == Severity::Error && d.message.contains("brnch")));
-        r.report_header.elements = vec![el(Content::Slicer { field: "branch".into(), label: Some("x".repeat(MAX_KPI_LABEL + 1)) })];
+        r.report_header.elements =
+            vec![el(Content::Slicer { field: "branch".into(), label: Some("x".repeat(MAX_KPI_LABEL + 1)), display: SlicerDisplay::List })];
         assert!(r.validate().unwrap_err().to_string().contains("caption"));
+        // Shown as a drop-down or a range; a range over yes/no values is a mistake.
+        let range: Content = serde_json::from_str(r#"{"kind": "slicer", "field": "paid", "display": "range"}"#).unwrap();
+        assert_eq!(range, Content::Slicer { field: "paid".into(), label: None, display: SlicerDisplay::Range });
+        assert_eq!(serde_json::to_value(&range).unwrap()["display"], "range");
+        assert!(serde_json::from_str::<Content>(r#"{"kind": "slicer", "field": "paid", "display": "tiles"}"#).is_err());
+        let columns = [Column { name: "paid".into(), field_type: FieldType::Bool }, Column { name: "day".into(), field_type: FieldType::Text }];
+        r.page_header.elements.clear();
+        r.report_header.elements = vec![el(range)];
+        let found = r.check(Some(&columns));
+        assert!(found.len() == 1 && found[0].severity == Severity::Warning && found[0].message.contains("yes/no"), "{found:?}");
+        r.report_header.elements = vec![el(Content::Slicer { field: "paid".into(), label: None, display: SlicerDisplay::Dropdown })];
+        assert!(r.check(Some(&columns)).is_empty());
+        r.report_header.elements = vec![el(Content::Slicer { field: "day".into(), label: None, display: SlicerDisplay::Range })];
+        assert!(r.check(Some(&columns)).is_empty());
     }
 }
 

@@ -213,7 +213,7 @@ fn names(items: &mut Vec<Item>, (dots, at): (&[Dot<'_>], &[(f64, f64)]), style: 
         };
         if let Some(&(left, top, align)) = sides.iter().find(free) {
             let mut name = text((left, top, tw, line_h), (SCALE_PT, align, false), shown.to_owned());
-            name.pick = Some(Pick { field: style.field.to_owned(), value: d.category.to_owned() });
+            name.pick = Some(Pick { field: style.field.to_owned(), value: d.category.to_owned(), choices: None });
             items.push(name);
         }
     }

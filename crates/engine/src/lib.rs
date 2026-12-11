@@ -668,6 +668,26 @@ mod tests {
     }
 
     #[test]
+    fn a_range_filter_keeps_the_rows_between_its_bounds() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        let mut rows = |p: Json| s.execute("view.setFilter", &p).map(|state| (state["rows"].clone(), state["filters"].clone()));
+        // Days 3 to 7, both kept: 3, 4, 5 and 7; numbers may be given as numbers.
+        let (n, filters) = rows(json!({"field": "days", "from": "3", "to": 7})).unwrap();
+        assert_eq!(n, json!(4));
+        assert_eq!(filters, json!([{"field": "days", "values": [], "range": {"from": "3", "to": "7"}}]));
+        // Open at one end; with values too (both must hold).
+        assert_eq!(rows(json!({"field": "amount", "from": "400"})).unwrap().0, json!(2), "3 to 7 days, and 400 or more");
+        assert_eq!(rows(json!({"field": "days", "values": ["3", "12"], "to": "9"})).unwrap().0, json!(1), "3 days, at 690.50");
+        // Bounds are numbers or dates; neither values nor bounds removes the field's filter.
+        for bad in [json!({"field": "days", "from": "soon"}), json!({"field": "days", "to": true}), json!({"field": "days", "values": "3"})] {
+            assert!(rows(bad.clone()).is_err(), "{bad}");
+        }
+        assert_eq!(rows(json!({"field": "days", "from": " ", "to": null})).unwrap().0, json!(4), "the amount filter alone");
+        assert_eq!(rows(json!({"field": "days", "from": "2026-01-01"})).unwrap().0, json!(0), "no day of rent is a date");
+    }
+
+    #[test]
     fn renders_the_detail_rows_as_csv() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

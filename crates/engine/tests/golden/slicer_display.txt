@@ -1,0 +1,51 @@
+document "Slicer display" 210.00x297.00mm, 1 page(s)
+page 1 (38 items)
+    15.00   15.00  50.00x14.00 rect 0.30mm #d0d4da fill none
+          offers the values (4): "Annecy"="Annecy", "Grenoble"="Grenoble", "Lyon"="Lyon", ""="(vide)"
+    17.00   17.00  46.00x3.81   9.0pt L "Agence"
+          colour #555b66 on -
+    17.00   21.31  46.00x5.69  rect 0.30mm #7a808a fill none
+    18.00   22.04  40.04x4.23  10.0ptBL "Annecy, Lyon"
+    59.04   23.41   2.96x1.48  polygon 3 corners from 59.04,23.41 fill #7a808a
+    70.00   15.00  24.00x14.00 rect 0.30mm #d0d4da fill none
+          offers the values (4): "Annecy"="Annecy", "Grenoble"="Grenoble", "Lyon"="Lyon", ""="(vide)"
+    72.00   17.00  20.00x3.81   9.0pt L "Agence"
+          colour #555b66 on -
+    72.00   21.31  20.00x5.69  rect 0.30mm #7a808a fill none
+    73.00   22.04  14.04x4.23  10.0ptBL "Annecy +1"
+    88.04   23.41   2.96x1.48  polygon 3 corners from 88.04,23.41 fill #7a808a
+    99.00   15.00  50.00x14.00 rect 0.30mm #d0d4da fill none
+          offers the values (9): "1"="1", "2"="2", "3"="3" … "8"="8", "9"="9"
+   101.00   17.00  46.00x3.81   9.0pt L "Jours"
+          colour #555b66 on -
+   101.00   21.31  46.00x5.69  rect 0.30mm #7a808a fill none
+   102.00   22.04  40.04x4.23  10.0pt L "Tout"
+   143.04   23.41   2.96x1.48  polygon 3 corners from 143.04,23.41 fill #7a808a
+    15.00   33.00  62.00x20.00 rect 0.30mm #d0d4da fill none
+          offers a range over (41): "2026-01-03"="03/01/2026", "2026-01-11"="11/01/2026", "2026-01-19"="19/01/2026" … "2026-11-11"="11/11/2026", "2026-11-19"="19/11/2026"
+    17.00   35.00  58.00x3.81   9.0pt L "Période"
+          colour #555b66 on -
+    17.00   39.31  28.00x6.23  rect 0.30mm #7a808a fill none
+    18.00   40.31  26.00x4.23  10.0ptBL "01/03/2026"
+    47.00   39.31  28.00x6.23  rect 0.30mm #7a808a fill none
+    48.00   40.31  26.00x4.23  10.0ptBL "30/06/2026"
+    18.20   47.34  55.60x0.80  rect 0.00mm #d9d9d9 fill #d9d9d9
+    28.10   47.34  21.02x0.80  rect 0.00mm #3a6ea5 fill #3a6ea5
+    26.90   46.54   2.40x2.40  polygon 16 corners from 29.30,47.74 fill #3a6ea5
+    47.93   46.54   2.40x2.40  polygon 16 corners from 50.33,47.74 fill #3a6ea5
+    82.00   33.00  62.00x20.00 rect 0.30mm #d0d4da fill none
+          offers a range over (9): "40"="40\u{a0}€", "110"="110\u{a0}€", "135"="135\u{a0}€" … "350"="350\u{a0}€", "375"="375\u{a0}€"
+    84.00   35.00  58.00x3.81   9.0pt L "Montant"
+          colour #555b66 on -
+    84.00   39.31  28.00x6.23  rect 0.30mm #7a808a fill none
+    85.00   40.31  26.00x4.23  10.0pt L "40\u{a0}€"
+   114.00   39.31  28.00x6.23  rect 0.30mm #7a808a fill none
+   115.00   40.31  26.00x4.23  10.0pt L "375\u{a0}€"
+    85.20   47.34  55.60x0.80  rect 0.00mm #d9d9d9 fill #d9d9d9
+    85.20   47.34  55.60x0.80  rect 0.00mm #3a6ea5 fill #3a6ea5
+    84.00   46.54   2.40x2.40  polygon 16 corners from 86.40,47.74 fill #3a6ea5
+   139.60   46.54   2.40x2.40  polygon 16 corners from 142.00,47.74 fill #3a6ea5
+   149.00   33.00  40.00x20.00 rect 0.30mm #d0d4da fill none
+   151.00   35.00  36.00x3.81   9.0pt L "CA"
+          colour #555b66 on -
+   151.00   38.81  36.00x10.76 25.4ptBL "1\u{202f}680\u{a0}€"

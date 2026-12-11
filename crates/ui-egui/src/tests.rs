@@ -868,6 +868,57 @@ fn a_kpi_trend_is_a_date_field_and_a_period_from_the_panel() {
 }
 
 #[test]
+fn a_drop_down_or_range_slicer_opens_its_choices_and_they_filter() {
+    use reportcraft_layout::{Choice, Pick};
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let slicer = |display: &str| serde_json::json!({"x_mm": 0, "y_mm": 0, "width_mm": 60, "height_mm": 20, "content": {"kind": "slicer", "field": "days", "display": display}});
+    d.run("report.addElement", serde_json::json!({"band": "report_header", "element": slicer("dropdown")}));
+    let doc = d.preview().cloned().unwrap_or_else(|e| panic!("no preview: {e}"));
+    let items: Vec<reportcraft_layout::Item> = doc.pages.iter().flat_map(|p| p.items.clone()).collect();
+    // A click anywhere on it picks its choices, and opens them rather than filtering.
+    let Some(frame) = items.iter().find(|i| i.pick.as_ref().is_some_and(|p| p.choices.is_some())) else { panic!("no choices: {items:?}") };
+    let inside = egui::pos2((frame.x_mm + 3.0) as f32, (frame.y_mm + frame.height_mm - 2.0) as f32);
+    let Some(pick) = crate::preview::pick_at(&items, egui::Pos2::ZERO, inside, 1.0).cloned() else { panic!("nothing picked") };
+    let offered: Vec<String> = pick.choices.iter().flat_map(|c| c.values.iter().map(|v| v.key.clone())).collect();
+    assert_eq!(offered, ["2", "3", "4", "5", "7", "9", "12"]);
+    d.picked(pick.clone(), false, Some(egui::pos2(300.0, 200.0)));
+    assert!(d.session().filters.is_empty() && d.chooser.is_some());
+    let painted = painted_texts(&mut d);
+    assert!(["days", "All", "12"].iter().all(|t| painted.iter().any(|p| p == t)), "{painted:?}");
+    // What the window's tick boxes and sliders send.
+    d.run("view.setFilter", serde_json::json!({"field": "days", "values": ["3", "4"]}));
+    assert_eq!(crate::chooser::filter_text(&d.session().filters[0]), "3, 4");
+    d.chooser = None;
+    // A range: its sliders sit on the bounds the filter keeps; the whole span is no filter.
+    let choices: Vec<Choice> = offered.iter().map(|k| Choice { key: k.clone(), text: k.clone() }).collect();
+    let range = |from: &str, to: &str| reportcraft_engine::ViewFilter {
+        field: "days".into(),
+        values: Vec::new(),
+        range: Some(reportcraft_layout::Range { from: Some(from.into()), to: Some(to.into()) }),
+    };
+    assert_eq!(crate::chooser::span(&choices, None), (0, 6));
+    assert_eq!(crate::chooser::span(&choices, Some(&range("4", "10"))), (2, 5), "4 to 9");
+    assert_eq!(crate::chooser::span(&choices, Some(&range("13", "20"))), (6, 6));
+    assert_eq!(crate::chooser::span_filter("days", &choices, (5, 1)), serde_json::json!({"field": "days", "from": "3", "to": "9"}));
+    assert_eq!(crate::chooser::span_filter("days", &choices, (0, 6)), serde_json::json!({"field": "days"}));
+    assert_eq!(crate::chooser::filter_text(&range("4", "10")), "4 – 10");
+    // A range slicer opens two sliders, named by its values.
+    d.run("report.setElement", serde_json::json!({"band": "report_header", "index": 0, "element": slicer("range")}));
+    let doc = d.preview().cloned().unwrap_or_else(|e| panic!("no preview: {e}"));
+    let pick: Option<Pick> =
+        doc.pages.iter().flat_map(|p| &p.items).find_map(|i| i.pick.clone().filter(|p| p.choices.as_ref().is_some_and(|c| c.range)));
+    let Some(pick) = pick else { panic!("no range choices") };
+    d.picked(pick, false, None);
+    let painted = painted_texts(&mut d);
+    assert!(["from", "to", "Clear"].iter().all(|t| painted.iter().any(|p| p == t)), "{painted:?}");
+    // A pick without choices still filters at once.
+    d.chooser = None;
+    d.picked(Pick { field: "branch".into(), value: "Lyon".into(), choices: None }, false, None);
+    assert!(d.chooser.is_none() && d.session().filters.iter().any(|f| f.field == "branch"));
+}
+
+#[test]
 fn clicking_a_chart_category_filters_the_preview() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");
@@ -888,7 +939,7 @@ fn clicking_a_chart_category_filters_the_preview() {
     // A click filters on it, the preview shows its rows only, and the report doesn't change.
     let history = d.session().history();
     d.toggle_filter(&pick, false);
-    assert_eq!(d.session().filters, [reportcraft_engine::ViewFilter { field: "branch".into(), values: vec!["Grenoble".into()] }]);
+    assert_eq!(d.session().filters, [reportcraft_engine::ViewFilter { field: "branch".into(), values: vec!["Grenoble".into()], range: None }]);
     assert_eq!(d.session().history(), history);
     d.refresh_preview();
     let shown: Vec<reportcraft_layout::Item> = d.preview.document.iter().flat_map(|doc| doc.pages.iter().flat_map(|p| p.items.clone())).collect();
@@ -905,7 +956,7 @@ fn clicking_a_chart_category_filters_the_preview() {
     let (Some(grenoble), Some(lyon)) = (bar("Grenoble"), bar("Lyon")) else { panic!("bars missing: {texts:?}") };
     assert_ne!(grenoble, lyon, "Lyon faded, Grenoble not");
     // Ctrl adds another value; a click on the only value kept removes the filter.
-    let lyon = reportcraft_layout::Pick { field: "branch".into(), value: "Lyon".into() };
+    let lyon = reportcraft_layout::Pick { field: "branch".into(), value: "Lyon".into(), choices: None };
     d.toggle_filter(&lyon, true);
     assert_eq!(d.session().filters[0].values, ["Grenoble", "Lyon"]);
     d.toggle_filter(&pick, true);
@@ -961,7 +1012,7 @@ fn a_pie_wedge_is_picked_by_its_shape_not_its_box() {
         text: String::new(),
         shape: Some(reportcraft_layout::Shape::Polygon { points: vec![[10.0, 10.0], [20.0, 10.0], [10.0, 20.0]], fill: "#000".into() }),
         cell: None,
-        pick: Some(reportcraft_layout::Pick { field: "f".into(), value: "v".into() }),
+        pick: Some(reportcraft_layout::Pick { field: "f".into(), value: "v".into(), choices: None }),
         chart: None,
     };
     let items = [wedge];

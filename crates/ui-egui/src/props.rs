@@ -76,7 +76,7 @@ pub(crate) fn content_of(kind: &str, from: &Content, first_field: &str) -> Conte
         },
         "Image" => Content::Image { data: None, field: Some(field), fit: reportcraft_model::ImageFit::Contain, anchor: None },
         // A slicer lists categories: the first field, as a chart's category.
-        "Slicer" => Content::Slicer { field: first_field.to_owned(), label: None },
+        "Slicer" => Content::Slicer { field: first_field.to_owned(), label: None, display: reportcraft_model::SlicerDisplay::List },
         "KPI tile" => Content::Kpi { value: field, function: AggregateFn::Sum, label: None, target: None, lower_is_better: false, trend: None },
         "Chart" => Content::Chart {
             chart: reportcraft_model::ChartKind::Bar,
@@ -323,10 +323,11 @@ fn content(ui: &mut Ui, c: &mut Content, fields: &[String], (datasets, locale): 
                 done |= ui.checkbox(totals, tl!("totals")).changed();
             });
         }
-        Content::Slicer { field, label } => {
+        Content::Slicer { field, label, display } => {
             ui.horizontal(|ui| {
                 ui.label(tl!("values of"));
                 done |= field_combo(ui, "slicer field", field);
+                done |= slicer_display(ui, display);
             });
             let mut t = label.clone().unwrap_or_default();
             ui.horizontal(|ui| {
@@ -467,6 +468,24 @@ fn kpi_target(ui: &mut Ui, target: &mut Option<reportcraft_model::Target>, lower
 }
 
 /// A KPI tile's trend: none, or a date field and the periods it is totalled by.
+/// How a slicer shows its values: a list, a drop-down or a range.
+fn slicer_display(ui: &mut Ui, display: &mut reportcraft_model::SlicerDisplay) -> bool {
+    use reportcraft_model::SlicerDisplay;
+    let name = |d: SlicerDisplay| match d {
+        SlicerDisplay::List => tl!("list"),
+        SlicerDisplay::Dropdown => tl!("drop-down"),
+        SlicerDisplay::Range => tl!("range"),
+    };
+    let mut done = false;
+    ui.label(tl!("shown as"));
+    egui::ComboBox::from_id_salt("slicer display").selected_text(name(*display)).show_ui(ui, |ui| {
+        for d in [SlicerDisplay::List, SlicerDisplay::Dropdown, SlicerDisplay::Range] {
+            done |= ui.selectable_value(display, d, name(d)).clicked();
+        }
+    });
+    done
+}
+
 fn kpi_trend(ui: &mut Ui, trend: &mut Option<reportcraft_model::Trend>, fields: &[String]) -> bool {
     use reportcraft_model::{Period, Trend};
     let mut done = false;
