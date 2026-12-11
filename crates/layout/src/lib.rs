@@ -144,14 +144,29 @@ pub struct Filter {
 }
 
 /// The rows of `rows` every filter keeps; filters on fields `rows` doesn't have are ignored.
-/// `None` when no filter applies (all the rows are kept).
+/// `None` when no filter applies (all the rows are kept). A blank filter value ("") keeps the
+/// rows whose field is blank (`key`).
 pub fn filtered(rows: &RowSet, filters: &[Filter]) -> Option<RowSet> {
     let active: Vec<(usize, &Filter)> = filters.iter().filter_map(|f| rows.column_index(&f.field).map(|c| (c, f))).collect();
     if active.is_empty() {
         return None;
     }
-    let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| f.values.contains(&row.get(*c).map(ToString::to_string).unwrap_or_default()));
+    let wanted = |f: &Filter, k: &str| f.values.iter().any(|v| if v.trim().is_empty() { k.is_empty() } else { v == k });
+    let keep = |row: &Vec<Value>| active.iter().all(|(c, f)| wanted(f, &row.get(*c).map(key).unwrap_or_default()));
     Some(RowSet { columns: rows.columns.clone(), rows: rows.rows.iter().filter(|r| keep(r)).cloned().collect() })
+}
+
+/// The key a value is grouped, picked and filtered by: its text (`Value::to_string`), "" for a
+/// blank value (null, or text of spaces only).
+pub(crate) fn key(v: &Value) -> String {
+    let text = v.to_string();
+    if text.trim().is_empty() { String::new() } else { text }
+}
+
+/// What a key is called where it names something (a chart's category or series, a cross-tab's
+/// heading, a slicer's line): itself, or `blank` (the locale's word) for a blank one.
+pub(crate) fn named<'a>(key: &'a str, blank: &'a str) -> &'a str {
+    if key.trim().is_empty() { blank } else { key }
 }
 
 /// A typed value and the format its text was written with.
@@ -3754,6 +3769,93 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn blank_values_are_named_in_charts_cross_tabs_and_slicers_and_a_click_on_one_keeps_the_blanks() {
+        use reportcraft_model::ChartKind;
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let row = |b: Value, k: Value, a: f64| vec![b, k, Value::Number(a)];
+        let text = |t: &str| Value::Text(t.into());
+        // Blank branches: null, empty and spaces only; a blank kind for Paris.
+        let set = RowSet {
+            columns: vec![col("branch", FieldType::Text), col("kind", FieldType::Text), col("amount", FieldType::Number)],
+            rows: vec![
+                row(text("Lyon"), text("Sale"), 10.0),
+                row(Value::Null, text("Rent"), 4.0),
+                row(text("Paris"), Value::Null, 6.0),
+                row(text(""), text("Sale"), 2.0),
+                row(text("  "), text("Rent"), 1.0),
+            ],
+        };
+        let slicer = Element { y_mm: 45.0, width_mm: 40.0, height_mm: 30.0, ..el(Content::Slicer { field: "branch".into(), label: None }) };
+        let crosstab = Element {
+            x_mm: 45.0,
+            y_mm: 45.0,
+            width_mm: 100.0,
+            height_mm: 30.0,
+            ..el(Content::Crosstab {
+                rows: "branch".into(),
+                columns: "kind".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                totals: false,
+            })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 80.0, elements: vec![split_chart(ChartKind::Bar, false), slicer, crosstab], ..Band::default() };
+        let view = |r: &Report, filters: &[Filter]| {
+            render_view(r, &set, &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+                .unwrap()
+                .pages
+                .into_iter()
+                .flat_map(|p| p.items)
+                .collect::<Vec<_>>()
+        };
+        let items = view(&r, &[]);
+        let named = |items: &[Item], word: &str| -> Vec<(String, String)> {
+            items.iter().filter(|i| i.text == word).filter_map(|i| i.pick.as_ref().map(|p| (p.field.clone(), p.value.clone()))).collect()
+        };
+        // One "(blank)" per place it names something, each picking the blank value "": the chart's
+        // category and legend entry, the slicer's line, the cross-tab's line and column headings.
+        let blanks = named(&items, "(blank)");
+        for (field, count) in [("branch", 3), ("kind", 2)] {
+            assert_eq!(blanks.iter().filter(|(f, v)| f == field && v.is_empty()).count(), count, "{field}: {blanks:?}");
+        }
+        assert_eq!(blanks.len(), 5, "{blanks:?}");
+        // The three blank branches are one category: 4 + 2 + 1 rows, 7 in total.
+        let Some(ChartPart::Frame(frame)) = items.iter().find_map(|i| i.chart.clone().filter(|c| matches!(c, ChartPart::Frame(_)))) else {
+            panic!("no chart frame")
+        };
+        assert_eq!(frame.categories, ["Lyon", "(blank)", "Paris"]);
+        assert_eq!(frame.series, ["Sale", "Rent", "(blank)"]);
+        assert_eq!(frame.totals[1], [Some(2.0), Some(5.0), None]);
+        // The slicer's lines, then the cross-tab's line headings: the blank last in both.
+        let lines: Vec<&str> = items
+            .iter()
+            .filter(|i| i.chart.is_none() && i.shape.is_none() && i.pick.as_ref().is_some_and(|p| p.field == "branch"))
+            .map(|i| i.text.as_str())
+            .collect();
+        assert_eq!(lines, ["Lyon", "Paris", "(blank)", "Lyon", "Paris", "(blank)"]);
+        // A click on "(blank)" keeps the null, empty and spaces-only rows, and ticks the blank line.
+        let blank = [Filter { field: "branch".into(), values: vec![String::new()] }];
+        let rows_kept = filtered(&set, &blank).map(|s| s.rows.len());
+        assert_eq!(rows_kept, Some(3));
+        let kept = view(&r, &blank);
+        // The chart (of the report's footer) highlights it: Lyon and Paris faded, the blank not.
+        let Some(ChartPart::Frame(frame)) = kept.iter().find_map(|i| i.chart.clone().filter(|c| matches!(c, ChartPart::Frame(_)))) else {
+            panic!("no chart frame")
+        };
+        assert!(frame.colours[1][0] == chart::PALETTE[0] && frame.colours[0][0] != chart::PALETTE[0], "{:?}", frame.colours);
+        let ticked: Vec<&str> = kept
+            .iter()
+            .filter(|i| i.chart.is_none() && matches!(&i.shape, Some(Shape::Rect { fill: Some(_), .. })))
+            .filter_map(|i| i.pick.as_ref().map(|p| p.value.as_str()))
+            .collect();
+        assert_eq!(ticked, [""]);
+        // In French, "(vide)".
+        r.locale = "fr".into();
+        assert_eq!(named(&view(&r, &[]), "(vide)").len(), 5);
     }
 
     /// Sales and rentals by branch: Lyon has both, Paris rentals only, Nice a sale below zero.

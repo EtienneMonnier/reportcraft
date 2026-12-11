@@ -1864,6 +1864,73 @@ fn filtered_dashboard() {
     check_doc("filtered_dashboard", &doc);
 }
 
+/// Blank values named (R5.1), in French: a slicer, a stacked chart and a cross-tab over rows
+/// whose branch is null, empty or spaces only and whose region is null, filtered on the blank
+/// branches; each "(vide)" picks the blank value, listed last in the slicer and the cross-tab.
+#[test]
+fn blank_values() {
+    let block = |x: f64, y: f64, w: f64, h: f64, content: Content| Element {
+        x_mm: x,
+        y_mm: y,
+        width_mm: w,
+        height_mm: h,
+        ..el(0.0, 0.0, content, TextStyle::default())
+    };
+    let mut r = Report::new("Blank values");
+    r.locale = "fr".into();
+    r.report_header = Band {
+        height_mm: 92.0,
+        elements: vec![
+            block(0.0, 1.0, 40.0, 40.0, Content::Slicer { field: "branch".into(), label: None }),
+            block(
+                44.0,
+                1.0,
+                90.0,
+                55.0,
+                Content::Chart {
+                    chart: reportcraft_model::ChartKind::Bar,
+                    category: "branch".into(),
+                    value: "days".into(),
+                    function: AggregateFn::Sum,
+                    title: None,
+                    axis: false,
+                    hide_values: false,
+                    series: Some("region".into()),
+                    stacked: true,
+                    percent: false,
+                },
+            ),
+            block(
+                0.0,
+                60.0,
+                134.0,
+                30.0,
+                Content::Crosstab { rows: "branch".into(), columns: "region".into(), value: "days".into(), function: AggregateFn::Sum, totals: true },
+            ),
+        ],
+        ..Band::default()
+    };
+    let mut rows = rentals(12);
+    let (Some(b), Some(g)) = (rows.column_index("branch"), rows.column_index("region")) else { panic!("rentals has branch and region") };
+    for (i, blank) in [(1, Value::Null), (4, Value::Text(String::new())), (7, Value::Text("  ".into()))] {
+        rows.rows[i][b] = blank;
+    }
+    rows.rows[7][g] = Value::Null;
+    rows.rows[10][g] = Value::Null;
+    let filters = [reportcraft_layout::Filter { field: "branch".into(), values: vec![String::new()] }];
+    let doc = reportcraft_layout::render_view(
+        &r,
+        &rows,
+        &reportcraft_layout::Datasets::new(),
+        &Params::new(),
+        &reportcraft_core::Cancel::default(),
+        &reportcraft_layout::NoPictureFiles,
+        &filters,
+    )
+    .unwrap();
+    check_doc("blank_values", &doc);
+}
+
 /// A dashboard on a page fitted to its content (R5.1): A4 landscape wide, as tall as its title,
 /// its tiles and chart, and the page footer right below them.
 #[test]

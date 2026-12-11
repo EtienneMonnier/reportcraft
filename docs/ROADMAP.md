@@ -252,7 +252,7 @@ Anything marked **decision** waits for a maintainer.
     - [x] A total over each stacked bar, and 100 % stacked bars (#23)
       - [ ] In XLSX, each stack's total over it (Excel has no such label: a hidden line series of the totals would carry it)
     - [ ] Series as several value fields (sales and costs side by side) rather than one field's values
-    - [ ] A "(blank)" name for a blank series value (today an entry with no name)
+    - [x] A blank value named "(blank)" in the report's language (chart categories and series, cross-tab headings, slicer lines, listed last); a click on it keeps the blank rows (#23)
   - [ ] More charts: scatter, combined bars and line, legends placed at will
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
     - [ ] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels; today one colour per series)
@@ -263,7 +263,7 @@ Anything marked **decision** waits for a maintainer.
   - [x] Filters in the preview: a click on a bar, a point, a pie wedge or a cross-tab heading filters the whole report on that category, Ctrl+click adds values; `view.setFilter` for the CLI and agents (#23)
     - [x] Slicers: an element listing a field's values over all the data, the kept ones ticked; filters applied after named formulas, `--filter` in the CLI (#23)
     - [x] DOCX: texts the line flow would push down (dashboards: tiles, slicers, legends side by side) placed as frames (`w:framePr`) (#23)
-    - [ ] Slicers as a drop-down or a date range; a "(blank)" line for empty values
+    - [ ] Slicers as a drop-down or a date range
     - [x] A dashboard page: one page fitted to its content, no paper size (#23)
       - [ ] A width fitted to the content too, and a designer canvas that shows the page's height
     - [x] Highlighting: a report-level chart whose category is filtered shows every category, the left-out ones faded (#23)

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use reportcraft_core::{RowSet, Value};
 use reportcraft_model::{Align, ChartKind, Color, Content, Element, Format, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle};
 
-use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, measure, row_of};
+use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, key, measure, named, row_of};
 
 /// The colours series and wedges take, in turn (chosen for contrast on white and with each other).
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
@@ -84,8 +84,8 @@ pub(crate) fn table(el: &Element, rows: &RowSet, summary: &[usize]) -> Table {
     let mut members: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     for &r in summary {
         let row = row_of(rows, r);
-        let Some(ci) = categories.of(rows.value(row, c).to_string()) else { continue };
-        let Some(si) = names.of(s.map(|s| rows.value(row, s).to_string()).unwrap_or_default()) else { continue };
+        let Some(ci) = categories.of(key(rows.value(row, c))) else { continue };
+        let Some(si) = names.of(s.map(|s| key(rows.value(row, s))).unwrap_or_default()) else { continue };
         members.entry((ci, si)).or_default().push(r);
     }
     let total = |ci: usize, si: usize| members.get(&(ci, si)).map(|rs| aggregate(*function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))));
@@ -208,7 +208,8 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         value: value.clone(),
         series_field: split.map(str::to_owned),
         categories: Vec::new(),
-        series: grid.series.to_vec(),
+        // As shown: a blank category or series is called by the locale's word.
+        series: grid.series.iter().map(|s| if split.is_some() { named(s, locale.blank).to_owned() } else { s.clone() }).collect(),
         totals: Vec::new(),
         series_colours: grid.series.iter().enumerate().map(|(j, s)| shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s)))).collect(),
         colours: Vec::new(),
@@ -226,10 +227,10 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 .zip(&grid.cells)
                 .filter_map(|(c, cells)| cells.first().cloned().flatten().map(|(n, t)| ((*c).to_owned(), n, t)))
                 .collect();
-            pie(&mut items, &values, (category, kept.categories), (x0, top, w, bottom - top));
+            pie(&mut items, &values, (category, kept.categories, locale.blank), (x0, top, w, bottom - top));
             // The wedges: the totals above zero, each in its own colour.
             for (i, (name, v, _)) in values.iter().filter(|v| v.1 > 0.0).enumerate() {
-                totals.categories.push(name.clone());
+                totals.categories.push(named(name, locale.blank).to_owned());
                 totals.totals.push(vec![Some(*v)]);
                 totals.colours.push(vec![shade(colour_of(i), kept.categories.is_none_or(|k| k.iter().any(|c| c == name)))]);
             }
@@ -238,13 +239,13 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         }
         ChartKind::Bar | ChartKind::Line => {
             for (name, cells) in grid.categories.iter().zip(&grid.cells) {
-                totals.categories.push((*name).to_owned());
+                totals.categories.push(named(name, locale.blank).to_owned());
                 totals.totals.push(cells.iter().map(|c| c.as_ref().map(|c| c.0)).collect());
                 let colour = |(j, s): (usize, &String)| shade(colour_of(j), kept.keeps(name, s));
                 totals.colours.push(grid.series.iter().enumerate().map(colour).collect());
             }
             if let Some(field) = split {
-                top = legend(&mut items, grid.series, (field, kept.series), (x0, top, w, bottom - top));
+                top = legend(&mut items, grid.series, (field, kept.series, locale.blank), (x0, top, w, bottom - top));
             }
             // 100 %: each part as its share of the category's parts (their sizes, below zero too).
             let format = if totals.percent {
@@ -262,6 +263,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 values: !hide_values,
                 stacked: totals.stacked,
                 total: (totals.stacked && !totals.percent).then_some(&write_total as &dyn Fn(f64) -> String),
+                blank: locale.blank,
             };
             axes(&mut items, &grid, &style, (x0, top, w, bottom - top));
         }
@@ -278,10 +280,16 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
 /// The series' names after a swatch of their colour, side by side above the plot and on more
 /// lines when they need them (at most three, and half the chart's height: the series that don't
 /// fit are left out of it). A click on one filters on its series. Returns where the plot starts.
-fn legend(items: &mut Vec<Item>, names: &[String], (field, kept): (&str, Option<&[String]>), (x0, top, w, h): (f64, f64, f64, f64)) -> f64 {
+fn legend(
+    items: &mut Vec<Item>,
+    names: &[String],
+    (field, kept, blank): (&str, Option<&[String]>, &str),
+    (x0, top, w, h): (f64, f64, f64, f64),
+) -> f64 {
     let (mut x, mut line, mut lines) = (x0, 0usize, 0usize);
     for (i, name) in names.iter().enumerate() {
-        let label_w = measure::width_mm(name, LEGEND_PT, false) + 0.5;
+        let shown = named(name, blank);
+        let label_w = measure::width_mm(shown, LEGEND_PT, false) + 0.5;
         let entry = SWATCH_MM + 1.0 + label_w;
         if x > x0 && x + entry > x0 + w {
             (x, line) = (x0, line + 1);
@@ -294,7 +302,7 @@ fn legend(items: &mut Vec<Item>, names: &[String], (field, kept): (&str, Option<
         let colour = shade(colour_of(i), kept.is_none_or(|k| k.iter().any(|v| v == name)));
         items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, &colour));
         let room = (x0 + w - x - SWATCH_MM - 1.0).max(0.0);
-        items.push(text((x + SWATCH_MM + 1.0, y, label_w.min(room), LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), name.clone()));
+        items.push(text((x + SWATCH_MM + 1.0, y, label_w.min(room), LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), shown.to_owned()));
         pick_from(items, first, field, name);
         x += entry + 3.0;
         lines = line + 1;
@@ -325,6 +333,8 @@ struct Axes<'a> {
     /// Stacked bars with their values written: each stack's total written over it, as this
     /// writes it.
     total: Option<&'a dyn Fn(f64) -> String>,
+    /// What a blank category is called under its bars or points.
+    blank: &'a str,
 }
 
 /// The format of a 100 % chart's shares and scale.
@@ -453,7 +463,9 @@ fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines:
 fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h): (f64, f64, f64, f64)) {
     let Some(one) = frame(grid, style, (top, w, h), 1) else { return };
     let count = grid.categories.len().max(1) as f64;
-    let mut names = names_fit(&grid.categories, (w - one.room) / count);
+    // The categories' names as written under them (their keys pick and fade them).
+    let shown: Vec<&str> = grid.categories.iter().map(|c| named(c, style.blank)).collect();
+    let mut names = names_fit(&shown, (w - one.room) / count);
     let frame = match (names.lines > 1).then(|| frame(grid, style, (top, w, h), names.lines)).flatten() {
         Some(taller) => taller,
         None => {
@@ -477,7 +489,7 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
     let plot = Plot { x0, slot: w / count, base: ypos(0.0), ypos: &ypos };
     items.push(shape(x0, plot.base, w, 0.0, Shape::Line { thickness_mm: 0.2, color: AXIS.into() }));
     if names.every > 1 {
-        names.first = first_name(&grid.categories, names, &plot, chart.0);
+        names.first = first_name(&shown, names, &plot, chart.0);
     }
     let mut lines = Lines { last: vec![None; grid.series.len()], segments: Vec::new() };
     for (i, (label, cells)) in grid.categories.iter().zip(&grid.cells).enumerate() {
@@ -487,7 +499,7 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             ChartKind::Bar => side_by_side(items, (i, label, cells), grid.series, style, &plot),
             _ => points(items, (i, label, cells), grid.series, &mut lines, style, &plot),
         }
-        name(items, (i, label), (names, chart, names_y), &plot);
+        name(items, (i, named(label, style.blank)), (names, chart, names_y), &plot);
         pick_from(items, first, style.field, label);
         // Not the segments from the previous points: they belong to two categories.
         for k in lines.segments.drain(..) {
@@ -736,7 +748,12 @@ fn points(
 }
 
 /// Wedges from the top, clockwise, and a legend with each category's share.
-fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (field, kept): (&str, Option<&[String]>), (x0, top, w, h): (f64, f64, f64, f64)) {
+fn pie(
+    items: &mut Vec<Item>,
+    values: &[(String, f64, String)],
+    (field, kept, blank): (&str, Option<&[String]>, &str),
+    (x0, top, w, h): (f64, f64, f64, f64),
+) {
     let positive: Vec<&(String, f64, String)> = values.iter().filter(|v| v.1 > 0.0).collect();
     let total: f64 = positive.iter().map(|v| v.1).sum();
     let r = (h.min(w * 0.55) / 2.0 - 0.5).max(0.0);
@@ -762,7 +779,7 @@ fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (field, kept): (
         let row_y = top + i as f64 * 4.5;
         if row_y + 4.0 <= top + h {
             items.push(filled(legend_x, row_y + 0.8, 2.6, 2.6, &colour));
-            let share = format!("{label}  {:.1} %", v / total * 100.0);
+            let share = format!("{}  {:.1} %", named(label, blank), v / total * 100.0);
             items.push(text((legend_x + 3.6, row_y, (x0 + w - legend_x - 3.6).max(0.0), 4.0), (7.0, Align::Left, false), share));
         }
         pick_from(items, first, field, label);
