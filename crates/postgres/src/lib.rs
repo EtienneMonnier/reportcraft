@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use postgres::error::SqlState;
 use postgres::types::{ToSql, Type};
+mod pgpass;
 mod tls;
 
 /// The connection string the driver understands (`verify-full` and `verify-ca` become `require`)
@@ -137,11 +138,20 @@ impl PostgresSource {
         let mut config = Config::from_str(&conninfo).map_err(|_| Error::Invalid("the PostgreSQL connection string is not valid".into()))?;
         config.application_name("ReportCraft");
         // Like libpq: a password left out of the connection string may come from PGPASSWORD, so it
-        // needn't appear on a command line.
-        if config.get_password().is_none()
-            && let Ok(password) = std::env::var("PGPASSWORD")
-        {
-            config.password(password);
+        // needn't appear on a command line, else from the password file (~/.pgpass, PGPASSFILE).
+        let mut ignored = None;
+        if config.get_password().is_none() {
+            if let Ok(password) = std::env::var("PGPASSWORD") {
+                config.password(password);
+            } else {
+                match password_file(&config) {
+                    pgpass::Lookup::Found(password) => {
+                        config.password(password);
+                    }
+                    pgpass::Lookup::Ignored(why) => ignored = Some(why),
+                    pgpass::Lookup::None => {}
+                }
+            }
         }
         if config.get_connect_timeout().is_none() {
             config.connect_timeout(CONNECT_TIMEOUT);
@@ -150,7 +160,11 @@ impl PostgresSource {
             Some(tls) => config.connect(tls),
             None => config.connect(NoTls),
         };
-        connected.map_err(|e| Error::Io(format!("cannot connect to PostgreSQL: {}", message(&e))))
+        connected.map_err(|e| {
+            // A password file left unread may be why: say so.
+            let note = ignored.map(|why| format!(" ({why})")).unwrap_or_default();
+            Error::Io(format!("cannot connect to PostgreSQL: {}{note}", message(&e)))
+        })
     }
 
     /// Runs `work` in a read-only transaction while a watcher cancels the running statement on the
@@ -187,6 +201,23 @@ impl PostgresSource {
         tx.batch_execute(&format!("SET LOCAL statement_timeout = {ms}; SET LOCAL lock_timeout = {ms}")).map_err(|e| query_error(&e))?;
         Ok(tx)
     }
+}
+
+/// The password file's password for the connection `config` describes (its first host and port).
+fn password_file(config: &Config) -> pgpass::Lookup {
+    let (Some(path), Some(user)) = (pgpass::path(), config.get_user()) else { return pgpass::Lookup::None };
+    let host = match config.get_hosts().first() {
+        Some(postgres::config::Host::Tcp(name)) => Some(name.as_str()),
+        _ => None,
+    };
+    let target = pgpass::Target {
+        host: pgpass::host_name(host),
+        port: config.get_ports().first().copied().unwrap_or(5432),
+        // libpq's default database is the user's name.
+        database: config.get_dbname().unwrap_or(user),
+        user,
+    };
+    pgpass::lookup(&path, &target)
 }
 
 /// The server's message when there is one, without connection details.

@@ -36,7 +36,8 @@ reportcraft-cli <subcommand>
    queries on another saved connection)
   schema (--sqlite FILE | --postgres CONN | --sqlserver CONN) [--table NAME] [--preview N] [--json]
                                             tables, columns and keys; rows with --preview
-  (--postgres CONN is a libpq connection string or postgresql:// URL, the password in PGPASSWORD;
+  (--postgres CONN is a libpq connection string or postgresql:// URL, the password in PGPASSWORD
+   or ~/.pgpass (PGPASSFILE), as libpq reads them;
    --sqlserver CONN is an ADO.NET connection string, Server=tcp:HOST,1433;User Id=USER;Database=DB,
    the password in SQLCMDPASSWORD)
   run [--sample NAME] --cmd ID=JSON...      run commands in order, print each result

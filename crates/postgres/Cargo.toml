@@ -16,6 +16,7 @@ tokio-postgres-rustls.workspace = true
 rustls-native-certs.workspace = true
 
 [dev-dependencies]
+tempfile = "3"
 reportcraft-model.workspace = true
 chrono.workspace = true
 

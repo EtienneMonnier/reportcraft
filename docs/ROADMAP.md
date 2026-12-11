@@ -22,7 +22,7 @@ Anything marked **decision** waits for a maintainer.
 - [x] R1.2 PostgreSQL source (read-only role, statement timeout, row cap) — first target: Odoo databases (#2)
   - [x] TLS connections (`sslmode` disable / prefer / require / verify-full) through rustls — decided 2026-11-11: pure Rust
   - [ ] Client certificates (`sslcert`, `sslkey`) and a CA file of the connection's own (`sslrootcert`; today the system's, or `SSL_CERT_FILE`)
-  - [ ] Read `~/.pgpass` / `PGPASSFILE` as libpq does (PGPASSWORD works today)
+  - [x] Read `~/.pgpass` / `PGPASSFILE` as libpq does, after the connection string and `PGPASSWORD` (#2)
   - [ ] Run the live PostgreSQL tests in CI (needs a PostgreSQL service in craft-common-actions or a local job)
 - [x] R1.3 Named connections stored through craft-settings; secrets in the OS keychain, never in reports (#3)
   - [x] Let an MCP session use saved connections only (no raw file path or connection string), as §11 asks
