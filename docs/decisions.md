@@ -2368,3 +2368,23 @@ answers.
 - **Writers**: PDF embeds the file through Krilla's own GIF support, DOCX and XLSX get a PNG
   converted once (as for JPEG and WebP), HTML keeps the file in a `data:image/gif` URI (a browser
   would animate it: the export shows the file as it is).
+
+## Several elements selected at once (R3.2)
+- **How**: Shift or Ctrl+click adds an element to the selection or takes it out; a rectangle
+  dragged over the canvas's background selects every element it touches (with Shift or Ctrl, it
+  adds them); a click on the background clears the selection. "Touches" rather than "lies
+  inside": elements are often wider than they look (a right-aligned amount), and a rectangle
+  that has to enclose them whole is harder to draw.
+- **What a selection of several does**: a drag of one of them moves them all, each in its own
+  band (moving into another band stays a single element's move); the arrow keys and Delete act
+  on all. Each is one engine command and one undo step: `report.setElements` (several elements
+  replaced at once) and `report.removeElements` (indexes as they are before any goes), both
+  validated as one edit, all or nothing, at most 4,096 items. The CLI and MCP reach them too.
+- **The panel** still edits one element: the last one clicked, which it names, with the count.
+  Resizing and copy and paste stay with one element for now (the handle shows only on a
+  selection of one).
+- **Indexes**: the designer keeps the others selected only for the report revision they were
+  chosen at. Any other edit (an undo, a paste) may have shifted indexes, so the selection falls
+  back to the last clicked element rather than pointing at the wrong ones; moves of the selection
+  re-select the same elements.
+- Next: align and distribute (they are `report.setElements` too), copy and paste of several.

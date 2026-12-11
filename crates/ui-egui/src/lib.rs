@@ -99,8 +99,13 @@ pub struct Designer {
     preview: Preview,
     /// Canvas pixels per millimetre.
     zoom: f32,
-    /// The selected element: band name and index.
+    /// The selected element: band name and index; with several selected, the last clicked (the
+    /// one the properties panel edits).
     selected: Option<(String, usize)>,
+    /// The other selected elements, valid for the revision in `more_revision` only: any other
+    /// change to the report may have moved indexes, and leaves `selected` alone.
+    more_selected: Vec<(String, usize)>,
+    more_revision: u64,
     /// The selected band, when no element is.
     selected_band: Option<String>,
     canvas: canvas::State,
@@ -148,6 +153,8 @@ impl Designer {
             preview: Preview::default(),
             zoom: 3.5,
             selected: None,
+            more_selected: Vec::new(),
+            more_revision: 0,
             selected_band: None,
             canvas: canvas::State::default(),
             draft: None,
@@ -254,6 +261,7 @@ impl Designer {
             "data": self.data,
             "status": self.status,
             "selected": self.selected.as_ref().map(|(b, i)| json!({"band": b, "index": i})),
+            "selection": self.selection().iter().map(|(b, i)| json!({"band": b, "index": i})).collect::<Vec<_>>(),
             "selectedBand": self.selected_band,
             "zoom": self.zoom,
             "undo": undo,
@@ -642,7 +650,8 @@ impl Designer {
                     ui.label(size).on_hover_text(tl!("The page is fitted to its content: this is its size in the preview."));
                 }
             });
-            let events = canvas::show(ui, &self.session.report, self.zoom, self.selected.as_ref(), &mut self.canvas);
+            let selection = self.selection();
+            let events = canvas::show(ui, &self.session.report, self.zoom, canvas::Selection { items: &selection }, &mut self.canvas);
             for e in events {
                 self.apply(e);
             }
@@ -904,7 +913,8 @@ impl Designer {
                 if item(ui, selected, "Duplicate", &DUPLICATE) {
                     self.duplicate_selected();
                 }
-                if ui.add_enabled(selected, egui::Button::new(tl!("Delete element"))).clicked() {
+                let delete = if self.selection().len() > 1 { tl!("Delete elements") } else { tl!("Delete element") };
+                if ui.add_enabled(selected, egui::Button::new(delete)).clicked() {
                     self.delete_selected();
                 }
             });
@@ -1047,12 +1057,32 @@ impl Designer {
     /// Turns what happened on the canvas into commands.
     fn apply(&mut self, event: canvas::Event) {
         match event {
-            canvas::Event::Select(band, index) => {
-                self.selected = Some((band, index));
-                self.selected_band = None;
+            canvas::Event::Select { band, index, add: false } => self.select(vec![(band, index)]),
+            canvas::Event::Select { band, index, add: true } => {
+                let mut items = self.selection();
+                match items.iter().position(|(b, i)| *b == band && *i == index) {
+                    Some(at) => {
+                        items.remove(at);
+                    }
+                    None => items.push((band, index)),
+                }
+                self.select(items);
             }
+            canvas::Event::SelectMany { items, add } => {
+                let mut all = if add { self.selection() } else { Vec::new() };
+                for item in items {
+                    if !all.contains(&item) {
+                        all.push(item);
+                    }
+                }
+                self.select(all);
+            }
+            canvas::Event::ClearSelection => {
+                self.select(Vec::new());
+            }
+            canvas::Event::MoveMany { dx_mm, dy_mm } => self.move_selection(dx_mm, dy_mm, "Move elements"),
             canvas::Event::SelectBand(band) => {
-                self.selected = None;
+                self.select(Vec::new());
                 self.selected_band = Some(band);
             }
             canvas::Event::Move { band, index, to, x_mm, y_mm } => {
@@ -1241,8 +1271,58 @@ impl Designer {
         i18n::set_language(self.saved_language.as_deref().unwrap_or("auto"));
     }
 
-    /// Deletes the selected element.
+    /// Every selected element, the one the panel edits last; elements that no longer exist are
+    /// left out.
+    pub(crate) fn selection(&self) -> Vec<(String, usize)> {
+        let Some(primary) = self.selected.clone() else { return Vec::new() };
+        let more = if self.more_revision == self.revision { self.more_selected.as_slice() } else { &[] };
+        let exists = |(band, index): &(String, usize)| self.element(band, *index).is_some();
+        let mut out: Vec<(String, usize)> = more.iter().filter(|m| **m != primary && exists(m)).cloned().collect();
+        out.push(primary);
+        out
+    }
+
+    /// Selects these elements (the last one is the panel's), or nothing.
+    pub(crate) fn select(&mut self, mut items: Vec<(String, usize)>) {
+        self.selected = items.pop();
+        self.more_selected = items;
+        self.more_revision = self.revision;
+        self.selected_band = None;
+    }
+
+    /// Moves every selected element by `dx`, `dy` millimetres in its band, on the grid and never
+    /// past the band's top or left edge: one step (`report.setElements`) that keeps the selection.
+    pub(crate) fn move_selection(&mut self, dx_mm: f64, dy_mm: f64, step: &str) {
+        let selection = self.selection();
+        let mut changes = Vec::new();
+        for (band, index) in &selection {
+            let Some(mut el) = self.element(band, *index) else { continue };
+            let (x, y) = (canvas::snap(el.x_mm + dx_mm), canvas::snap(el.y_mm + dy_mm));
+            if (x - el.x_mm).abs() > 1e-9 || (y - el.y_mm).abs() > 1e-9 {
+                el.x_mm = x;
+                el.y_mm = y;
+                changes.push(json!({"band": band, "index": index, "element": el}));
+            }
+        }
+        if changes.is_empty() {
+            return;
+        }
+        if self.run_as("report.setElements", json!({"elements": changes}), Some(step)).is_some() {
+            // The same elements, at the same indexes.
+            self.select(selection);
+        }
+    }
+
+    /// Deletes the selected elements (one step).
     pub fn delete_selected(&mut self) {
+        let selection = self.selection();
+        if selection.len() > 1 {
+            let items: Vec<Json> = selection.iter().map(|(band, index)| json!({"band": band, "index": index})).collect();
+            if self.run("report.removeElements", json!({"elements": items})).is_some() {
+                self.select(Vec::new());
+            }
+            return;
+        }
         if let Some((band, index)) = self.selected.take()
             && self.run("report.removeElement", json!({"band": band, "index": index})).is_none()
         {
@@ -1287,6 +1367,7 @@ impl Designer {
         let fields = self.field_names();
         let datasets: Vec<(String, Vec<String>)> =
             self.session.datasets.iter().map(|(name, rows)| (name.clone(), rows.columns.iter().map(|c| c.name.clone()).collect())).collect();
+        let selected = self.selection().len();
         let report = &self.session.report;
         let Some((_, draft)) = self.draft.as_mut() else { return };
         let command = match draft {
@@ -1295,6 +1376,12 @@ impl Designer {
                     ui.heading(tl!("Element"));
                     ui.label(format!("{} · {index}", canvas::band_title(report, band)));
                 });
+                if selected > 1 {
+                    ui.label(tf!(
+                        "{n} elements selected: they move, nudge and delete together; this panel edits the last one clicked.",
+                        n = selected
+                    ));
+                }
                 props::element(ui, el, &fields, &datasets, &report.locale)
                     .then(|| ("report.setElement", json!({"band": band, "index": index, "element": el})))
             }

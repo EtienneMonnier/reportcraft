@@ -273,6 +273,10 @@
 	Move element	Déplacer l'élément
 	Resize element	Redimensionner l'élément
 	Resize band	Redimensionner la bande
+	Move elements	Déplacer les éléments
+	Edit elements	Modifier les éléments
+	Delete elements	Supprimer les éléments
+	{n} elements selected: they move, nudge and delete together; this panel edits the last one clicked.	{n} éléments sélectionnés : ils se déplacent et se suppriment ensemble ; ce panneau modifie le dernier cliqué.
 	The system's language	Langue du système
 	Cut	Couper
 	Copy	Copier
