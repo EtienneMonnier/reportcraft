@@ -219,6 +219,18 @@ impl Session {
         self.picture_folder.as_deref().or(self.connection_pictures.as_deref())
     }
 
+    /// The designer's interface language as last chosen, from the user's settings.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn saved_language(&self) -> Option<String> {
+        self.with_connections(|c| Ok(c.language().map(str::to_owned))).ok().flatten()
+    }
+
+    /// Remembers the designer's interface language in the user's settings (`None`: the system's).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save_language(&self, code: Option<&str>) -> reportcraft_core::Result<()> {
+        self.with_connections(|c| c.set_language(code))
+    }
+
     pub fn cancel_handle(&self) -> Cancel {
         self.cancel.clone()
     }

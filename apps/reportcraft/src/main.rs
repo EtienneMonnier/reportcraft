@@ -163,8 +163,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
 }
 
 /// The designer with what the command line asked for (the sample when it asked for nothing).
-fn designer(args: &Args) -> Designer {
-    let mut d = Designer::new(Session::default(), Box::new(SystemDialogs));
+/// Opens what the command line names in the designer.
+fn open(d: &mut Designer, args: &Args) {
     match (&args.sample, &args.report) {
         (Some(name), _) => d.open_sample(name),
         (None, None) => d.open_sample("rentals"),
@@ -176,7 +176,6 @@ fn designer(args: &Args) -> Designer {
     if let Some(csv) = &args.data {
         d.load_csv(csv);
     }
-    d
 }
 
 fn main() -> eframe::Result<()> {
@@ -190,9 +189,14 @@ fn main() -> eframe::Result<()> {
     };
     let viewport = egui::ViewportBuilder::default().with_title("ReportCraft").with_inner_size([1400.0, 900.0]).with_app_id("reportcraft");
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    // The interface's language: `--lang`, else the system's.
-    reportcraft_ui_egui::set_language(args.lang.as_deref().unwrap_or("auto"));
-    let designer = designer(&args);
+    // The interface's language: `--lang`, else the one chosen last time in View ▸ Language, else
+    // the system's; before the designer opens anything, so its first messages are in it.
+    let mut designer = Designer::new(Session::default(), Box::new(SystemDialogs));
+    match args.lang.as_deref() {
+        Some(code) => reportcraft_ui_egui::set_language(code),
+        None => designer.use_saved_language(),
+    }
+    open(&mut designer, &args);
     let screenshot = args.screenshot.clone().map(|path| Screenshot { path, frames: 0, requested: false, done: Default::default() });
     let control_port = args.control;
     eframe::run_native(

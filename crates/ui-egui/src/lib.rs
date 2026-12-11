@@ -124,6 +124,9 @@ pub struct Designer {
     bookmark_name: String,
     /// The element copied or cut, for Paste.
     clipboard: Option<clipboard::Clipboard>,
+    /// The interface language chosen from the View menu and kept in the settings; `None` while the
+    /// designer follows the system's (or `--lang`).
+    saved_language: Option<String>,
 }
 
 /// What the properties panel edits.
@@ -158,6 +161,7 @@ impl Designer {
             chooser: None,
             bookmark_name: String::new(),
             clipboard: None,
+            saved_language: None,
         }
     }
 
@@ -923,9 +927,13 @@ impl Designer {
             ui.menu_button(tl!("View"), |ui| {
                 ui.menu_button(tl!("Language"), |ui| {
                     let current = i18n::language();
+                    let saved = self.saved_language.clone();
+                    if ui.selectable_label(saved.is_none(), tl!("The system's language")).clicked() {
+                        self.choose_language(None);
+                    }
                     for (code, name) in i18n::languages() {
-                        if ui.selectable_label(code == current, name).clicked() {
-                            i18n::set_language(&code);
+                        if ui.selectable_label(saved.is_some() && code == current, name).clicked() {
+                            self.choose_language(Some(&code));
                         }
                     }
                     if i18n::languages().len() == 1 {
@@ -1215,6 +1223,22 @@ impl Designer {
         if ui.input_mut(|i| i.consume_shortcut(&DUPLICATE)) {
             self.duplicate_selected();
         }
+    }
+
+    /// Switches the interface to `code` (`None`: the system's language) and remembers it for the
+    /// next start, in the user's settings beside the saved connections.
+    pub fn choose_language(&mut self, code: Option<&str>) {
+        i18n::set_language(code.unwrap_or("auto"));
+        match self.session.save_language(code) {
+            Ok(()) => self.saved_language = code.map(str::to_owned),
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    /// Uses the language remembered in the user's settings, if any (the system's otherwise).
+    pub fn use_saved_language(&mut self) {
+        self.saved_language = self.session.saved_language();
+        i18n::set_language(self.saved_language.as_deref().unwrap_or("auto"));
     }
 
     /// Deletes the selected element.
