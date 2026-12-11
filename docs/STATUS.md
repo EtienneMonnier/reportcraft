@@ -122,6 +122,13 @@
   The legend goes where `legend` says: above the plot (the series' default) or below the names,
   in a column left or right of the plot or pie (a pie's default: right), or nowhere (a pie then
   centred); in XLSX too, and in the designer's panel ("legend").
+  With `line` (a field, its own function and format, plain numbers by default), bars or lines
+  get another value drawn as a line over them on a scale of its own on the right, in as many
+  round steps as the scale on the left so that both share its gridlines; it takes the colour
+  after the series' and its entry in the legend (a stroke through a point, as every line's
+  entry now is). Its values make way for the bars' (under its point, else left out). In XLSX
+  it is a line on the secondary axis, its totals in a column of their own; the designer's
+  panel has it under "line, right scale".
   With `more_values` (fields), the series are `value` and those fields instead, each totalled by
   the chart's function and named by its field (sales and costs side by side, cost and margin
   stacked to the price, a line each); their legend picks nothing, and a split field beside them
@@ -411,7 +418,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 385 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 32 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 391 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 33 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

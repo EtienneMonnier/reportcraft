@@ -256,7 +256,7 @@ Anything marked **decision** waits for a maintainer.
   - [ ] More charts: scatter, combined bars and line, legends placed at will
     - [x] Legends placed at will: above, below, left or right of the plot or pie, or none (#23)
     - [ ] Scatter charts
-    - [ ] Bars combined with a line, the line on its own scale on the right
+    - [x] Bars combined with a line, the line on its own scale on the right (#23)
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
     - [x] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels) (#23)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom

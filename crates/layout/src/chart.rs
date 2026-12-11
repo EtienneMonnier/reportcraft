@@ -8,7 +8,7 @@ use reportcraft_model::{
     AggregateFn, Align, ChartKind, Color, Content, Element, Format, LegendPosition, LocaleStyle, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, TextStyle,
 };
 
-use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, key, measure, named, row_of};
+use crate::{ChartData, ChartPart, Item, LineData, Pick, Shape, aggregate, format, key, measure, named, row_of};
 
 /// The colours series and wedges take, in turn (chosen for contrast on white and with each other).
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
@@ -132,6 +132,26 @@ fn value_table(rows: &RowSet, summary: &[usize], (c, values): (usize, &[(&str, u
     Table { categories: categories.order, series: values.iter().map(|(f, _)| (*f).to_owned()).collect(), totals }
 }
 
+/// The totals of a chart's line (its field, totalled by its own function or the chart's) for
+/// each of `categories` (keys, as `table` has them): `None` where the category has no row. Empty
+/// without a line, in a pie, or when the data has no such field.
+fn line_table(el: &Element, rows: &RowSet, summary: &[usize], categories: &[String]) -> Vec<Option<Value>> {
+    let Content::Chart { chart, category, function, line: Some(line), .. } = &el.content else { return Vec::new() };
+    let (Some(c), Some(v)) = (rows.column_index(category), rows.column_index(&line.value)) else { return Vec::new() };
+    if *chart == ChartKind::Pie {
+        return Vec::new();
+    }
+    let at: HashMap<&str, usize> = categories.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); categories.len()];
+    for &r in summary {
+        if let Some(m) = at.get(key(rows.value(row_of(rows, r), c)).as_str()).and_then(|&i| members.get_mut(i)) {
+            m.push(r);
+        }
+    }
+    let function = line.function.unwrap_or(*function);
+    members.iter().map(|rs| (!rs.is_empty()).then(|| aggregate(function, rs.iter().map(|&r| rows.value(row_of(rows, r), v))))).collect()
+}
+
 /// What the viewer's filters keep of a highlighted chart's categories and series: the chart shows
 /// them all and fades what is left out (the chart a filter was picked from, as dashboards
 /// highlight it).
@@ -144,19 +164,25 @@ pub(crate) struct Kept<'a> {
 impl Kept<'_> {
     /// Whether the part of category `category` in series `series` is kept (else it is faded).
     fn keeps(&self, category: &str, series: &str) -> bool {
-        let has = |values: Option<&[String]>, v: &str| values.is_none_or(|values| values.iter().any(|k| k == v));
-        has(self.categories, category) && has(self.series, series)
+        self.keeps_category(category) && self.series.is_none_or(|values| values.iter().any(|k| k == series))
+    }
+
+    /// Whether category `category` is kept (a chart's line, which no series filter splits).
+    fn keeps_category(&self, category: &str) -> bool {
+        self.categories.is_none_or(|values| values.iter().any(|k| k == category))
     }
 }
 
 /// A total as a number and as written.
 type Point = Option<(f64, String)>;
 
-/// The categories a chart draws (those with at least one number), with their totals per series.
+/// The categories a chart draws (those with at least one number), with their totals per series,
+/// and its line's total in each (empty without a line).
 struct Grid<'a> {
     categories: Vec<&'a str>,
     series: &'a [String],
     cells: Vec<Vec<Point>>,
+    line: Vec<Point>,
 }
 
 /// A text item in the box `(x, y, w, h)`, styled `(size, alignment, bold)`.
@@ -219,7 +245,8 @@ fn colour_of(i: usize) -> &'static str {
 /// frame, holding its totals, then the items drawing it. With `kept`, the chart shows every
 /// category and series and fades those the viewer's filters leave out.
 pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f64, f64), locale: &LocaleStyle, kept: Kept<'_>) -> Vec<Item> {
-    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, legend: legend_at, .. } = &el.content
+    let Content::Chart { chart: kind, title, category, value, axis, hide_values, series, stacked, percent, legend: legend_at, line, .. } =
+        &el.content
     else {
         return Vec::new();
     };
@@ -232,12 +259,21 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
     }
     let data = table(el, rows, summary);
     let write = |v: &Value| v.as_f64().map(|n| (n, format::write(v, el.format.as_ref(), locale)));
-    let mut grid = Grid { categories: Vec::new(), series: &data.series, cells: Vec::new() };
-    for (name, totals) in data.categories.iter().zip(&data.totals) {
+    // A line over the bars or lines, on its own scale: its totals written in its own format.
+    let line_totals = line_table(el, rows, summary, &data.categories);
+    let line = line.as_ref().filter(|_| !line_totals.is_empty());
+    let line_format = line.and_then(|l| l.format.as_ref());
+    let write_line = |v: &Value| v.as_f64().map(|n| (n, format::write(v, line_format, locale)));
+    let mut grid = Grid { categories: Vec::new(), series: &data.series, cells: Vec::new(), line: Vec::new() };
+    for (i, (name, totals)) in data.categories.iter().zip(&data.totals).enumerate() {
         let cells: Vec<Point> = totals.iter().map(|t| t.as_ref().and_then(write)).collect();
-        if cells.iter().any(Option::is_some) {
+        let over = line_totals.get(i).and_then(Option::as_ref).and_then(write_line);
+        if cells.iter().any(Option::is_some) || over.is_some() {
             grid.categories.push(name);
             grid.cells.push(cells);
+            if line.is_some() {
+                grid.line.push(over);
+            }
         }
     }
     // The series: several value fields, else a field's values (`split`), else one unnamed.
@@ -262,6 +298,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
         stacked: *stacked && several,
         percent: *percent && *stacked && several && *kind == ChartKind::Bar,
         legend: *legend_at,
+        line: None,
     };
     match kind {
         ChartKind::Pie => {
@@ -289,10 +326,33 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 let colour = |(j, s): (usize, &String)| shade(colour_of(j), kept.keeps(name, s));
                 totals.colours.push(grid.series.iter().enumerate().map(colour).collect());
             }
+            // The line takes the colour after the series'.
+            let line_colour = colour_of(grid.series.len());
+            totals.line = line.map(|l| LineData {
+                value: l.value.clone(),
+                totals: grid.line.iter().map(|p| p.as_ref().map(|p| p.0)).collect(),
+                colour: line_colour.to_owned(),
+                colours: grid.categories.iter().map(|c| shade(line_colour, kept.keeps_category(c))).collect(),
+                format: line_format.cloned(),
+            });
             let mut area = (x0, top, w, bottom - top);
-            if several {
-                let side = legend_at.unwrap_or(LegendPosition::Top);
-                area = legend(&mut items, grid.series, (split, kept.series, locale.blank), side, area);
+            if several || line.is_some() {
+                let mut entries: Vec<Entry> = grid
+                    .series
+                    .iter()
+                    .enumerate()
+                    .map(|(j, s)| Entry {
+                        // One series without a split is the value's.
+                        label: if several { named(s, locale.blank).to_owned() } else { value.clone() },
+                        colour: shade(colour_of(j), kept.series.is_none_or(|k| k.contains(s))),
+                        pick: split.map(|f| Pick { field: f.to_owned(), value: s.clone() }),
+                        line: *kind == ChartKind::Line,
+                    })
+                    .collect();
+                if let Some(l) = line {
+                    entries.push(Entry { label: l.value.clone(), colour: line_colour.to_owned(), pick: None, line: true });
+                }
+                area = legend(&mut items, &entries, legend_at.unwrap_or(LegendPosition::Top), area);
             }
             // 100 %: each part as its share of the category's parts (their sizes, below zero too).
             let format = if totals.percent {
@@ -311,6 +371,7 @@ pub(crate) fn draw(el: &Element, rows: &RowSet, summary: &[usize], area: (f64, f
                 stacked: totals.stacked,
                 total: (totals.stacked && !totals.percent).then_some(&write_total as &dyn Fn(f64) -> String),
                 blank: locale.blank,
+                line: line.map(|_| Over { colour: line_colour, format: line_format }),
             };
             axes(&mut items, &grid, &style, area);
         }
@@ -400,32 +461,43 @@ fn place_legend(texts: &[&str], side: LegendPosition, (x0, top, w, h): Area) -> 
     }
 }
 
-/// A legend entry at `at` (its swatch's left edge, its line's top, its text's width): a swatch of
-/// `colour`, then `label`.
-fn legend_entry(items: &mut Vec<Item>, (x, y, text_w): (f64, f64, f64), colour: &str, label: String) {
-    items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, colour));
-    items.push(text((x + SWATCH_MM + 1.0, y, text_w, LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), label));
+/// A legend entry: what it says, its colour, what a click on it filters on (a series when they
+/// are a field's values), and whether it stands for a line (a stroke through a point) rather
+/// than bars or a wedge (a square).
+struct Entry {
+    label: String,
+    colour: String,
+    pick: Option<Pick>,
+    line: bool,
 }
 
-/// The series' names after a swatch of their colour, on `side` of `area` (above the plot by
-/// default; the series that don't fit are left out of it). A click on one filters on its series,
-/// when they are a `field`'s values (not several value fields). Returns the room left for the plot.
-fn legend(
-    items: &mut Vec<Item>,
-    names: &[String],
-    (field, kept, blank): (Option<&str>, Option<&[String]>, &str),
-    side: LegendPosition,
-    area: Area,
-) -> Area {
-    let texts: Vec<&str> = names.iter().map(|n| named(n, blank)).collect();
+/// A legend entry at `at` (its swatch's left edge, its line's top, its text's width): its
+/// swatch, then its label, both picking what it picks.
+fn legend_entry(items: &mut Vec<Item>, (x, y, text_w): (f64, f64, f64), entry: &Entry) {
+    let first = items.len();
+    if entry.line {
+        let mid = y + 0.8 + SWATCH_MM / 2.0;
+        items.push(shape(x, mid, SWATCH_MM, 0.0, Shape::Line { thickness_mm: 0.5, color: entry.colour.clone() }));
+        items.push(filled(x + SWATCH_MM / 2.0 - 0.6, mid - 0.6, 1.2, 1.2, &entry.colour));
+    } else {
+        items.push(filled(x, y + 0.8, SWATCH_MM, SWATCH_MM, &entry.colour));
+    }
+    items.push(text((x + SWATCH_MM + 1.0, y, text_w, LEGEND_MM - 0.5), (LEGEND_PT, Align::Left, false), entry.label.clone()));
+    if let Some(pick) = &entry.pick {
+        for it in items.iter_mut().skip(first) {
+            it.pick = Some(pick.clone());
+        }
+    }
+}
+
+/// A legend of `entries` on `side` of `area` (above the plot by default; those that don't fit
+/// are left out of it). Returns the room left for the plot.
+fn legend(items: &mut Vec<Item>, entries: &[Entry], side: LegendPosition, area: Area) -> Area {
+    let texts: Vec<&str> = entries.iter().map(|e| e.label.as_str()).collect();
     let (placed, rest) = place_legend(&texts, side, area);
-    for (i, ((name, shown), at)) in names.iter().zip(&texts).zip(placed).enumerate() {
-        let Some(at) = at else { continue };
-        let first = items.len();
-        let colour = shade(colour_of(i), kept.is_none_or(|k| k.iter().any(|v| v == name)));
-        legend_entry(items, at, &colour, (*shown).to_owned());
-        if let Some(field) = field {
-            pick_from(items, first, field, name);
+    for (entry, at) in entries.iter().zip(placed) {
+        if let Some(at) = at {
+            legend_entry(items, at, entry);
         }
     }
     rest
@@ -456,6 +528,14 @@ struct Axes<'a> {
     total: Option<&'a dyn Fn(f64) -> String>,
     /// What a blank category is called under its bars or points.
     blank: &'a str,
+    /// A line over the bars or lines, on its own scale on the right.
+    line: Option<Over<'a>>,
+}
+
+/// A chart's line over its bars or lines: its colour, and its totals' format (its scale's).
+struct Over<'a> {
+    colour: &'a str,
+    format: Option<&'a Format>,
 }
 
 /// The format of a 100 % chart's shares and scale.
@@ -512,6 +592,36 @@ pub(crate) fn steps(lo: f64, hi: f64, most: usize) -> Option<(f64, f64, f64)> {
     (step.is_finite() && step > 0.0 && end.is_finite() && start.is_finite()).then_some((start, end, step))
 }
 
+/// A scale over `lo..hi` (zero included) in exactly `n` steps of 1, 2, 2.5 or 5 times a power of
+/// ten, starting on a whole number of steps: a line's scale on the right, sharing the gridlines of
+/// the scale on the left. `None` when the values aren't finite or no such scale holds them (one
+/// step, and values either side of zero).
+pub(crate) fn aligned_steps(lo: f64, hi: f64, n: usize) -> Option<(f64, f64, f64)> {
+    let (lo, hi) = (lo.min(0.0), hi.max(0.0));
+    let span = if hi > lo { hi - lo } else { 1.0 };
+    let raw = span / n as f64;
+    if n == 0 || !raw.is_finite() || raw <= 0.0 {
+        return None;
+    }
+    let mut power = 10f64.powf(raw.log10().floor());
+    // Steps from the smallest that could do; two powers of ten more always do with two steps.
+    for _ in 0..4 {
+        for m in [1.0, 2.0, 2.5, 5.0] {
+            let step = m * power;
+            if step < raw * (1.0 - 1e-9) {
+                continue;
+            }
+            let start = (lo / step + 1e-9).floor() * step;
+            let end = start + step * n as f64;
+            if end >= hi - step * 1e-9 {
+                return (start.is_finite() && end.is_finite()).then_some((start, end, step));
+            }
+        }
+        power *= 10.0;
+    }
+    None
+}
+
 /// The decimals a scale needs to write its step (0 for 500, 1 for 2.5, 2 for 0.25).
 fn decimals(step: f64) -> u8 {
     (0..6u8)
@@ -546,6 +656,41 @@ struct Frame {
     scale: Vec<(f64, String)>,
     /// The width the scale takes on the left.
     room: f64,
+    /// The line's scale on the right, when the chart has a line.
+    right: Option<Right>,
+}
+
+impl Frame {
+    /// The width the scales take, left and right.
+    fn rooms(&self) -> f64 {
+        self.room + self.right.as_ref().map_or(0.0, |r| r.room)
+    }
+}
+
+/// A line's scale on the right: the lowest and highest values the plot shows of it, its values
+/// as written (none without a value scale), and the width they take.
+struct Right {
+    lo: f64,
+    hi: f64,
+    scale: Vec<(f64, String)>,
+    room: f64,
+}
+
+/// The scale of a chart's line (`points`) on the right: its range (zero included) in as many
+/// steps as the value scale on the left (`intervals`: its steps, and the most it could take),
+/// so that they share its gridlines, written in the line's format; without a value scale, its
+/// range alone, nothing written.
+fn right_scale(points: &[Point], over: &Over<'_>, locale: Option<&LocaleStyle>, intervals: Option<(usize, usize)>, w: f64) -> Right {
+    let numbers = || points.iter().flatten().map(|p| p.0).filter(|v| v.is_finite());
+    let (lo, hi) = (numbers().fold(0.0_f64, f64::min), numbers().fold(0.0_f64, f64::max));
+    let alone = Right { lo, hi: if hi > lo { hi } else { lo + 1.0 }, scale: Vec::new(), room: 0.0 };
+    let (Some(locale), Some((n, most))) = (locale, intervals) else { return alone };
+    // Steps of its own when no scale of `n` steps holds it.
+    let Some(range) = aligned_steps(lo, hi, n).or_else(|| steps(lo, hi, most)) else { return alone };
+    let places = decimals(range.2);
+    let scale = ticks(range, |v| format::scale(v, places, over.format, locale));
+    let widest = scale.iter().map(|(_, t)| measure::width_mm(t, SCALE_PT, false)).fold(0.0, f64::max);
+    Right { lo: range.0, hi: range.1, scale, room: (widest + 1.5).min(w / 3.0) }
 }
 
 /// The frame of a plot in the box `(top, w, h)` whose names take `lines` lines. `None` when the
@@ -564,18 +709,21 @@ fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines:
         return None;
     }
     let mut scale = Vec::new();
+    let mut intervals = None;
     if let Some((format, locale)) = style.scale {
         let most = ((plot_h / STEP_MM).floor() as usize).clamp(1, MAX_STEPS);
         if let Some(range) = steps(lo, hi, most) {
             let places = decimals(range.2);
             scale = ticks(range, |v| format::scale(v, places, format, locale));
             (lo, hi) = (range.0, range.1);
+            intervals = Some((scale.len().saturating_sub(1), most));
         }
     }
     // The scale's values take the room their longest one needs, at most a third of the chart.
     let widest = scale.iter().map(|(_, t)| measure::width_mm(t, SCALE_PT, false)).fold(0.0, f64::max);
     let room = if scale.is_empty() { 0.0 } else { (widest + 1.5).min(w / 3.0) };
-    Some(Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room })
+    let right = style.line.as_ref().map(|over| right_scale(&grid.line, over, style.scale.map(|s| s.1), intervals, w));
+    Some(Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room, right })
 }
 
 /// Bars or lines over a zero baseline, with a category below each and its totals above, and a
@@ -586,7 +734,7 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
     let count = grid.categories.len().max(1) as f64;
     // The categories' names as written under them (their keys pick and fade them).
     let shown: Vec<&str> = grid.categories.iter().map(|c| named(c, style.blank)).collect();
-    let mut names = names_fit(&shown, (w - one.room) / count);
+    let mut names = names_fit(&shown, (w - one.rooms()) / count);
     let frame = match (names.lines > 1).then(|| frame(grid, style, (top, w, h), names.lines)).flatten() {
         Some(taller) => taller,
         None => {
@@ -594,11 +742,14 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             one
         }
     };
-    let Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room } = frame;
+    let Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room, right } = frame;
     let span = if hi > lo { hi - lo } else { 1.0 };
     let ypos = |v: f64| plot_bottom - (v - lo) / span * plot_h;
     let chart = (x0, x0 + w);
-    let (x0, w) = (x0 + room, w - room);
+    let (x0, w) = (x0 + room, w - room - right.as_ref().map_or(0.0, |r| r.room));
+    // The line's own scale, its values written right of the plot.
+    let (lo2, span2) = right.as_ref().map_or((0.0, 1.0), |r| (r.lo, if r.hi > r.lo { r.hi - r.lo } else { 1.0 }));
+    let ypos2 = |v: f64| plot_bottom - (v - lo2) / span2 * plot_h;
     let line_h = measure::line_mm(SCALE_PT);
     for (v, label) in &scale {
         let y = ypos(*v);
@@ -607,18 +758,27 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             items.push(shape(x0, y, w, 0.0, Shape::Line { thickness_mm: 0.1, color: GRID.into() }));
         }
     }
+    if let Some(r) = &right {
+        for (v, label) in &r.scale {
+            items.push(text((x0 + w + 1.0, ypos2(*v) - line_h / 2.0, r.room - 1.0, line_h), (SCALE_PT, Align::Left, false), label.clone()));
+        }
+    }
     let plot = Plot { x0, slot: w / count, base: ypos(0.0), ypos: &ypos };
+    let over = Plot { x0, slot: w / count, base: ypos2(0.0), ypos: &ypos2 };
     items.push(shape(x0, plot.base, w, 0.0, Shape::Line { thickness_mm: 0.2, color: AXIS.into() }));
     if names.every > 1 {
         names.first = first_name(&shown, names, &plot, chart.0);
     }
-    let mut lines = Lines { last: vec![None; grid.series.len()], segments: Vec::new() };
+    let mut lines = Lines { last: vec![None; grid.series.len()], over: None, segments: Vec::new() };
     for (i, (label, cells)) in grid.categories.iter().zip(&grid.cells).enumerate() {
         let first = items.len();
         match style.kind {
             ChartKind::Bar if style.stacked => stack(items, (i, label, cells), grid.series, style, &plot),
             ChartKind::Bar => side_by_side(items, (i, label, cells), grid.series, style, &plot),
             _ => points(items, (i, label, cells), grid.series, &mut lines, style, &plot),
+        }
+        if let Some(line) = &style.line {
+            over_point(items, (i, first, label, grid.line.get(i).and_then(Option::as_ref)), &mut lines, (line, style), &over);
         }
         name(items, (i, named(label, style.blank)), (names, chart, names_y), &plot);
         pick_from(items, first, style.field, label);
@@ -831,8 +991,10 @@ fn stack(items: &mut Vec<Item>, (i, label, cells): (usize, &str, &[Point]), seri
 
 /// The lines of a chart being drawn.
 struct Lines {
-    /// Each series' last point (none after a category without its total).
+    /// Each series' last point (none after a category without its total), and the line's over
+    /// them.
     last: Vec<Option<(f64, f64)>>,
+    over: Option<(f64, f64)>,
     /// The indices of the segments drawn for the current category.
     segments: Vec<usize>,
 }
@@ -856,16 +1018,69 @@ fn points(
         };
         let y = (plot.ypos)(*v);
         let colour = shade(colour_of(j), style.kept.keeps(label, series.get(j).map_or("", String::as_str)));
-        if let Some((px, py)) = *last {
-            lines.segments.push(items.len());
-            items.push(shape(px, py, cx - px, y - py, Shape::Line { thickness_mm: 0.5, color: colour.clone() }));
-        }
-        items.push(filled(cx - 0.6, y - 0.6, 1.2, 1.2, &colour));
-        *last = Some((cx, y));
+        join(items, (cx, y), (last, &mut lines.segments), &colour);
         if style.values {
             value_label(items, (plot.x0 + plot.slot * i as f64, plot.slot), (*v, y), shown);
         }
     }
+}
+
+/// A line's point at (`cx`, `y`) in `colour`, joined to its previous point `last` (the segment's
+/// index noted in `segments`: it belongs to two categories); the point becomes the last.
+fn join(items: &mut Vec<Item>, (cx, y): (f64, f64), (last, segments): (&mut Option<(f64, f64)>, &mut Vec<usize>), colour: &str) {
+    if let Some((px, py)) = *last {
+        segments.push(items.len());
+        items.push(shape(px, py, cx - px, y - py, Shape::Line { thickness_mm: 0.5, color: colour.to_owned() }));
+    }
+    items.push(filled(cx - 0.6, y - 0.6, 1.2, 1.2, colour));
+    *last = Some((cx, y));
+}
+
+/// Category `i`'s point on the chart's line over its bars or lines (`plot`: on the line's own
+/// scale), joined to its previous point (a category without its total breaks the line). When
+/// the chart writes its values, the line's total goes over its point (under it below zero), on
+/// the other side when a total the category's items (from `first`) write is in the way, and is
+/// left out when both sides are taken.
+fn over_point(
+    items: &mut Vec<Item>,
+    (i, first, label, cell): (usize, usize, &str, Option<&(f64, String)>),
+    lines: &mut Lines,
+    (over, style): (&Over<'_>, &Axes<'_>),
+    plot: &Plot<'_>,
+) {
+    let Some((v, shown)) = cell.filter(|c| c.0.is_finite()) else {
+        lines.over = None;
+        return;
+    };
+    let cx = plot.x0 + plot.slot * (i as f64 + 0.5);
+    let y = (plot.ypos)(*v);
+    join(items, (cx, y), (&mut lines.over, &mut lines.segments), &shade(over.colour, style.kept.keeps_category(label)));
+    if !style.values {
+        return;
+    }
+    let (x, w, h) = (plot.x0 + plot.slot * i as f64, plot.slot, LABEL_MM - 0.5);
+    let (above, below) = ((x, y - LABEL_MM + 0.5, w, h), (x, y + 0.8, w, h));
+    let sides = if *v >= 0.0 { [above, below] } else { [below, above] };
+    let width = measure::width_mm(shown, 6.5, false);
+    let written = items.get(first..).unwrap_or_default();
+    if let Some(at) = sides.into_iter().find(|at| !overlaps(written, *at, width)) {
+        items.push(text(at, (6.5, Align::Center, false), shown.clone()));
+    }
+}
+
+/// Whether a text `width` wide, centred in the box `at`, would overlap one of the texts `written`
+/// (where each is written in its box: centred, or against its left or right side).
+fn overlaps(written: &[Item], (x, y, w, h): Area, width: f64) -> bool {
+    let (left, right) = (x + (w - width) / 2.0, x + (w + width) / 2.0);
+    written.iter().filter(|it| !it.text.is_empty()).any(|it| {
+        let tw = measure::width_mm(&it.text, it.style.size_pt, it.style.bold).min(it.width_mm);
+        let start = match it.style.align {
+            Align::Left => it.x_mm,
+            Align::Right => it.x_mm + it.width_mm - tw,
+            _ => it.x_mm + (it.width_mm - tw) / 2.0,
+        };
+        start < right && left < start + tw && it.y_mm < y + h && y < it.y_mm + it.height_mm
+    })
 }
 
 /// Wedges from the top, clockwise, and a legend with each category's share.
@@ -920,7 +1135,7 @@ fn pie(
         angle += sweep;
         items.push(shape(cx - r, cy - r, 2.0 * r, 2.0 * r, Shape::Polygon { points, fill: colour.clone() }));
         if let Some(Some(at)) = placed.get(i) {
-            legend_entry(items, *at, &colour, share.clone());
+            legend_entry(items, *at, &Entry { label: share.clone(), colour: colour.clone(), pick: None, line: false });
         }
         pick_from(items, first, field, label);
     }
@@ -928,7 +1143,20 @@ fn pie(
 
 #[cfg(test)]
 mod tests {
-    use super::{NAME_GAP_MM, NAME_PT, Names, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+    use super::{NAME_GAP_MM, NAME_PT, Names, aligned_steps, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+
+    #[test]
+    fn a_right_scale_takes_as_many_round_steps_as_the_left_one() {
+        // 0..20 in 6 steps: 5 each, to 30 (2.5 would end at 15).
+        assert_eq!(aligned_steps(0.0, 20.0, 6), Some((0.0, 30.0, 5.0)));
+        // Either side of zero: from a whole number of steps below it.
+        assert_eq!(aligned_steps(-3.0, 7.0, 5), Some((-5.0, 7.5, 2.5)));
+        assert_eq!(aligned_steps(0.0, 0.0, 4), Some((0.0, 1.0, 0.25)));
+        // One step can't hold values either side of zero; nothing to hold without steps or numbers.
+        assert_eq!(aligned_steps(-1.0, 1.0, 1), None);
+        assert_eq!(aligned_steps(0.0, 5.0, 0), None);
+        assert_eq!(aligned_steps(0.0, f64::INFINITY, 3), None);
+    }
 
     #[test]
     fn names_take_two_lines_are_shortened_or_thinned_out_to_fit_their_slots() {

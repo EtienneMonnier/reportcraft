@@ -358,6 +358,7 @@ fn docx_draws_chart_wedges_as_pictures() {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             },
             ..el(0.0, 120.0, Content::Text { text: String::new() }, None, Align::Left)
         }],
@@ -536,6 +537,7 @@ fn sales_charts() -> (Report, RowSet) {
         percent: false,
         more_values: Vec::new(),
         legend: None,
+        line: None,
     };
     let mut r = Report::new("Sales");
     r.detail = Band { height_mm: 6.0, elements: vec![at(0.0, 0.5, 40.0, 5.0, Content::Field { field: "branch".into() })], ..Band::default() };
@@ -661,6 +663,7 @@ fn xlsx_stacks_bars_to_100_percent_from_the_totals() {
                     percent: true,
                     more_values: Vec::new(),
                     legend: None,
+                    line: None,
                 },
                 None,
                 Align::Left,
@@ -712,6 +715,7 @@ fn xlsx_charts_several_value_fields_as_series_named_by_their_fields() {
                     stacked: false,
                     percent: false,
                     legend: None,
+                    line: None,
                 },
                 None,
                 Align::Left,
@@ -811,4 +815,39 @@ fn xlsx_places_a_chart_legend_where_the_report_does() {
     let (bars, pie) = charts(&r);
     assert!(!bars.contains("<c:legend>") && !pie.contains("<c:legend>"), "{pie}");
     assert!(r.report_footer.elements.iter().any(|e| matches!(e.content, Content::Chart { chart: ChartKind::Pie, .. })));
+}
+
+#[test]
+fn xlsx_draws_a_chart_line_on_the_right_axis_beside_the_stacks_totals() {
+    use reportcraft_model::{AggregateFn, LineValue};
+    let (mut r, rows) = sales_charts();
+    if let Some(Content::Chart { line, .. }) = r.report_footer.elements.get_mut(1).map(|e| &mut e.content) {
+        let format = Some(Format::Number { decimals: 0, grouping: true });
+        *line = Some(LineValue { value: "kind".into(), function: Some(AggregateFn::Count), format });
+    }
+    let doc = render_continuous(&r, &rows, &Datasets::new(), &Params::new(), &Cancel::default()).unwrap();
+    let out = to_xlsx(&doc, &Cancel::default()).unwrap();
+    // Its totals in a column after the stacks' (Sale, Rent, Total): the kinds counted.
+    let sheet = part(&out.bytes, "xl/worksheets/sheet2.xml");
+    let value = |cell: &str| {
+        sheet
+            .split(&format!(r#"<c r="{cell}""#))
+            .nth(1)
+            .and_then(|rest| rest.split("<v>").nth(1))
+            .and_then(|v| v.split("</v>").next())
+            .map(str::to_owned)
+    };
+    assert_eq!([value("E3"), value("E4"), value("E5")], [Some("3".into()), Some("1".into()), Some("1".into())], "{sheet}");
+    // Bars, then lines: the stacks' totals on the bars' axes, the line on axes of its own.
+    let chart = part(&out.bytes, "xl/charts/chart1.xml");
+    assert_eq!(chart.matches("<c:lineChart>").count(), 2, "{chart}");
+    let axes = |group: &str| group.split("<c:axId val=\"").skip(1).filter_map(|a| a.split('"').next()).map(str::to_owned).collect::<Vec<_>>();
+    let (bars, line) = (&chart[..chart.find("</c:barChart>").unwrap()], &chart[chart.rfind("<c:lineChart>").unwrap()..]);
+    let line = &line[..line.find("</c:lineChart>").unwrap()];
+    assert!(line.contains("'Chart data'!$E$3:$E$5") && axes(line).iter().all(|a| !axes(bars).contains(a)), "{line}");
+    // Its scale on the right in its format; the legend leaves the totals out and keeps the line.
+    assert!(chart.contains(r##"<c:axPos val="r"/><c:numFmt formatCode="#,##0""##), "{chart}");
+    assert!(
+        chart.contains(r#"<c:legendEntry><c:idx val="2"/><c:delete val="1"/></c:legendEntry>"#) && !chart.contains(r#"<c:idx val="3"/><c:delete"#)
+    );
 }

@@ -1,5 +1,5 @@
 document "Chart values" 210.00x297.00mm, 1 page(s)
-page 1 (108 items)
+page 1 (110 items)
     15.00   15.00  85.00x55.00 chart Bar of "amount" by "branch" values ["amount" #3b6ea8, "cost" #e08a2e] [axis] title "amount, cost by branch"
                                  "Annecy": 1350.00 #3b6ea8, 813.00 #e08a2e
                                  "Valence": 1464.00 #3b6ea8, 879.00 #e08a2e
@@ -91,9 +91,11 @@ page 1 (108 items)
                                  "Scissor lift": 1164.75 #3b6ea8, 699.00 #e08a2e
                                  "Pressure washer": 1014.00 #3b6ea8, 608.00 #e08a2e
     15.00   75.00  85.00x5.00   9.0ptBC "amount, cost by item"
-    15.00   81.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    15.00   83.10   2.60x0.00  line 0.50mm #3b6ea8
+    15.70   82.50   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
     18.60   81.00   8.74x4.00   7.0pt L "amount"
-    30.34   81.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    30.34   83.10   2.60x0.00  line 0.50mm #e08a2e
+    31.04   82.50   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
     33.94   81.00   5.03x4.00   7.0pt L "cost"
     15.00  121.66   8.15x2.75   6.5pt R "0\u{a0}€"
     15.00  110.48   8.15x2.75   6.5pt R "500\u{a0}€"

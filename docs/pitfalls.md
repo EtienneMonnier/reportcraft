@@ -38,3 +38,6 @@ Mistakes already made, and the rule for each. Add one in the same PR when you ma
 - **The designer's properties panel scrolls**: in a test window (1400 × 900) it shows only its
   top rows, so `painted_texts` misses the rows below (a chart's legend, its title). Check the
   panel's rows with `panel_texts`, which draws the panel alone.
+- **A line's legend entry is drawn like the line**: a 0.5 mm stroke through a 1.2 mm point. A
+  test counting a chart's segments or points must leave the legend out (its items pick the
+  series, or nothing for a value series and a chart's line), or it counts the swatches too.

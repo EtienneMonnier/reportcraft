@@ -1,5 +1,5 @@
 document "Chart series" 210.00x297.00mm, 1 page(s)
-page 1 (184 items)
+page 1 (186 items)
     15.00   15.00  85.00x55.00 chart Bar of "days" by "item" and "region" ["North" #3b6ea8, "South" #e08a2e] [values] title "days by item and region"
                                  "Generator": 18.00 #3b6ea8, 12.00 #e08a2e
                                  "Mini excavator": 13.00 #3b6ea8, 26.00 #e08a2e
@@ -127,9 +127,11 @@ page 1 (184 items)
                                  "Scissor lift": 15.00 #3b6ea8, 16.00 #e08a2e
                                  "Pressure washer": 11.00 #3b6ea8, 16.00 #e08a2e
     15.00   75.00  85.00x5.00   9.0ptBC "days by item and region"
-    15.00   81.80   2.60x2.60  rect 0.00mm #3b6ea8 fill #3b6ea8
+    15.00   83.10   2.60x0.00  line 0.50mm #3b6ea8
+    15.70   82.50   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8
     18.60   81.00   6.54x4.00   7.0pt L "North"
-    28.14   81.80   2.60x2.60  rect 0.00mm #e08a2e fill #e08a2e
+    28.14   83.10   2.60x0.00  line 0.50mm #e08a2e
+    28.84   82.50   1.20x1.20  rect 0.00mm #e08a2e fill #e08a2e
     31.74   81.00   6.95x4.00   7.0pt L "South"
     15.00  123.04  85.00x0.00  line 0.20mm #666666
     22.90   99.22   1.20x1.20  rect 0.00mm #3b6ea8 fill #3b6ea8

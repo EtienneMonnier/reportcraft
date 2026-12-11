@@ -129,6 +129,25 @@ pub struct ChartData {
     /// Where the legend goes (`None`: the chart's default, above the series or right of a pie).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legend: Option<reportcraft_model::LegendPosition>,
+    /// Bars and lines: another value drawn as a line over them, on its own scale on the right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<LineData>,
+}
+
+/// A chart's line on its own scale on the right, as it draws it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LineData {
+    /// Its field: its name in the legend, the heading of its totals.
+    pub value: String,
+    /// Its total for each category (`None` where it has none).
+    pub totals: Vec<Option<f64>>,
+    /// Its colour (`#rrggbb`), and each point's: faded where the viewer's filters leave the
+    /// category out of a highlighted chart.
+    pub colour: String,
+    pub colours: Vec<String>,
+    /// Its totals' format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<reportcraft_model::Format>,
 }
 
 /// The rows a click on an item stands for: those whose `field` reads `value`.
@@ -3298,6 +3317,7 @@ mod tests {
             percent: false,
             more_values: Vec::new(),
             legend: None,
+            line: None,
         };
         let crosstab =
             Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
@@ -3538,6 +3558,7 @@ mod tests {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             })
         };
         let mut r = Report::new("t");
@@ -3599,6 +3620,7 @@ mod tests {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             })
         };
         let mut r = Report::new("t");
@@ -3703,6 +3725,7 @@ mod tests {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             })
         };
         let mut r = Report::new("t");
@@ -3781,6 +3804,73 @@ mod tests {
         r.report_footer.elements = vec![Element { height_mm: 20.0, ..slicer("amount") }];
         let short = view(&r, &[]);
         assert!(short.iter().any(|i| i.text == "… +2"), "{:?}", texts_of(&short));
+    }
+
+    #[test]
+    fn a_line_on_its_own_scale_on_the_right_shares_the_gridlines_and_its_values_make_way() {
+        use reportcraft_model::{Align, ChartKind, LineValue};
+        let chart = |axis: bool, values: bool| {
+            let mut chart = split_chart(ChartKind::Bar, false);
+            if let Content::Chart { series, line, axis: a, hide_values, .. } = &mut chart.content {
+                *series = None;
+                *line = Some(LineValue { value: "kind".into(), function: Some(AggregateFn::Count), format: None });
+                (*a, *hide_values) = (axis, !values);
+            }
+            chart
+        };
+        let items_of = |chart: Element, filters: &[Filter]| {
+            let mut r = Report::new("t");
+            r.report_footer = Band { height_mm: 45.0, elements: vec![chart], ..Band::default() };
+            render_view(&r, &sales_and_rentals(), &Datasets::new(), &Params::new(), &Cancel::default(), &NoPictureFiles, filters)
+                .unwrap()
+                .pages
+                .into_iter()
+                .flat_map(|p| p.items)
+                .collect::<Vec<Item>>()
+        };
+        let points = |items: &[Item]| items.iter().filter(|i| (i.width_mm - 1.2).abs() < 1e-9 && i.pick.is_some()).cloned().collect::<Vec<Item>>();
+        let mid = |i: &Item| i.y_mm + i.height_mm / 2.0;
+        let items = items_of(chart(true, false), &[]);
+        // The kinds counted: Lyon 3, Paris 1, Nice 1, in the colour after the bars', in the frame.
+        let Some(ChartPart::Frame(frame)) = &items[0].chart else { panic!("no frame") };
+        let line = frame.line.as_ref().unwrap();
+        assert_eq!((line.value.as_str(), line.totals.as_slice()), ("kind", &[Some(3.0), Some(1.0), Some(1.0)][..]));
+        assert_eq!(line.colour, chart::PALETTE[1]);
+        // Its scale right of the plot, in plain numbers, each value at the height of one on the left.
+        let base = items.iter().find(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if (*thickness_mm - 0.2).abs() < 1e-9)).unwrap();
+        let left: Vec<&Item> = items.iter().filter(|i| i.style.align == Align::Right && !i.text.is_empty()).collect();
+        let right: Vec<&Item> = items.iter().filter(|i| i.style.align == Align::Left && i.x_mm > base.x_mm + base.width_mm).collect();
+        let texts: Vec<&str> = right.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(texts.first(), Some(&"0"), "{texts:?}");
+        assert!(right.len() == left.len() && right.iter().all(|r| left.iter().any(|l| (mid(l) - mid(r)).abs() < 1e-9)), "{texts:?}");
+        // Lyon's point at 3 on it; the points pick their branch, the segments between them nothing.
+        let on_line = points(&items);
+        let three = right.iter().find(|i| i.text == "3").unwrap();
+        assert!(on_line.len() == 3 && (on_line[0].y_mm + 0.6 - mid(three)).abs() < 1e-9, "{on_line:?}");
+        assert!(on_line[0].pick.as_ref().is_some_and(|p| p.field == "branch" && p.value == "Lyon"));
+        let segments = items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if *thickness_mm > 0.3) && i.width_mm > 5.0);
+        assert!(segments.clone().count() == 2 && segments.into_iter().all(|i| i.pick.is_none()));
+        // In the legend after the bars' value: a stroke through a point.
+        assert!(items.iter().any(|i| i.text == "amount") && items.iter().any(|i| i.text == "kind"));
+        assert!(
+            items
+                .iter()
+                .any(|i| matches!(&i.shape, Some(Shape::Line { color, .. }) if color == chart::PALETTE[1]) && (i.width_mm - 2.6).abs() < 1e-9)
+        );
+        // Values written, no scale: Lyon's count makes way for the bar's total, under its point.
+        let items = items_of(chart(false, true), &[]);
+        let three = items.iter().find(|i| i.text == "3").unwrap();
+        assert!(items.iter().any(|i| i.text == "16") && three.y_mm > points(&items)[0].y_mm, "{three:?}");
+        // Highlighted by a filter on Lyon: the other branches' points fade.
+        let lyon = [Filter { field: "branch".into(), values: vec!["Lyon".into()] }];
+        let fills: Vec<String> = points(&items_of(chart(true, false), &lyon))
+            .into_iter()
+            .filter_map(|i| match i.shape {
+                Some(Shape::Rect { fill, .. }) => fill,
+                _ => None,
+            })
+            .collect();
+        assert!(fills.len() == 3 && fills[0] == chart::PALETTE[1] && fills[1] != fills[0] && fills[1] == fills[2], "{fills:?}");
     }
 
     #[test]
@@ -3979,6 +4069,7 @@ mod tests {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             })
         }
     }
@@ -4128,13 +4219,17 @@ mod tests {
         let mut r = Report::new("t");
         r.report_footer = Band { height_mm: 45.0, elements: vec![split_chart(ChartKind::Line, false)], ..Band::default() };
         let items: Vec<Item> = layout(&r, &sales_and_rentals(), &Params::new()).unwrap().pages.into_iter().flat_map(|p| p.items).collect();
+        // The plot's items (the legend's, a stroke through a point for each line, pick a series).
+        let plot: Vec<&Item> = items.iter().filter(|i| i.pick.as_ref().is_none_or(|p| p.field != "kind")).collect();
+        let legend = items.iter().filter(|i| i.pick.as_ref().is_some_and(|p| p.field == "kind"));
+        assert_eq!(legend.filter(|i| matches!(i.shape, Some(Shape::Line { .. }))).count(), 2, "a line's legend entry is a stroke");
         // Sales: Lyon, then nothing in Paris, then Nice: no segment. Rentals: Lyon to Paris.
-        let segments: Vec<&Item> =
-            items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if *thickness_mm > 0.3)).collect();
+        let segments: Vec<&&Item> =
+            plot.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { thickness_mm, .. }) if *thickness_mm > 0.3)).collect();
         assert_eq!(segments.len(), 1);
         assert!(matches!(&segments[0].shape, Some(Shape::Line { color, .. }) if color == chart::PALETTE[1]));
         assert!(segments[0].pick.is_none(), "a segment belongs to two categories");
-        let markers = rects(&items).into_iter().filter(|(i, _)| (i.width_mm - 1.2).abs() < 1e-9).count();
+        let markers = plot.iter().filter(|i| matches!(i.shape, Some(Shape::Rect { .. })) && (i.width_mm - 1.2).abs() < 1e-9).count();
         assert_eq!(markers, 4);
     }
 
@@ -4187,6 +4282,7 @@ mod tests {
                 percent: false,
                 more_values: Vec::new(),
                 legend: None,
+                line: None,
             })
         };
         let mut r = Report::new("t");

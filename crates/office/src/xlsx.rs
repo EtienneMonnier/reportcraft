@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use reportcraft_core::{Cancel, Error, Result, Value};
-use reportcraft_layout::{ChartData, ChartPart, DataTable, Document, Item, TableCell};
+use reportcraft_layout::{ChartData, ChartPart, DataTable, Document, Item, LineData, TableCell};
 use reportcraft_model::{Align, ChartKind, Format, LegendPosition};
 use rust_xlsxwriter::{
     Chart, ChartDataLabel, ChartDataLabelPosition, ChartFont, ChartFormat, ChartLegendPosition, ChartLine, ChartMarker, ChartMarkerType, ChartPoint,
@@ -124,7 +124,7 @@ impl ChartSheet {
         }
         let too_large = || Error::TooLarge("the report has more chart totals than a spreadsheet holds".into());
         let lines = u32::try_from(data.categories.len() + 3).map_err(|_| too_large())?;
-        if usize::try_from(self.next.saturating_add(lines)).map_or(true, |end| end > MAX_ROWS) || data.series.len() >= MAX_COLUMNS {
+        if usize::try_from(self.next.saturating_add(lines)).map_or(true, |end| end > MAX_ROWS) || data.series.len() + 3 >= MAX_COLUMNS {
             return Err(too_large());
         }
         let bold = XFormat::new().set_bold();
@@ -164,12 +164,38 @@ impl ChartSheet {
                 }
             }
         }
+        // A line on its own scale: its totals in a column of their own, after the stacks'.
+        let line = data.line.as_ref().map(|line| (line, column(data.series.len() + usize::from(stack_totals.is_some()))));
+        if let Some((line, lc)) = line {
+            self.text(header, lc, &line.value, Some(&bold)).map_err(fail)?;
+            let number = line.format.as_ref().and_then(excel_format).map_or_else(XFormat::new, |code| XFormat::new().set_num_format(code));
+            for (i, total) in line.totals.iter().enumerate() {
+                if let Some(v) = total.filter(|v| v.is_finite()) {
+                    let r = header + 1 + u32::try_from(i).map_err(|_| too_large())?;
+                    self.sheet.write_number_with_format(r, lc, v, &number).map_err(fail)?;
+                }
+            }
+        }
         let (first, last) = (header + 1, header + u32::try_from(data.categories.len()).map_err(|_| too_large())?);
         self.next = last + 2;
         self.charts += 1;
-        let mut chart = native_chart(data, (&self.name, header, first, last), (frame.width_mm, frame.height_mm));
+        let place = (self.name.as_str(), header, first, last);
+        let mut chart = native_chart(data, place, (frame.width_mm, frame.height_mm));
+        // What is drawn over the bars or lines, as lines of a chart combined with theirs: the
+        // stacks' totals, then the line on the scale on the right.
+        let mut over = Chart::new(ChartType::Line);
         if let Some(tc) = stack_totals {
-            stack_total_line(&mut chart, data, (&self.name, header, first, last), tc);
+            stack_total_series(&mut over, data, place, tc);
+        }
+        if let Some((line, lc)) = line {
+            line_series(&mut over, (data, line), place, lc);
+            right_axis(&mut chart, data, line);
+        }
+        if stack_totals.is_some() || line.is_some() {
+            chart.combine(&over);
+        }
+        if stack_totals.is_some() {
+            chart.legend().delete_entries(&[data.series.len()]);
         }
         Ok(Some(chart))
     }
@@ -252,13 +278,7 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
                     }
                 }
             }
-            ChartKind::Line => {
-                let line = |colour: &str| ChartFormat::new().set_line(ChartLine::new().set_color(chart_colour(colour)).set_width(1.5)).clone();
-                series.set_format(&mut line(base));
-                let mut marker_fill = ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(base))).set_no_line().clone();
-                series.set_marker(ChartMarker::new().set_type(ChartMarkerType::Square).set_size(4).set_format(&mut marker_fill));
-                set_points(series, &parts, base, line);
-            }
+            ChartKind::Line => line_look(series, base, &parts),
             ChartKind::Pie => {
                 // Each wedge in its colour; their shares written on them, as the legend has them.
                 let points: Vec<ChartPoint> = parts
@@ -298,8 +318,9 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
             chart.title().set_hidden();
         }
     }
-    // The legend where the chart has it: right of a pie, above series, none for one series.
-    let several = data.series_field.is_some() || data.series.len() > 1;
+    // The legend where the chart has it: right of a pie, above series (and a line), none for
+    // one series alone.
+    let several = data.series_field.is_some() || data.series.len() > 1 || data.line.is_some();
     let side = match data.kind {
         ChartKind::Pie => Some(data.legend.unwrap_or(LegendPosition::Right)),
         _ if several => Some(data.legend.unwrap_or(LegendPosition::Top)),
@@ -338,11 +359,51 @@ fn native_chart(data: &ChartData, (name, header, first, last): (&str, u32, u32, 
     chart
 }
 
-/// Carries each stack's total (column `tc` of the chart's table) over its stack: a line with
-/// neither stroke nor markers, its values written above its points (under them for a stack with
-/// no part above zero), left out of the legend.
-fn stack_total_line(chart: &mut Chart, data: &ChartData, (name, header, first, last): (&str, u32, u32, u32), tc: u16) {
-    let mut line = Chart::new(ChartType::Line);
+/// A line series in `base` colour, 1.5 points wide with square markers, its points in their
+/// colours (`parts`: faded where a viewer's filter leaves them out), as the layout draws them.
+fn line_look(series: &mut rust_xlsxwriter::ChartSeries, base: &str, parts: &[&str]) {
+    let line = |colour: &str| ChartFormat::new().set_line(ChartLine::new().set_color(chart_colour(colour)).set_width(1.5)).clone();
+    series.set_format(&mut line(base));
+    let mut marker_fill = ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(chart_colour(base))).set_no_line().clone();
+    series.set_marker(ChartMarker::new().set_type(ChartMarkerType::Square).set_size(4).set_format(&mut marker_fill));
+    set_points(series, parts, base, line);
+}
+
+/// The chart's line (column `lc` of its table) on the secondary axis, on the right: as the
+/// layout draws it, its values written over its points when the chart writes its values.
+fn line_series(over: &mut Chart, (data, line): (&ChartData, &LineData), (name, header, first, last): (&str, u32, u32, u32), lc: u16) {
+    let series = over.add_series();
+    series.set_categories((name, first, 0, last, 0)).set_values((name, first, lc, last, lc)).set_name((name, header, lc)).set_secondary_axis(true);
+    let parts: Vec<&str> = line.colours.iter().map(String::as_str).collect();
+    line_look(series, &line.colour, &parts);
+    if data.values {
+        let mut label = ChartDataLabel::new();
+        label.show_value().set_position(ChartDataLabelPosition::Above).set_font(ChartFont::new().set_size(7));
+        if let Some(code) = line.format.as_ref().and_then(excel_format) {
+            label.set_num_format(code);
+        }
+        series.set_data_label(&label);
+    }
+}
+
+/// The line's scale, on the right: in its format, without gridlines (those are the scale's on
+/// the left); hidden with the chart's value scale.
+fn right_axis(chart: &mut Chart, data: &ChartData, line: &LineData) {
+    let axis = chart.y2_axis();
+    if data.axis {
+        axis.set_font(ChartFont::new().set_size(7));
+        if let Some(code) = line.format.as_ref().and_then(excel_format) {
+            axis.set_num_format(code);
+        }
+    } else {
+        axis.set_hidden(true);
+    }
+}
+
+/// Carries each stack's total (column `tc` of the chart's table) over its stack: a series of
+/// `line` with neither stroke nor markers, its values written above its points (under them for
+/// a stack with no part above zero), to be left out of the legend.
+fn stack_total_series(line: &mut Chart, data: &ChartData, (name, header, first, last): (&str, u32, u32, u32), tc: u16) {
     let mut label = ChartDataLabel::new();
     label.show_value().set_position(ChartDataLabelPosition::Above).set_font(ChartFont::new().set_size(7));
     if let Some(code) = data.format.as_ref().and_then(excel_format) {
@@ -362,8 +423,6 @@ fn stack_total_line(chart: &mut Chart, data: &ChartData, (name, header, first, l
         under.set_position(ChartDataLabelPosition::Below);
         series.set_custom_data_labels(&below.iter().map(|b| if *b { under.clone() } else { ChartDataLabel::new() }).collect::<Vec<_>>());
     }
-    chart.combine(&line);
-    chart.legend().delete_entries(&[data.series.len()]);
 }
 
 /// Gives the points of `series` whose colour isn't the series' own their colour (the parts a
