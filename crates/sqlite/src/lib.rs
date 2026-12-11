@@ -366,7 +366,7 @@ fn to_value(v: ValueRef<'_>) -> Value {
         ValueRef::Real(f) if f.is_finite() => Value::Number(f),
         ValueRef::Real(_) => Value::Null,
         ValueRef::Text(t) => Value::Text(String::from_utf8_lossy(t).into_owned()),
-        // A PNG or JPEG picture becomes a `data:` URI an image element can show.
+        // A picture (PNG, JPEG, WebP or GIF) becomes a `data:` URI an image element can show.
         ValueRef::Blob(b) => reportcraft_core::image::blob_value(b).unwrap_or_else(|| Value::Text(format!("<binary, {} bytes>", b.len()))),
     }
 }

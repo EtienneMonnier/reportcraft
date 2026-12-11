@@ -5,7 +5,7 @@ use reportcraft_core::image::{ImageFormat, Picture};
 use reportcraft_layout::{Item, Shape};
 
 /// Image items' pictures as PNG (the only picture format docx-rs writes) with their size in
-/// pixels, by the address of their bytes and the pixels their box needs: a JPEG or WebP picture
+/// pixels, by the address of their bytes and the pixels their box needs: a JPEG, WebP or GIF picture
 /// is converted once however many pages show it, and one much larger than its box needs is
 /// sampled down to `PRINT_DPI`; `None` when damaged.
 pub(crate) type Pngs = std::collections::HashMap<(usize, usize, (u32, u32)), Option<Png>>;
@@ -24,7 +24,9 @@ pub(crate) fn png_of(it: &Item, pngs: &mut Pngs) -> Option<Png> {
             let (png, size) = match (reportcraft_layout::pixels::reduce(&pixels, needed), format) {
                 (Some(small), _) => (reportcraft_layout::pixels::encode_png(&small)?, (small.width, small.height)),
                 (None, ImageFormat::Png) => (data.0.to_vec(), (pixels.width, pixels.height)),
-                (None, ImageFormat::Jpeg | ImageFormat::Webp) => (reportcraft_layout::pixels::encode_png(&pixels)?, (pixels.width, pixels.height)),
+                (None, ImageFormat::Jpeg | ImageFormat::Webp | ImageFormat::Gif) => {
+                    (reportcraft_layout::pixels::encode_png(&pixels)?, (pixels.width, pixels.height))
+                }
             };
             Some((std::sync::Arc::new(png), size))
         })

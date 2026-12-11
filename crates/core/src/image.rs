@@ -1,4 +1,4 @@
-//! Pictures in reports: PNG, JPEG and WebP files (Odoo keeps its product images as WebP), recognised by their first bytes, with their size in
+//! Pictures in reports: PNG, JPEG, WebP (Odoo keeps its product images as WebP) and GIF files, recognised by their first bytes, with their size in
 //! pixels read from their headers (nothing is decoded here). They come from a report file
 //! (base64), a text field (base64 or a `data:` URI) or a database blob.
 
@@ -15,6 +15,8 @@ pub enum ImageFormat {
     Png,
     Jpeg,
     Webp,
+    /// Its first frame (an animation shows as its first picture).
+    Gif,
 }
 
 impl ImageFormat {
@@ -23,6 +25,7 @@ impl ImageFormat {
             ImageFormat::Png => "image/png",
             ImageFormat::Jpeg => "image/jpeg",
             ImageFormat::Webp => "image/webp",
+            ImageFormat::Gif => "image/gif",
         }
     }
 }
@@ -50,7 +53,7 @@ impl<'de> Deserialize<'de> for ImageData {
     }
 }
 
-/// A PNG, JPEG or WebP picture and its size in pixels.
+/// A PNG, JPEG, WebP or GIF picture and its size in pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
     pub format: ImageFormat,
@@ -62,7 +65,7 @@ pub struct Picture {
 /// Why bytes can't be shown as a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PictureError {
-    /// Not PNG, JPEG or WebP, or a header too damaged to read its size.
+    /// Not PNG, JPEG, WebP or GIF, or a header too damaged to read its size.
     NotAPicture,
     /// Larger than `MAX_IMAGE_BYTES` or `MAX_IMAGE_PIXELS`, or with no pixels.
     TooLarge,
@@ -71,7 +74,7 @@ pub enum PictureError {
 impl fmt::Display for PictureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PictureError::NotAPicture => write!(f, "not a PNG, JPEG or WebP picture"),
+            PictureError::NotAPicture => write!(f, "not a PNG, JPEG, WebP or GIF picture"),
             PictureError::TooLarge => write!(
                 f,
                 "the picture is larger than {} MB or {} million pixels, or has no pixels",
@@ -124,13 +127,13 @@ impl Picture {
     }
 }
 
-/// A database blob as a value: a `data:` URI when it holds a PNG, JPEG or WebP picture (so an image
+/// A database blob as a value: a `data:` URI when it holds a PNG, JPEG, WebP or GIF picture (so an image
 /// element can show it), `None` otherwise (the source keeps its own way of writing bytes).
 pub fn blob_value(bytes: &[u8]) -> Option<crate::Value> {
     Picture::read(bytes).ok().map(|p| crate::Value::Text(p.data_uri()))
 }
 
-/// The format and size in pixels of a PNG, JPEG or WebP file, read from its header.
+/// The format and size in pixels of a PNG, JPEG, WebP or GIF file, read from its header.
 pub fn sniff(bytes: &[u8]) -> Option<(ImageFormat, (u32, u32))> {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
     if bytes.starts_with(PNG) {
@@ -145,6 +148,10 @@ pub fn sniff(bytes: &[u8]) -> Option<(ImageFormat, (u32, u32))> {
     }
     if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
         return webp_size(bytes).map(|s| (ImageFormat::Webp, s));
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        // The logical screen: the size every frame is drawn on.
+        return Some((ImageFormat::Gif, (le16(bytes, 6)?, le16(bytes, 8)?)));
     }
     None
 }

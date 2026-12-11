@@ -24,6 +24,7 @@ pub fn decode(picture: &Picture) -> Option<Rgba> {
         ImageFormat::Png => png_rgba(&picture.data.0)?,
         ImageFormat::Jpeg => jpeg_rgba(&picture.data.0, picture.width_px, picture.height_px)?,
         ImageFormat::Webp => webp_rgba(&picture.data.0)?,
+        ImageFormat::Gif => gif_rgba(&picture.data.0)?,
     };
     let expected = usize::try_from(u64::from(rgba.width) * u64::from(rgba.height) * 4).ok()?;
     (rgba.pixels.len() == expected && rgba.width > 0 && rgba.height > 0).then_some(rgba)
@@ -152,6 +153,36 @@ fn webp_rgba(bytes: &[u8]) -> Option<Rgba> {
     Some(Rgba { width, height, pixels })
 }
 
+/// The first frame, drawn where it sits on the logical screen (a frame may be smaller than the
+/// screen); the rest of the screen is transparent.
+fn gif_rgba(bytes: &[u8]) -> Option<Rgba> {
+    let mut options = gif::DecodeOptions::new();
+    options.set_color_output(gif::ColorOutput::RGBA);
+    let budget = std::num::NonZeroU64::new(MAX_IMAGE_PIXELS.saturating_mul(4))?;
+    options.set_memory_limit(gif::MemoryLimit::Bytes(budget));
+    let mut decoder = options.read_info(Cursor::new(bytes)).ok()?;
+    let (width, height) = (u32::from(decoder.width()), u32::from(decoder.height()));
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS {
+        return None;
+    }
+    let frame = decoder.read_next_frame().ok()??;
+    let (w, h) = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
+    let mut pixels = vec![0u8; w.checked_mul(h)?.checked_mul(4)?];
+    let (fw, fh) = (usize::from(frame.width), usize::from(frame.height));
+    let (left, top) = (usize::from(frame.left), usize::from(frame.top));
+    for (y, row) in frame.buffer.chunks_exact(fw.checked_mul(4)?).take(fh).enumerate() {
+        let sy = top + y;
+        if sy >= h || left >= w {
+            continue;
+        }
+        // What fits on the screen of the frame's row.
+        let n = fw.min(w - left);
+        let at = (sy * w + left) * 4;
+        pixels.get_mut(at..at + n * 4)?.copy_from_slice(row.get(..n * 4)?);
+    }
+    Some(Rgba { width, height, pixels })
+}
+
 fn jpeg_rgba(bytes: &[u8], width: u32, height: u32) -> Option<Rgba> {
     use zune_jpeg::zune_core::colorspace::ColorSpace;
     use zune_jpeg::zune_core::options::DecoderOptions;
@@ -174,6 +205,48 @@ mod tests {
     pub(crate) const JPEG_4X2: &[u8] = include_bytes!("../tests/pictures/red-blue-4x2.jpg");
     /// The same, as lossless WebP (`… +append -define webp:lossless=true x.webp`).
     const WEBP_4X2: &[u8] = include_bytes!("../tests/pictures/red-blue-4x2.webp");
+    /// The same, as GIF (`… +append x.gif`).
+    const GIF_4X2: &[u8] = include_bytes!("../tests/pictures/red-blue-4x2.gif");
+
+    #[test]
+    fn gif_decodes_its_first_frame() {
+        let p = Picture::read(GIF_4X2).unwrap();
+        assert_eq!((p.format, p.width_px, p.height_px), (ImageFormat::Gif, 4, 2));
+        let px = decode(&p).unwrap();
+        assert_eq!(px.pixels.get(..4), Some(&[255, 0, 0, 255][..]));
+        assert_eq!(px.pixels.get(12..16), Some(&[0, 0, 255, 255][..]));
+        let cut = Picture::read(GIF_4X2.get(..20).unwrap()).unwrap();
+        assert_eq!(decode(&cut), None);
+    }
+
+    /// A GIF whose 2 × 1 frame (green, then a transparent pixel) sits at (1, 1) on a 4 × 3 screen,
+    /// followed by a second frame that is not shown.
+    fn offset_gif() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let palette = [0, 255, 0, 0, 0, 0];
+            let mut encoder = gif::Encoder::new(&mut out, 4, 3, &palette).unwrap();
+            let mut frame = gif::Frame { left: 1, top: 1, width: 2, height: 1, transparent: Some(1), ..gif::Frame::default() };
+            frame.buffer = std::borrow::Cow::Owned(vec![0, 1]);
+            encoder.write_frame(&frame).unwrap();
+            let mut second = gif::Frame { width: 4, height: 3, ..gif::Frame::default() };
+            second.buffer = std::borrow::Cow::Owned(vec![0; 12]);
+            encoder.write_frame(&second).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn a_gif_frame_is_drawn_where_it_sits_on_the_screen() {
+        let p = Picture::read(&offset_gif()).unwrap();
+        assert_eq!((p.width_px, p.height_px), (4, 3));
+        let px = decode(&p).unwrap();
+        let at = |x: usize, y: usize| px.pixels.get((y * 4 + x) * 4..(y * 4 + x) * 4 + 4).map(<[u8]>::to_vec);
+        assert_eq!(at(1, 1), Some(vec![0, 255, 0, 255]), "the frame's green pixel");
+        assert_eq!(at(2, 1).map(|p| p[3]), Some(0), "its transparent pixel");
+        assert_eq!(at(0, 0), Some(vec![0, 0, 0, 0]), "the screen around it is transparent");
+        assert_eq!(at(3, 2), Some(vec![0, 0, 0, 0]), "the second frame isn't shown");
+    }
 
     #[test]
     fn webp_decodes() {

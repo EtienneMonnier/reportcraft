@@ -272,7 +272,7 @@ fn to_value(raw: Option<&str>, t: FieldType) -> Value {
     }
 }
 
-/// A `bytea` value (hex text, `\x…`) holding a PNG or JPEG picture, as a `data:` URI an image
+/// A `bytea` value (hex text, `\x…`) holding a picture (PNG, JPEG, WebP or GIF), as a `data:` URI an image
 /// element can show. Only values that start like a picture are decoded.
 fn picture(raw: &str) -> Option<Value> {
     let hex = raw.strip_prefix("\\x")?;
