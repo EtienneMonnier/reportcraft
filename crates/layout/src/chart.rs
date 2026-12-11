@@ -12,6 +12,15 @@ use crate::{ChartData, ChartPart, Item, Pick, Shape, aggregate, format, measure,
 pub(crate) const PALETTE: &[&str] = &["#3b6ea8", "#e08a2e", "#4c9a5b", "#c44e52", "#8172b2", "#937860", "#d17fb5", "#7f7f7f"];
 
 const LABEL_MM: f64 = 4.0;
+/// Size of the categories' names, in points.
+const NAME_PT: f64 = 7.0;
+/// The narrowest room a category's name is written in (about five characters): under narrower
+/// slots, only every few categories' names are.
+const MIN_NAME_MM: f64 = 6.0;
+/// Room enough for a name, when names are thinned out: what is still too long is shortened.
+const WIDE_NAME_MM: f64 = 20.0;
+/// Space kept between two names.
+const NAME_GAP_MM: f64 = 1.0;
 const TITLE_MM: f64 = 6.0;
 const AXIS: &str = "#666666";
 const GRID: &str = "#d9d9d9";
@@ -361,18 +370,32 @@ fn ticks((start, end, step): (f64, f64, f64), write: impl Fn(f64) -> String) -> 
         .collect()
 }
 
-/// Bars or lines over a zero baseline, with a category below each and its totals above, and a
-/// value scale on the left when asked.
-fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h): (f64, f64, f64, f64)) {
+/// Where a plot goes above its categories' names, and its value scale.
+struct Frame {
+    /// The top of the names, and the plot's bottom and height.
+    names_y: f64,
+    plot_bottom: f64,
+    plot_h: f64,
+    /// The lowest and highest values the plot shows, and the scale's values (bottom up).
+    lo: f64,
+    hi: f64,
+    scale: Vec<(f64, String)>,
+    /// The width the scale takes on the left.
+    room: f64,
+}
+
+/// The frame of a plot in the box `(top, w, h)` whose names take `lines` lines. `None` when the
+/// box leaves no room for a plot.
+fn frame(grid: &Grid<'_>, style: &Axes<'_>, (top, w, h): (f64, f64, f64), lines: usize) -> Option<Frame> {
     let (mut lo, mut hi) = range(grid, style.stacked);
     // The categories' names along the bottom, and above them room for the totals written under
     // the bars that go below zero.
-    let names_y = top + h - LABEL_MM;
+    let names_y = top + h - LABEL_MM - lines.saturating_sub(1) as f64 * measure::line_mm(NAME_PT);
     let plot_top = top + LABEL_MM;
     let plot_bottom = if style.values && !style.stacked && lo < 0.0 { names_y - LABEL_MM } else { names_y };
     let plot_h = plot_bottom - plot_top;
     if plot_h <= 1.0 || w <= 2.0 {
-        return;
+        return None;
     }
     let mut scale = Vec::new();
     if let Some((format, locale)) = style.scale {
@@ -383,11 +406,30 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             (lo, hi) = (range.0, range.1);
         }
     }
-    let span = if hi > lo { hi - lo } else { 1.0 };
-    let ypos = |v: f64| plot_bottom - (v - lo) / span * plot_h;
     // The scale's values take the room their longest one needs, at most a third of the chart.
     let widest = scale.iter().map(|(_, t)| measure::width_mm(t, SCALE_PT, false)).fold(0.0, f64::max);
     let room = if scale.is_empty() { 0.0 } else { (widest + 1.5).min(w / 3.0) };
+    Some(Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room })
+}
+
+/// Bars or lines over a zero baseline, with a category below each and its totals above, and a
+/// value scale on the left when asked. Names too wide for their slot take two lines, and when
+/// the slots are too narrow even for short names, only every few categories' names are written.
+fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h): (f64, f64, f64, f64)) {
+    let Some(one) = frame(grid, style, (top, w, h), 1) else { return };
+    let count = grid.categories.len().max(1) as f64;
+    let mut names = names_fit(&grid.categories, (w - one.room) / count);
+    let frame = match (names.lines > 1).then(|| frame(grid, style, (top, w, h), names.lines)).flatten() {
+        Some(taller) => taller,
+        None => {
+            names.lines = 1;
+            one
+        }
+    };
+    let Frame { names_y, plot_bottom, plot_h, lo, hi, scale, room } = frame;
+    let span = if hi > lo { hi - lo } else { 1.0 };
+    let ypos = |v: f64| plot_bottom - (v - lo) / span * plot_h;
+    let chart = (x0, x0 + w);
     let (x0, w) = (x0 + room, w - room);
     let line_h = measure::line_mm(SCALE_PT);
     for (v, label) in &scale {
@@ -397,8 +439,11 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             items.push(shape(x0, y, w, 0.0, Shape::Line { thickness_mm: 0.1, color: GRID.into() }));
         }
     }
-    let plot = Plot { x0, slot: w / grid.categories.len().max(1) as f64, base: ypos(0.0), ypos: &ypos };
+    let plot = Plot { x0, slot: w / count, base: ypos(0.0), ypos: &ypos };
     items.push(shape(x0, plot.base, w, 0.0, Shape::Line { thickness_mm: 0.2, color: AXIS.into() }));
+    if names.every > 1 {
+        names.first = first_name(&grid.categories, names, &plot, chart.0);
+    }
     let mut lines = Lines { last: vec![None; grid.series.len()], segments: Vec::new() };
     for (i, (label, cells)) in grid.categories.iter().zip(&grid.cells).enumerate() {
         let first = items.len();
@@ -407,7 +452,7 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
             ChartKind::Bar => side_by_side(items, (i, label, cells), grid.series, style, &plot),
             _ => points(items, (i, label, cells), grid.series, &mut lines, style, &plot),
         }
-        items.push(text((x0 + plot.slot * i as f64, names_y + 0.5, plot.slot, LABEL_MM - 0.5), (7.0, Align::Center, false), (*label).to_owned()));
+        name(items, (i, label), (names, chart, names_y), &plot);
         pick_from(items, first, style.field, label);
         // Not the segments from the previous points: they belong to two categories.
         for k in lines.segments.drain(..) {
@@ -415,6 +460,130 @@ fn axes(items: &mut Vec<Item>, grid: &Grid<'_>, style: &Axes<'_>, (x0, top, w, h
                 it.pick = None;
             }
         }
+    }
+}
+
+/// How the categories' names are written under the plot: every `every`-th category's name (1:
+/// each one) from the `first`, on at most `lines` lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Names {
+    every: usize,
+    first: usize,
+    lines: usize,
+}
+
+/// How names fit under slots `slot` wide: on one line when they all do; else on two lines, cut
+/// between words; and when a slot is narrower than `MIN_NAME_MM`, only every few categories'
+/// names, as few as leaves each name written room enough: a line, else two lines of at least
+/// `MIN_NAME_MM`, else `WIDE_NAME_MM`, where the rest is shortened.
+fn names_fit(names: &[&str], slot: f64) -> Names {
+    let fit = |every: usize, lines: usize| {
+        let room = slot * every as f64 - NAME_GAP_MM;
+        names.iter().step_by(every).all(|n| {
+            let wrapped = words(n, room);
+            wrapped.len() <= lines && wrapped.iter().all(|l| measure::width_mm(l, NAME_PT, false) <= room)
+        })
+    };
+    if fit(1, 1) {
+        return Names { every: 1, first: 0, lines: 1 };
+    }
+    if slot >= MIN_NAME_MM {
+        return Names { every: 1, first: 0, lines: 2 };
+    }
+    for every in 2..=names.len() {
+        if fit(every, 1) {
+            return Names { every, first: 0, lines: 1 };
+        }
+        let room = slot * every as f64;
+        if room < MIN_NAME_MM {
+            continue;
+        }
+        if fit(every, 2) || room >= WIDE_NAME_MM {
+            return Names { every, first: 0, lines: 2 };
+        }
+    }
+    Names { every: names.len().max(1), first: 0, lines: 2 }
+}
+
+/// `name`'s words on lines `room` wide (a word wider than that alone on its line).
+fn words(name: &str, room: f64) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in name.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if measure::width_mm(&format!("{line} {word}"), NAME_PT, false) <= room => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
+}
+
+/// The lines `name` is written on in a box `room` wide: cut between words onto at most `lines`
+/// lines; a line still too wide (a long word), or the last when the name needs more lines, is
+/// shortened with "…".
+fn name_lines(name: &str, room: f64, lines: usize) -> Vec<String> {
+    let mut out = words(name, room);
+    let more = out.len() > lines.max(1);
+    out.truncate(lines.max(1));
+    let last = out.len().saturating_sub(1);
+    for (i, line) in out.iter_mut().enumerate() {
+        if (more && i == last) || measure::width_mm(line, NAME_PT, false) > room {
+            *line = shortened(line, room);
+        }
+    }
+    if out.is_empty() {
+        out.push(String::new());
+    }
+    out
+}
+
+/// `text` cut short with "…" after it to fit `room` (the ellipsis alone when nothing else fits).
+fn shortened(text: &str, room: f64) -> String {
+    // A name of any length is measured over what a chart could show of it.
+    let mut kept: Vec<char> = text.chars().take(200).collect();
+    loop {
+        let candidate = format!("{}…", kept.iter().collect::<String>().trim_end());
+        if kept.is_empty() || measure::width_mm(&candidate, NAME_PT, false) <= room {
+            return candidate;
+        }
+        kept.pop();
+    }
+}
+
+/// Where category `i`'s name goes: the left edge and width of its box (`every` slots centred
+/// under its category), its lines, and where its text starts and ends.
+fn name_box(label: &str, i: usize, names: Names, plot: &Plot<'_>) -> (f64, f64, Vec<String>, (f64, f64)) {
+    let width = plot.slot * names.every as f64;
+    let lines = if names.lines == 1 && names.every == 1 { vec![label.to_owned()] } else { name_lines(label, width - NAME_GAP_MM, names.lines) };
+    let centre = plot.x0 + plot.slot * (i as f64 + 0.5);
+    let x = if names.every == 1 { plot.x0 + plot.slot * i as f64 } else { centre - width / 2.0 };
+    let widest = lines.iter().map(|l| measure::width_mm(l, NAME_PT, false)).fold(0.0, f64::max);
+    (x, width, lines, (centre - widest / 2.0, centre + widest / 2.0))
+}
+
+/// The first category whose name is written when names are thinned out: the first whose name
+/// stays inside the chart (`left`: its left edge) when centred under it, so that the names
+/// written are evenly spaced.
+fn first_name(categories: &[&str], names: Names, plot: &Plot<'_>, left: f64) -> usize {
+    (0..names.every.min(categories.len())).find(|&i| categories.get(i).is_some_and(|label| name_box(label, i, names, plot).3.0 >= left)).unwrap_or(0)
+}
+
+/// Category `i`'s name under its slot, starting at `y`. Thinned out, every few categories'
+/// names from `names.first` on, each centred under its category in the room of several, and
+/// only when it stays inside the chart (`chart`: its left and right edges).
+fn name(items: &mut Vec<Item>, (i, label): (usize, &str), (names, chart, y): (Names, (f64, f64), f64), plot: &Plot<'_>) {
+    if i < names.first || (i - names.first) % names.every != 0 {
+        return;
+    }
+    let (x, width, lines, (start, end)) = name_box(label, i, names, plot);
+    if names.every > 1 && (start < chart.0 - 1e-9 || end > chart.1 + 1e-9) {
+        return;
+    }
+    for (k, line) in lines.into_iter().enumerate() {
+        let top = y + 0.5 + k as f64 * measure::line_mm(NAME_PT);
+        items.push(text((x, top, width, LABEL_MM - 0.5), (NAME_PT, Align::Center, false), line));
     }
 }
 
@@ -558,7 +727,38 @@ fn pie(items: &mut Vec<Item>, values: &[(String, f64, String)], (field, kept): (
 
 #[cfg(test)]
 mod tests {
-    use super::{decimals, steps, ticks};
+    use super::{NAME_GAP_MM, NAME_PT, Names, decimals, measure, name_lines, names_fit, shortened, steps, ticks};
+
+    #[test]
+    fn names_take_two_lines_are_shortened_or_thinned_out_to_fit_their_slots() {
+        let wide = |t: &str| measure::width_mm(t, NAME_PT, false);
+        // Names that fit stay on one line; else two, cut between words.
+        assert_eq!(names_fit(&["Lyon", "Paris"], 20.0), Names { every: 1, first: 0, lines: 1 });
+        assert_eq!(names_fit(&["Pressure washer", "Lyon"], 12.0), Names { every: 1, first: 0, lines: 2 });
+        assert_eq!(name_lines("Pressure washer", 11.0, 2), ["Pressure", "washer"]);
+        // A word too long, or a name needing a third line, is shortened with "…" to its room.
+        let long = name_lines("Supercalifragilisticexpialidocious crane", 11.0, 2);
+        assert!(long[0].starts_with("Super") && long[0].ends_with('…') && long[1] == "crane", "{long:?}");
+        let three = name_lines("Telescopic handler 14 m", 11.0, 2);
+        assert!(three.len() == 2 && three[1].ends_with('…'), "{three:?}");
+        assert!(long.iter().chain(&three).all(|l| wide(l) <= 11.0));
+        assert_eq!(shortened("Lyon", 0.1), "…", "the ellipsis alone when nothing fits");
+        assert_eq!(name_lines("", 10.0, 2), [""]);
+        // 31 dates in slots of 2.7 mm: every few, as few as leaves each date its line.
+        let days: Vec<String> = (1..=31).map(|d| format!("2026-10-{d:02}")).collect();
+        let days: Vec<&str> = days.iter().map(String::as_str).collect();
+        let fit = names_fit(&days, 2.7);
+        assert_eq!(fit.lines, 1);
+        let room = |every: usize| 2.7 * every as f64 - NAME_GAP_MM;
+        assert!(room(fit.every) >= wide("2026-10-01") && room(fit.every - 1) < wide("2026-10-01"), "{fit:?}");
+        // Short names fit as they are, however many: days of the month in 4 mm (2.75 mm each,
+        // with the gap between names); in 2.7 mm, every other.
+        let numbers: Vec<String> = (1..=31).map(|d| d.to_string()).collect();
+        let numbers: Vec<&str> = numbers.iter().map(String::as_str).collect();
+        assert_eq!(names_fit(&numbers, 4.0), Names { every: 1, first: 0, lines: 1 });
+        assert_eq!(names_fit(&numbers, 2.7), Names { every: 2, first: 0, lines: 1 });
+        assert_eq!(names_fit(&[], 1.0), Names { every: 1, first: 0, lines: 1 });
+    }
 
     #[test]
     fn scales_take_round_steps_that_cover_the_values_and_zero() {

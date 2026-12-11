@@ -1807,3 +1807,27 @@ exports give.
   or a row of its own, the row grown to its height (Excel's limit of 409 pt is about 14 cm; a
   taller chart overlaps the rows below). A chart with no totals is left out, and with no chart
   there is no second sheet.
+
+## Category names that don't fit (R5.1)
+
+A chart's category names were written in their slot whatever their length, so item names ran
+into each other ("Scaffold towGenerator 6Pressure wa") and 31 days of a month were an unreadable
+strip. Spreadsheets and Power BI tilt the names, then thin them out or shorten them.
+
+- No tilting yet: every writer would need rotated text (HTML, PDF, the preview, and DOCX, whose
+  paragraphs can't turn). Two lines instead, which every writer draws today: names that fit stay
+  on one line (charts whose names fit are drawn exactly as before), else the names take two lines
+  cut between words, and what still doesn't fit (a word too long, a third line) is cut short with
+  "…". The plot gives up one line (3 mm at 7 pt) for it, and the scale is worked out again for the
+  shorter plot. Names keep 1 mm between them.
+- Slots narrower than 6 mm (about five characters) can't hold a name that doesn't already fit:
+  only every few categories' names are written, as few as gives each of them room for one line
+  (dates), else two lines of at least 6 mm, else 20 mm where the rest is shortened. The bars and
+  points are all drawn; a click on one still filters on its category.
+- Names written that way are centred under their category, in the room of the slots between
+  them, so they never run into each other. The first one written is the first whose name stays
+  inside the chart when centred (the scale's room on the left counts as inside), and a last one
+  that would run past the chart's right edge is left out: the names stay evenly spaced (1, 7,
+  13… with a scale; 3, 8, 13… without) rather than the first pushed aside and the next dropped.
+- The writers clip text to its box, so a name's box is the room it is given, never shifted: the
+  box of a first or last name may reach outside the chart, its text doesn't.
