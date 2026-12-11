@@ -1,0 +1,139 @@
+month,branch,category,item,days,amount
+2026-01,Annecy,Access,Scissor lift,3,490.98
+2026-01,Annecy,Access,Boom lift,14,3386.59
+2026-01,Annecy,Access,Scaffold tower,1,44.39
+2026-01,Annecy,Power,Generator 6 kVA,2,82.35
+2026-01,Annecy,Power,Generator 20 kVA,2,205.18
+2026-01,Annecy,Cleaning,Pressure washer,10,382.17
+2026-01,Annecy,Cleaning,Floor scrubber,11,721.84
+2026-01,Annecy,Earthmoving,Mini excavator,10,2091.85
+2026-01,Annecy,Earthmoving,Concrete mixer,14,304.49
+2026-01,Grenoble,Access,Scissor lift,9,1405.62
+2026-01,Grenoble,Access,Boom lift,14,3466.37
+2026-01,Grenoble,Access,Scaffold tower,10,425.63
+2026-01,Grenoble,Power,Generator 6 kVA,9,387.51
+2026-01,Grenoble,Cleaning,Floor scrubber,9,575.91
+2026-01,Grenoble,Earthmoving,Mini excavator,10,2273.59
+2026-01,Grenoble,Earthmoving,Dumper,4,465.20
+2026-01,Lyon,Access,Scissor lift,10,1611.07
+2026-01,Lyon,Access,Boom lift,6,1496.69
+2026-01,Lyon,Access,Scaffold tower,2,78.09
+2026-01,Lyon,Power,Generator 6 kVA,13,527.27
+2026-01,Lyon,Cleaning,Pressure washer,11,417.04
+2026-01,Lyon,Cleaning,Floor scrubber,13,893.00
+2026-01,Lyon,Earthmoving,Mini excavator,12,2490.97
+2026-01,Lyon,Earthmoving,Dumper,13,1432.75
+2026-01,Lyon,Earthmoving,Concrete mixer,5,115.14
+2026-01,Valence,Access,Boom lift,12,2796.90
+2026-02,Annecy,Access,Scaffold tower,5,195.62
+2026-02,Annecy,Power,Generator 6 kVA,7,311.07
+2026-02,Annecy,Cleaning,Pressure washer,7,287.18
+2026-02,Annecy,Earthmoving,Concrete mixer,7,174.64
+2026-02,Grenoble,Access,Boom lift,4,907.54
+2026-02,Grenoble,Access,Scaffold tower,4,170.78
+2026-02,Grenoble,Power,Generator 6 kVA,14,591.17
+2026-02,Grenoble,Power,Generator 20 kVA,1,95.90
+2026-02,Grenoble,Cleaning,Pressure washer,10,411.38
+2026-02,Grenoble,Earthmoving,Dumper,10,1137.89
+2026-02,Lyon,Access,Scissor lift,14,2436.83
+2026-02,Lyon,Access,Boom lift,13,3156.55
+2026-02,Lyon,Access,Scaffold tower,7,272.64
+2026-02,Lyon,Power,Generator 6 kVA,1,39.54
+2026-02,Lyon,Cleaning,Pressure washer,2,79.29
+2026-02,Lyon,Cleaning,Floor scrubber,1,65.45
+2026-02,Lyon,Earthmoving,Mini excavator,6,1300.04
+2026-02,Lyon,Earthmoving,Dumper,4,452.21
+2026-02,Lyon,Earthmoving,Concrete mixer,5,124.17
+2026-02,Valence,Access,Scaffold tower,8,359.63
+2026-02,Valence,Cleaning,Pressure washer,2,84.70
+2026-03,Annecy,Access,Scissor lift,9,1464.91
+2026-03,Annecy,Power,Generator 20 kVA,11,1185.19
+2026-03,Annecy,Cleaning,Floor scrubber,6,414.22
+2026-03,Annecy,Earthmoving,Mini excavator,4,855.50
+2026-03,Annecy,Earthmoving,Concrete mixer,4,94.20
+2026-03,Grenoble,Access,Scaffold tower,4,175.09
+2026-03,Grenoble,Power,Generator 20 kVA,9,914.68
+2026-03,Grenoble,Earthmoving,Dumper,4,457.86
+2026-03,Lyon,Access,Scissor lift,12,2156.12
+2026-03,Lyon,Access,Scaffold tower,4,155.76
+2026-03,Lyon,Power,Generator 6 kVA,6,237.78
+2026-03,Lyon,Power,Generator 20 kVA,10,1073.67
+2026-03,Lyon,Cleaning,Pressure washer,11,436.37
+2026-03,Lyon,Cleaning,Floor scrubber,14,930.11
+2026-03,Lyon,Earthmoving,Dumper,13,1372.64
+2026-03,Valence,Access,Scaffold tower,12,491.06
+2026-03,Valence,Cleaning,Floor scrubber,3,179.37
+2026-04,Annecy,Power,Generator 20 kVA,9,860.95
+2026-04,Annecy,Cleaning,Pressure washer,12,500.25
+2026-04,Annecy,Earthmoving,Dumper,14,1477.09
+2026-04,Grenoble,Access,Scissor lift,4,643.64
+2026-04,Grenoble,Access,Boom lift,10,2337.14
+2026-04,Grenoble,Access,Scaffold tower,14,547.89
+2026-04,Grenoble,Power,Generator 20 kVA,8,835.45
+2026-04,Grenoble,Cleaning,Floor scrubber,14,967.90
+2026-04,Grenoble,Earthmoving,Mini excavator,9,1806.65
+2026-04,Grenoble,Earthmoving,Dumper,14,1538.91
+2026-04,Grenoble,Earthmoving,Concrete mixer,1,24.16
+2026-04,Lyon,Access,Scissor lift,3,497.35
+2026-04,Lyon,Access,Boom lift,9,2010.68
+2026-04,Lyon,Access,Scaffold tower,9,377.99
+2026-04,Lyon,Power,Generator 6 kVA,2,88.42
+2026-04,Lyon,Power,Generator 20 kVA,4,392.28
+2026-04,Lyon,Cleaning,Pressure washer,9,363.46
+2026-04,Lyon,Cleaning,Floor scrubber,2,128.31
+2026-04,Lyon,Earthmoving,Mini excavator,9,1947.71
+2026-04,Lyon,Earthmoving,Dumper,5,550.71
+2026-04,Lyon,Earthmoving,Concrete mixer,8,185.23
+2026-04,Valence,Access,Scissor lift,9,1590.00
+2026-04,Valence,Access,Scaffold tower,9,398.48
+2026-04,Valence,Power,Generator 6 kVA,8,313.41
+2026-04,Valence,Power,Generator 20 kVA,8,789.71
+2026-04,Valence,Earthmoving,Mini excavator,5,1112.73
+2026-04,Valence,Earthmoving,Concrete mixer,12,283.96
+2026-05,Annecy,Access,Scissor lift,5,884.18
+2026-05,Annecy,Access,Scaffold tower,2,81.88
+2026-05,Annecy,Cleaning,Floor scrubber,7,489.56
+2026-05,Annecy,Earthmoving,Mini excavator,7,1415.77
+2026-05,Annecy,Earthmoving,Dumper,12,1303.05
+2026-05,Annecy,Earthmoving,Concrete mixer,8,183.21
+2026-05,Grenoble,Access,Scissor lift,6,1001.82
+2026-05,Grenoble,Access,Boom lift,2,450.80
+2026-05,Grenoble,Power,Generator 6 kVA,2,77.63
+2026-05,Grenoble,Power,Generator 20 kVA,13,1254.44
+2026-05,Lyon,Access,Scissor lift,9,1600.36
+2026-05,Lyon,Access,Boom lift,12,2805.06
+2026-05,Lyon,Access,Scaffold tower,13,557.64
+2026-05,Lyon,Power,Generator 6 kVA,2,80.13
+2026-05,Lyon,Power,Generator 20 kVA,2,213.45
+2026-05,Lyon,Cleaning,Pressure washer,14,544.15
+2026-05,Lyon,Cleaning,Floor scrubber,2,128.53
+2026-05,Lyon,Earthmoving,Mini excavator,9,1889.21
+2026-05,Lyon,Earthmoving,Concrete mixer,1,23.23
+2026-05,Valence,Access,Scissor lift,2,358.34
+2026-05,Valence,Access,Boom lift,3,686.61
+2026-05,Valence,Access,Scaffold tower,5,209.17
+2026-05,Valence,Power,Generator 6 kVA,8,333.00
+2026-05,Valence,Power,Generator 20 kVA,6,640.56
+2026-05,Valence,Cleaning,Floor scrubber,1,67.20
+2026-05,Valence,Earthmoving,Dumper,8,851.38
+2026-06,Annecy,Cleaning,Floor scrubber,4,279.26
+2026-06,Annecy,Earthmoving,Mini excavator,14,3162.97
+2026-06,Annecy,Earthmoving,Concrete mixer,6,149.59
+2026-06,Grenoble,Access,Boom lift,11,2748.84
+2026-06,Grenoble,Access,Scaffold tower,3,115.87
+2026-06,Grenoble,Power,Generator 20 kVA,9,941.08
+2026-06,Grenoble,Cleaning,Pressure washer,4,167.89
+2026-06,Grenoble,Cleaning,Floor scrubber,3,183.46
+2026-06,Grenoble,Earthmoving,Mini excavator,5,1040.31
+2026-06,Grenoble,Earthmoving,Dumper,9,970.41
+2026-06,Grenoble,Earthmoving,Concrete mixer,5,110.33
+2026-06,Lyon,Access,Scissor lift,6,979.82
+2026-06,Lyon,Access,Boom lift,9,2219.26
+2026-06,Lyon,Access,Scaffold tower,13,497.68
+2026-06,Lyon,Power,Generator 6 kVA,2,78.44
+2026-06,Lyon,Power,Generator 20 kVA,7,657.10
+2026-06,Lyon,Cleaning,Pressure washer,4,151.83
+2026-06,Lyon,Earthmoving,Mini excavator,3,654.56
+2026-06,Lyon,Earthmoving,Dumper,10,1090.11
+2026-06,Lyon,Earthmoving,Concrete mixer,8,174.48
+2026-06,Valence,Access,Scaffold tower,14,603.07

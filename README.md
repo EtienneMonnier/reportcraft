@@ -10,6 +10,15 @@ DeckCraft, WordCraft…), with a CLI and an MCP server.
 > dashboards are taking shape: charts, cross-tabs, KPI tiles and filter controls on a page fitted to its
 > content, filtered by a click in the preview (next steps on the [roadmap](docs/ROADMAP.md)).
 
+![A dashboard: KPI tiles, a filter control, bar, pie and line charts and a cross-tab](docs/screenshots/dashboard.png)
+
+| The designer, its preview filtered on two branches by a click | A paginated report with group totals |
+| --- | --- |
+| ![The designer with the dashboard's elements on the canvas and the filtered preview on the right](docs/screenshots/designer.png) | ![A report listing rentals by branch with branch totals and a grand total](docs/screenshots/report.png) |
+
+The dashboard and its made-up data are in [`docs/screenshots/`](docs/screenshots/), to try:
+`cargo run -p reportcraft -- docs/screenshots/dashboard.rcr.json --data docs/screenshots/dashboard.csv`.
+
 ## Try it
 
 ```sh
