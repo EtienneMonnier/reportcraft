@@ -1261,7 +1261,8 @@ fn pie(
     if total <= 0.0 {
         return;
     }
-    let shares: Vec<String> = positive.iter().map(|(label, v, _)| format!("{}  {:.1} %", named(label, blank), v / total * 100.0)).collect();
+    let shares: Vec<String> =
+        positive.iter().map(|(label, v, _)| format!("{}  {} %", named(label, blank), format::rounded(v / total * 100.0, 1))).collect();
     let texts: Vec<&str> = shares.iter().map(String::as_str).collect();
     // The pie's radius and centre, and its legend's entries: right of the pie by default.
     let (r, (cx, cy), placed) = match side {

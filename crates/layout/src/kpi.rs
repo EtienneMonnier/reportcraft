@@ -133,7 +133,7 @@ pub(crate) fn draw(
     let footer = target.map(|t| {
         let goal = written(&Value::Number(t), el, locale);
         match total.as_f64().filter(|_| t != 0.0) {
-            Some(v) => format!("{} {goal} · {:.0}{}%", locale.target, v / t * 100.0, locale.unit_space),
+            Some(v) => format!("{} {goal} · {}{}%", locale.target, format::scale(v / t * 100.0, 0, None, locale), locale.unit_space),
             None => format!("{} {goal}", locale.target),
         }
     });
