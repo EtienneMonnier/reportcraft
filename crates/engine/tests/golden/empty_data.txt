@@ -1,6 +1,6 @@
 document "Rentals by branch" 210.00x297.00mm, 1 page(s)
 page 1 (8 items)
-    15.00   15.50 120.00x5.00  16.0ptBL "Rentals by branch"
+    15.00   15.50 120.00x7.50  16.0ptBL "Rentals by branch"
     15.00   23.00 120.00x5.00  10.0pt L "October 2026"
     15.00   29.50  80.00x5.00  10.0ptBL "Item"
    105.00   29.50  30.00x5.00  10.0ptBR "Days"
