@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use reportcraft_core::{Column, FieldType, RowSet, Value};
 use reportcraft_engine::sample;
 use reportcraft_layout::{ChartData, ChartPart, Document, Params, Shape, layout};
-use reportcraft_model::{AggregateFn, Align, Band, Content, Element, Flow, Format, Group, Report, SortKey, Target, TextStyle};
+use reportcraft_model::{AggregateFn, Align, Band, ChartValue, Content, Element, Flow, Format, Group, Report, SortKey, Target, TextStyle};
 
 /// The snapshot text of a document: one header line per page, one line per item.
 fn snapshot(doc: &Document) -> String {
@@ -1715,7 +1715,7 @@ fn chart_values() {
 /// are written (its values make way for theirs); the days over lines by region, legend right.
 #[test]
 fn chart_line() {
-    use reportcraft_model::{ChartKind, ChartValue, LegendPosition};
+    use reportcraft_model::{ChartKind, LegendPosition};
     let euros = Format::Currency { symbol: "€".into(), decimals: 0, symbol_after: true };
     let chart = |(x, y): (f64, f64), kind, series: Option<&str>, line: Box<ChartValue>, (values, legend): (bool, Option<LegendPosition>)| Element {
         x_mm: x,
@@ -2168,6 +2168,7 @@ fn crosstab() {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 totals: true,
+                more_values: Vec::new(),
             },
             format: Some(Format::Number { decimals: 0, grouping: true }),
             visible_if: None,
@@ -2236,6 +2237,7 @@ fn crosstab_grows() {
                     value: "amount".into(),
                     function: AggregateFn::Sum,
                     totals: true,
+                    more_values: Vec::new(),
                 },
                 format: Some(Format::Number { decimals: 0, grouping: true }),
                 can_grow: true,
@@ -2246,6 +2248,82 @@ fn crosstab_grows() {
         ..Band::default()
     };
     check("crosstab_grows", &r, &rows, &Params::new());
+}
+
+/// A cross-tab with three totals in each cell (R5.1), in French: the amount (in euros), the
+/// number of rentals and the average days, one under the other, each named in a column after
+/// the branches ("montant", "montant (nombre)", "jours (moyenne)"), a light rule between
+/// branches; counts as whole numbers, the average with one decimal.
+#[test]
+fn crosstab_values() {
+    let text = |y: f64, t: &str| Element {
+        x_mm: 0.0,
+        y_mm: y,
+        width_mm: 150.0,
+        height_mm: 6.0,
+        style: TextStyle { size_pt: 11.0, bold: true, ..TextStyle::default() },
+        content: Content::Text { text: t.into() },
+        format: None,
+        visible_if: None,
+        color_formula: None,
+        background_formula: None,
+        can_grow: false,
+        flow: None,
+        bold_if: None,
+    };
+    let col = |name: &str, t| Column { name: name.into(), field_type: t };
+    let branches = ["Annecy", "Grenoble", "Lyon", "Valence"];
+    let rows = RowSet {
+        columns: vec![
+            col("agence", FieldType::Text),
+            col("trimestre", FieldType::Text),
+            col("jours", FieldType::Integer),
+            col("montant", FieldType::Number),
+        ],
+        rows: (0..24_usize)
+            .map(|i| {
+                let days = (i * 7 % 13 + 1) as i64;
+                vec![
+                    Value::Text(branches[i * 3 % 4].into()),
+                    Value::Text(["T1", "T2", "T3"][i % 3].into()),
+                    Value::Int(days),
+                    Value::Number(days as f64 * 37.5 + (i % 4) as f64 * 0.25),
+                ]
+            })
+            .collect(),
+    };
+    let mut r = Report::new("Locations");
+    r.locale = "fr".into();
+    r.report_footer = Band {
+        height_mm: 90.0,
+        elements: vec![
+            text(0.0, "Locations par agence et par trimestre"),
+            Element {
+                y_mm: 8.0,
+                height_mm: 80.0,
+                style: TextStyle { size_pt: 9.0, ..TextStyle::default() },
+                content: Content::Crosstab {
+                    rows: "agence".into(),
+                    columns: "trimestre".into(),
+                    value: "montant".into(),
+                    function: AggregateFn::Sum,
+                    totals: true,
+                    more_values: vec![
+                        ChartValue { value: "montant".into(), function: Some(AggregateFn::Count), format: None },
+                        ChartValue {
+                            value: "jours".into(),
+                            function: Some(AggregateFn::Avg),
+                            format: Some(Format::Number { decimals: 1, grouping: true }),
+                        },
+                    ],
+                },
+                format: Some(Format::Currency { symbol: "€".into(), decimals: 2, symbol_after: true }),
+                ..text(0.0, "")
+            },
+        ],
+        ..Band::default()
+    };
+    check("crosstab_values", &r, &rows, &Params::new());
 }
 
 /// A dashboard filtered by its viewer (R5.1): a slicer on the branches with Lyon and Valence
@@ -2361,7 +2439,14 @@ fn blank_values() {
                 60.0,
                 134.0,
                 30.0,
-                Content::Crosstab { rows: "branch".into(), columns: "region".into(), value: "days".into(), function: AggregateFn::Sum, totals: true },
+                Content::Crosstab {
+                    rows: "branch".into(),
+                    columns: "region".into(),
+                    value: "days".into(),
+                    function: AggregateFn::Sum,
+                    totals: true,
+                    more_values: Vec::new(),
+                },
             ),
         ],
         ..Band::default()

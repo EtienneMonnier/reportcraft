@@ -680,10 +680,11 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "SlicerDisplay::is_list")]
         display: SlicerDisplay,
     },
-    /// A cross-tab of the rows the band summarises: one row per value of `rows`, one column per
+    /// A cross-tab of the rows the band summarises: one line per value of `rows`, one column per
     /// value of `columns` (both in ascending order), each cell `value` totalled by `function`,
-    /// with totals on the right and at the bottom. Lines that don't fit the element's height are
-    /// left out, with a last line saying how many.
+    /// with totals on the right and at the bottom. It fits the element's height, the lines that
+    /// don't fit summed up in a last line saying how many, or shows them all across pages
+    /// (`can_grow`).
     Crosstab {
         rows: String,
         columns: String,
@@ -692,6 +693,12 @@ pub enum Content {
         function: AggregateFn,
         #[serde(default = "yes")]
         totals: bool,
+        /// More totals in each cell, one under the other below `value`'s, each line naming them
+        /// ("amount", "days (average)"): totalled by their own function (the cross-tab's when
+        /// absent) and written in their own format (when absent, as `value`: in the element's
+        /// format, counts as whole numbers). At most `MAX_CROSSTAB_VALUES` values in all.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more_values: Vec<ChartValue>,
     },
     /// Another report laid out in this element's place, over a dataset of its own, flowing
     /// across pages below the band's other elements. With `links`, it reads only the rows that
@@ -819,17 +826,19 @@ pub enum Period {
     Year,
 }
 
-/// A value a chart totals beside its own, with its own function and format: the line drawn
-/// over bars on a scale of its own (the days rented over the sales), a scatter's value across.
+/// A value an element totals beside its own, with its own function and format: a chart's line
+/// drawn over bars on a scale of its own (the days rented over the sales), a scatter's value
+/// across, a cross-tab's other totals in each cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChartValue {
-    /// The field totalled for each category.
+    /// The field totalled for each category (each cell).
     pub value: String,
-    /// How it is totalled: the chart's own function when absent.
+    /// How it is totalled: the element's own function when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<AggregateFn>,
-    /// How its totals and its scale are written: as plain numbers when absent (a scale of its
-    /// own is for another unit than the chart's).
+    /// How its totals and a chart's scale are written. When absent, a chart writes plain
+    /// numbers (a scale of its own is for another unit than the chart's); a cross-tab writes
+    /// them as its first value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Format>,
 }
@@ -840,6 +849,9 @@ fn sum() -> AggregateFn {
 
 /// Most columns a cross-tab draws (the rest are left out).
 pub const MAX_CROSSTAB_COLUMNS: usize = 40;
+
+/// Most values a cross-tab shows in each cell, its first included (the rest are left out).
+pub const MAX_CROSSTAB_VALUES: usize = 8;
 
 /// Most categories a chart draws (the rest are left out, with a diagnostic).
 pub const MAX_CHART_CATEGORIES: usize = 60;
@@ -1354,6 +1366,23 @@ fn check_chart_values(
     out
 }
 
+/// A cross-tab's fields, the data's (a page header has no rows to sum up), and its values: no
+/// more than a cell shows.
+fn check_crosstab(
+    at: &str,
+    (rows, across): (&String, &String),
+    (value, more_values): (&String, &[ChartValue]),
+    (columns, no_rows): (Option<&[Column]>, bool),
+) -> Vec<Diagnostic> {
+    let mut out = check_chart(at, &[rows, across], columns, no_rows);
+    let values: Vec<&String> = std::iter::once(value).chain(more_values.iter().map(|v| &v.value)).collect();
+    out.extend(check_chart(at, &values, columns, false));
+    if values.len() > MAX_CROSSTAB_VALUES {
+        out.push(Diagnostic::warning(at, format!("a cross-tab shows at most {MAX_CROSSTAB_VALUES} values in a cell: the other values are left out")));
+    }
+    out
+}
+
 /// A KPI tile's field: known, and a number unless it is counted.
 /// A KPI tile's trend: its date field must be in the data, and hold text (where dates are).
 fn check_trend(at: &str, trend: &Trend, columns: Option<&[Column]>) -> Option<Diagnostic> {
@@ -1550,9 +1579,8 @@ impl Report {
                         out.extend(check_chart(&at, &[field], columns, false));
                         out.extend(check_range(&at, field, *display, columns));
                     }
-                    Content::Crosstab { rows, columns: across, value, .. } => {
-                        out.extend(check_chart(&at, &[rows, across], columns, no_rows));
-                        out.extend(check_chart(&at, &[value], columns, false));
+                    Content::Crosstab { rows, columns: across, value, more_values, .. } => {
+                        out.extend(check_crosstab(&at, (rows, across), (value, more_values), (columns, no_rows)));
                     }
                     Content::Aggregate { .. } if no_rows => {
                         out.push(Diagnostic::warning(&at, PAGE_HEADER_TOTALS));
@@ -2889,6 +2917,46 @@ mod chart_tests {
         assert!(wrong.len() == 1 && wrong[0].0 == Severity::Error && wrong[0].1.contains("unknown field `dayz`"), "{wrong:?}");
         let pie = messages(&report("pie", r#"{"value": "days"}"#));
         assert!(pie.len() == 1 && pie[0].0 == Severity::Warning && pie[0].1.contains("a pie draws no line"), "{pie:?}");
+    }
+
+    #[test]
+    fn a_crosstab_s_more_values_are_fields_of_the_data_and_eight_at_most() {
+        use super::{AggregateFn, ChartValue, Content, MAX_CROSSTAB_VALUES};
+        let report = |more: &str| -> Report {
+            let cross = format!(r#"{{"kind": "crosstab", "rows": "branch", "columns": "month", "value": "amount"{more}}}"#);
+            let json = format!(
+                r#"{{"format_version": 1, "title": "t", "report_footer": {{"height_mm": 50, "elements": [{{"x_mm": 0, "y_mm": 0, "width_mm": 90, "height_mm": 40, "content": {cross}}}]}}}}"#
+            );
+            serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+        };
+        let columns = [
+            Column { name: "branch".into(), field_type: FieldType::Text },
+            Column { name: "month".into(), field_type: FieldType::Text },
+            Column { name: "days".into(), field_type: FieldType::Integer },
+            Column { name: "amount".into(), field_type: FieldType::Number },
+        ];
+        let messages = |r: &Report| r.check(Some(&columns)).into_iter().map(|d| (d.severity, d.message)).collect::<Vec<_>>();
+        // Each its field, its own function and format; saved as given, none saved when none.
+        let r = report(
+            r#", "more_values": [{"value": "days", "function": "avg", "format": {"kind": "number", "decimals": 1}}, {"value": "amount", "function": "count"}]"#,
+        );
+        let Some(Content::Crosstab { more_values, function, .. }) = r.report_footer.elements.first().map(|e| &e.content) else {
+            panic!("no cross-tab")
+        };
+        assert_eq!((more_values.len(), *function), (2, AggregateFn::Sum));
+        assert_eq!(more_values.get(1), Some(&ChartValue { value: "amount".into(), function: Some(AggregateFn::Count), format: None }));
+        assert!(messages(&r).is_empty(), "{:?}", messages(&r));
+        let saved = serde_json::to_string(&r).unwrap_or_default();
+        assert!(saved.contains(r#""more_values":[{"value":"days","function":"avg","format":{"kind":"number","#), "{saved}");
+        assert!(!serde_json::to_string(&report("")).unwrap_or_default().contains("more_values"));
+        // A field the data doesn't have; more values than a cell shows.
+        let wrong = messages(&report(r#", "more_values": [{"value": "dayz"}]"#));
+        assert!(wrong.len() == 1 && wrong[0].0 == Severity::Error && wrong[0].1.contains("unknown field `dayz`"), "{wrong:?}");
+        let many = [r#"{"value": "days"}"#; MAX_CROSSTAB_VALUES].join(", ");
+        let crowded = messages(&report(&format!(r#", "more_values": [{many}]"#)));
+        assert!(crowded.len() == 1 && crowded[0].0 == Severity::Warning && crowded[0].1.contains("at most 8 values in a cell"), "{crowded:?}");
+        let full = [r#"{"value": "days"}"#; MAX_CROSSTAB_VALUES - 1].join(", ");
+        assert!(messages(&report(&format!(r#", "more_values": [{full}]"#))).is_empty());
     }
 
     #[test]

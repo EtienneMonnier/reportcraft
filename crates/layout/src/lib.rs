@@ -1517,13 +1517,15 @@ impl<'a> Writer<'a> {
         if let Some(table) = crosstab::Table::new(el, self.rows, rows, &locale) {
             let count = table.len().min(crosstab::MAX_GROWN_LINES);
             let more = table.len() - count;
-            let end = usize::from(more > 0) + usize::from(table.has_totals());
+            // Its lines are `per` text lines high, as its totals line; a "… +N" line is one.
+            let per = table.per();
+            let end = usize::from(more > 0) + if table.has_totals() { per } else { 0 };
             let line = table.line_mm();
             let mut next = 0;
             loop {
-                // Lines below the header that fit above the page's bottom.
+                // Text lines below the header that fit above the page's bottom.
                 let room = ((self.body_bottom() - y) / line + 1e-9).floor().max(0.0) as usize;
-                let (take, last) = crosstab::part_lines(count - next, end, room.saturating_sub(1), fresh);
+                let (take, last) = crosstab::part_lines(count - next, per, end, room.saturating_sub(1), fresh);
                 if take > 0 || last {
                     let area = (self.left(columned) + fit.x(index, el), y, fit.w(index, el));
                     let (items, height) = table.part(area, next..next + take, if last { more } else { 0 }, last);
@@ -3554,8 +3556,14 @@ mod tests {
             line: None,
             x: None,
         };
-        let crosstab =
-            Content::Crosstab { rows: "branch".into(), columns: "branch".into(), value: "amount".into(), function: AggregateFn::Sum, totals: false };
+        let crosstab = Content::Crosstab {
+            rows: "branch".into(),
+            columns: "branch".into(),
+            value: "amount".into(),
+            function: AggregateFn::Sum,
+            totals: false,
+            more_values: Vec::new(),
+        };
         for content in [chart, crosstab] {
             let mut r = Report::new("t");
             r.report_footer = Band {
@@ -4207,6 +4215,7 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 totals: true,
+                more_values: Vec::new(),
             })
         }];
         let table = items(&r);
@@ -4703,6 +4712,7 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 totals: false,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");
@@ -5084,6 +5094,7 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 totals: true,
+                more_values: Vec::new(),
             })
         };
         // A note beside the cross-tab stays at the band's top; one 2 mm below it follows its end.
@@ -5138,6 +5149,123 @@ mod tests {
     }
 
     #[test]
+    fn crosstab_cells_hold_several_totals_one_under_the_other_each_named_and_in_its_format() {
+        use reportcraft_model::{ChartValue, Format};
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let rows = [("Lyon", "01", 10.0, 2.0), ("Lyon", "02", 5.0, 4.0), ("Paris", "01", 2.0, 1.0), ("Lyon", "01", 1.0, 3.0)];
+        let data = RowSet {
+            columns: vec![
+                col("branch", FieldType::Text),
+                col("month", FieldType::Text),
+                col("amount", FieldType::Number),
+                col("days", FieldType::Number),
+            ],
+            rows: rows
+                .iter()
+                .map(|(b, m, a, d)| vec![Value::Text((*b).into()), Value::Text((*m).into()), Value::Number(*a), Value::Number(*d)])
+                .collect(),
+        };
+        let one = Format::Number { decimals: 1, grouping: true };
+        let more = vec![
+            ChartValue { value: "amount".into(), function: Some(AggregateFn::Count), format: None },
+            ChartValue { value: "days".into(), function: Some(AggregateFn::Avg), format: Some(one.clone()) },
+            ChartValue { value: "nowhere".into(), function: None, format: None },
+        ];
+        let cross = |height: f64, more_values: Vec<ChartValue>| Element {
+            width_mm: 150.0,
+            height_mm: height,
+            format: Some(Format::Number { decimals: 0, grouping: true }),
+            ..el(Content::Crosstab {
+                rows: "branch".into(),
+                columns: "month".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                totals: true,
+                more_values,
+            })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 70.0, elements: vec![cross(60.0, more.clone())], ..Band::default() };
+        let doc = layout(&r, &data, &Params::new()).unwrap();
+        let items = &doc.pages[0].items;
+        let shown: Vec<&str> = items.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        let (sum, count, avg) = ("amount", "amount (count)", "days (average)");
+        #[rustfmt::skip]
+        let expected = [
+            "01", "02", "Total",
+            "Lyon", sum, "11", "5", "16", count, "2", "1", "3", avg, "2.5", "4.0", "3.0",
+            "Paris", sum, "2", "2", count, "1", "1", avg, "1.0", "1.0",
+            "Total", sum, "13", "5", "18", count, "3", "1", "4", avg, "2.0", "4.0", "2.5",
+        ];
+        assert_eq!(shown, expected, "an unknown field's value is left out");
+        // Each total on a text line of its own, under its line's first; a light rule between lines.
+        let line = 10.0 * 1.2 * 25.4 / 72.0 + 1.0;
+        let y = |t: &str, k: usize| items.iter().filter(|i| i.text == t).nth(k).map(|i| i.y_mm);
+        let (Some(lyon), Some(paris), Some(lyon_avg)) = (y("Lyon", 0), y("Paris", 0), y(avg, 0)) else { panic!("{shown:?}") };
+        assert!((lyon_avg - lyon - 2.0 * line).abs() < 1e-9 && (paris - lyon - 3.0 * line).abs() < 1e-9);
+        let light: Vec<f64> =
+            items.iter().filter(|i| matches!(&i.shape, Some(Shape::Line { color, .. }) if color == "#cccccc")).map(|i| i.y_mm).collect();
+        assert_eq!(light, [paris - 0.5]);
+        // Numbers stay numbers, each in its format: counts as whole numbers.
+        let cell = |t: &str| items.iter().find(|i| i.text == t).and_then(|i| i.cell.clone());
+        assert_eq!(cell("2.5").map(|c| (c.value, c.format)), Some((Value::Number(2.5), Some(one))));
+        let counts: Vec<_> =
+            items.iter().filter(|i| (i.y_mm - lyon - line).abs() < 1e-9 && i.cell.is_some()).filter_map(|i| i.cell.clone()).collect();
+        assert_eq!(counts.iter().map(|c| (c.value.clone(), c.format.clone())).collect::<Vec<_>>(), [2, 1, 3].map(|n| (Value::Int(n), None)));
+        // Its names fit in a column before the cells, which start after the vertical rule.
+        let rule =
+            items.iter().filter(|i| matches!(i.shape, Some(Shape::Line { .. })) && i.width_mm == 0.0).map(|i| i.x_mm).fold(f64::INFINITY, f64::min);
+        let name = items.iter().find(|i| i.text == avg).map(|i| (i.x_mm, i.width_mm));
+        assert!(name.is_some_and(|(x, w)| x > 15.0 + 45.0 && x + w < rule && measure::width_mm(avg, 10.0, false) <= w + 1e-9), "{name:?} {rule}");
+        // Too short for both lines: the second is counted, and its three totals don't split.
+        r.report_footer.elements = vec![cross(42.0, more.clone())];
+        let short = layout(&r, &data, &Params::new()).unwrap();
+        let texts: Vec<&str> = short.pages[0].items.iter().filter(|i| i.shape.is_none()).map(|i| i.text.as_str()).collect();
+        assert!(texts.contains(&"… +1") && !texts.contains(&"Paris") && texts.iter().filter(|t| **t == count).count() == 2, "{texts:?}");
+        // A single value: no names, as before.
+        r.report_footer.elements = vec![cross(60.0, Vec::new())];
+        let single = layout(&r, &data, &Params::new()).unwrap();
+        assert!(!single.pages[0].items.iter().any(|i| i.text == sum));
+    }
+
+    #[test]
+    fn a_crosstab_that_grows_keeps_each_line_s_totals_together_on_a_page() {
+        use reportcraft_model::ChartValue;
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let data = RowSet {
+            columns: vec![col("customer", FieldType::Text), col("month", FieldType::Text), col("amount", FieldType::Number)],
+            rows: (1..=150).map(|c| vec![Value::Text(format!("C{c:05}")), Value::Text("01".into()), Value::Number(1.0)]).collect(),
+        };
+        let more = ["min", "max"].map(|_| ChartValue { value: "amount".into(), function: Some(AggregateFn::Max), format: None }).to_vec();
+        let cross = Element {
+            width_mm: 100.0,
+            height_mm: 20.0,
+            can_grow: true,
+            ..el(Content::Crosstab {
+                rows: "customer".into(),
+                columns: "month".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                totals: true,
+                more_values: more,
+            })
+        };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 30.0, elements: vec![cross], ..Band::default() };
+        let pages = layout(&r, &data, &Params::new()).unwrap().pages;
+        assert!(pages.len() >= 3, "{}", pages.len());
+        let mut all = Vec::new();
+        for (p, page) in pages.iter().enumerate() {
+            let customers: Vec<&Item> = page.items.iter().filter(|i| i.text.starts_with('C')).collect();
+            let names = page.items.iter().filter(|i| i.text == "amount (max)").count();
+            let totals = usize::from(p + 1 == pages.len());
+            assert_eq!(names, 2 * (customers.len() + totals), "page {p}: each line's three totals on its page");
+            all.extend(customers.iter().map(|i| i.text.clone()));
+        }
+        assert_eq!(all, (1..=150).map(|c| format!("C{c:05}")).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn crosstabs_total_each_cell_line_and_column() {
         let col = |n: &str, t| reportcraft_core::Column { name: n.into(), field_type: t };
         let data = RowSet {
@@ -5156,6 +5284,7 @@ mod tests {
                 value: "amount".into(),
                 function: AggregateFn::Sum,
                 totals: true,
+                more_values: Vec::new(),
             })
         };
         let mut r = Report::new("t");

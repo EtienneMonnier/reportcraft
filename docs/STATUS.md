@@ -204,7 +204,13 @@
   part framed, the totals line with the last line (never alone), and what lies below them in
   their band follows their end, as below a subreport. Otherwise, and in page headers and
   footers, they fit their element's height: lines that don't fit are summed up in a "… +N" line.
-  Their "Total" is the report language's ("Gesamt", "Totaal", "Totale").
+  Their "Total" is the report language's ("Gesamt", "Totaal", "Totale"). A cell can hold up to
+  8 totals (`more_values`, each a field with its own function and format), one under the other
+  on each line and in the totals line, named in a column after the line headings by their field
+  and, unless a sum, their function in the report's language ("amount (count)", "jours
+  (moyenne)"), with a light rule between lines; when a value has no format of its own, it is
+  written in the element's, counts as whole numbers. A line's totals never split across pages.
+  A count's cells carry no number format to spreadsheets (it used to take the element's).
 - Lines (horizontal, vertical, diagonal) and rectangles (border, fill) in any band, drawn as SVG in
   the HTML output; colours are `#rgb`/`#rrggbb` only.
 - Pages: A3, A4, A5, Letter, Legal or custom sizes, portrait or landscape, 1 to 16 columns with a
@@ -457,7 +463,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 424 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 39 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 429 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.

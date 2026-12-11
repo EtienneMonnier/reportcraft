@@ -148,6 +148,25 @@ pub struct LocaleStyle {
     pub week: &'static str,
     /// What a drop-down slicer shows when its field isn't filtered: every value is kept.
     pub all: &'static str,
+    /// What follows a field's name where it names a total that isn't a sum (a cross-tab's
+    /// values: "amount (count)"): a count, an average, a minimum, a maximum.
+    pub functions: [&'static str; 4],
+}
+
+impl LocaleStyle {
+    /// The name of `field`'s total by `function`: the field's alone for a sum, else the field's
+    /// and this language's word for the function ("amount (count)", "jours (moyenne)").
+    pub fn total_name(&self, field: &str, function: crate::AggregateFn) -> String {
+        let [count, average, min, max] = self.functions;
+        let word = match function {
+            crate::AggregateFn::Sum => return field.to_owned(),
+            crate::AggregateFn::Count => count,
+            crate::AggregateFn::Avg => average,
+            crate::AggregateFn::Min => min,
+            crate::AggregateFn::Max => max,
+        };
+        format!("{field} ({word})")
+    }
 }
 
 const NNBSP: char = '\u{202F}';
@@ -171,6 +190,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
         tag: "en-US",
@@ -189,6 +209,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
         tag: "en-GB",
@@ -207,6 +228,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "W",
         all: "All",
+        functions: ["count", "average", "min", "max"],
     },
     LocaleStyle {
         tag: "fr",
@@ -225,6 +247,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tout",
+        functions: ["nombre", "moyenne", "min.", "max."],
     },
     LocaleStyle {
         tag: "fr-CH",
@@ -243,6 +266,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tout",
+        functions: ["nombre", "moyenne", "min.", "max."],
     },
     LocaleStyle {
         tag: "de",
@@ -261,6 +285,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "KW",
         all: "Alle",
+        functions: ["Anzahl", "Durchschnitt", "Min.", "Max."],
     },
     LocaleStyle {
         tag: "de-CH",
@@ -279,6 +304,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "Q",
         week: "KW",
         all: "Alle",
+        functions: ["Anzahl", "Durchschnitt", "Min.", "Max."],
     },
     LocaleStyle {
         tag: "es",
@@ -297,6 +323,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Todo",
+        functions: ["recuento", "promedio", "mín.", "máx."],
     },
     LocaleStyle {
         tag: "it",
@@ -315,6 +342,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tutto",
+        functions: ["conteggio", "media", "min.", "max."],
     },
     LocaleStyle {
         tag: "nl",
@@ -333,6 +361,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "K",
         week: "W",
         all: "Alle",
+        functions: ["aantal", "gemiddelde", "min.", "max."],
     },
     LocaleStyle {
         tag: "pt",
@@ -351,6 +380,7 @@ pub const LOCALES: &[LocaleStyle] = &[
         quarter: "T",
         week: "S",
         all: "Tudo",
+        functions: ["contagem", "média", "mín.", "máx."],
     },
 ];
 
@@ -387,11 +417,26 @@ const DEFAULT_LOCALE: LocaleStyle = LocaleStyle {
     quarter: "Q",
     week: "W",
     all: "All",
+    functions: ["count", "average", "min", "max"],
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_total_is_named_by_its_field_and_unless_a_sum_its_function_in_each_language() {
+        use crate::AggregateFn;
+        let name = |tag: &str, f| locale_style(tag).map(|l| l.total_name("amount", f));
+        assert_eq!(name("en", AggregateFn::Sum).as_deref(), Some("amount"));
+        assert_eq!(name("en", AggregateFn::Count).as_deref(), Some("amount (count)"));
+        assert_eq!(name("fr", AggregateFn::Avg).as_deref(), Some("amount (moyenne)"));
+        assert_eq!(name("de-CH", AggregateFn::Count).as_deref(), Some("amount (Anzahl)"));
+        assert_eq!(name("es", AggregateFn::Max).as_deref(), Some("amount (máx.)"));
+        assert_eq!(DEFAULT_LOCALE.total_name("amount", AggregateFn::Min), "amount (min)");
+        // Every language has its four words.
+        assert!(LOCALES.iter().all(|l| l.functions.iter().all(|w| !w.trim().is_empty())));
+    }
 
     #[test]
     fn locales_match_by_tag_then_language() {
