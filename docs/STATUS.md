@@ -72,7 +72,7 @@
   native Excel chart placed the same way (see Charts), and leaves lines and boxes out with a
   warning.
 - A "data only" XLSX (`"dataOnly": true` with `"format": "xlsx"`, `render --format xlsx
-  --data-only`, File ▸ Export Excel (data only)… in the designer): the detail rows alone, as an Excel table (header row with filters, banded rows,
+  --data-only`, File ▸ Export XLSX (data only)… in the designer): the detail rows alone, as an Excel table (header row with filters, banded rows,
   header frozen) for further analysis. Columns: the group fields (unless the detail shows them),
   then each field, formula, total or parameter of the detail band from top to bottom and left to
   right, headed by the text above it in the innermost group header, the page header or the report
@@ -177,7 +177,7 @@
   preview (a click removes one, Clear filters all). They narrow what is shown and printed, never
   the report file. `view.setFilter` / `view.clearFilters` / `view.filters` from the CLI, the MCP
   server and the control channel.
-- Slicers (`"kind": "slicer"`, Insert ▸ Slicer): the values of a field over all the data, in
+- Slicers (`"kind": "slicer"`, Insert ▸ Filter control): the values of a field over all the data, in
   ascending order under a caption, each with a box ticked when the viewer's filters keep it; a click
   on one filters the report as a click on a chart does. Filters apply after named formulas and
   subreport results, so they may name those too; `reportcraft-cli render|print --filter FIELD=VALUE`
@@ -422,7 +422,7 @@
   the open window over 127.0.0.1 (a token in a file only its user can read; `reportcraft-cli send
   PORT METHOD [JSON]`): any engine command run as an agent would (saved connections only, no
   confirmed external action), `ui.state`, `ui.screenshot`, `app.quit`.
-- Odoo QWeb report templates imported (File ▸ Import Odoo QWeb template… in the designer,
+- Odoo QWeb report templates imported (File ▸ Import QWeb template… in the designer,
   `file.importQweb`, `reportcraft-cli import-qweb FILE.xml
   [--template ID] [--out REPORT.json] [--sample-data ROWS.csv]`): the file's report template is
   chosen (the wrapper that loops over `docs`, following `t-call`s to templates of the same file),

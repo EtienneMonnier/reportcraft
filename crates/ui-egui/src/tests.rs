@@ -1037,7 +1037,7 @@ fn a_slicer_value_clicked_filters_the_report_and_stays_listed() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");
     d.selected_band = Some("report_header".into());
-    d.insert("Slicer");
+    d.insert("Filter control");
     let Some((band, index)) = d.selected.clone() else { panic!("nothing inserted") };
     let bands = d.session().report.bands();
     let Some(el) = bands.iter().find(|(n, _)| *n == band).and_then(|(_, b)| b.elements.get(index)) else { panic!("no element {band}/{index}") };

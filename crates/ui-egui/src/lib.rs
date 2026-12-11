@@ -84,7 +84,8 @@ impl SavedQuery {
 
 /// The designer window's state.
 /// The CSV export's separators: menu label, then `report.render`'s `separator`.
-const CSV_SEPARATORS: [(&str, &str); 4] = [("Comma…", ","), ("Semicolon (Excel in French, German…)…", ";"), ("Tab…", "tab"), ("Vertical bar…", "|")];
+const CSV_SEPARATORS: [(&str, &str); 4] =
+    [("Comma…", ","), ("Semicolon (spreadsheets in French, German…)…", ";"), ("Tab…", "tab"), ("Vertical bar…", "|")];
 
 pub struct Designer {
     session: Session,
@@ -806,8 +807,8 @@ impl Designer {
                 {
                     self.open_report(&p);
                 }
-                if ui.button(tl!("Import Odoo QWeb template…")).clicked()
-                    && let Some(p) = self.dialogs.open(tl!("Import Odoo QWeb template…").trim_end_matches('…'), &["xml"])
+                if ui.button(tl!("Import QWeb template…")).on_hover_text(tl!("a report template from Odoo, in XML")).clicked()
+                    && let Some(p) = self.dialogs.open(tl!("Import QWeb template…").trim_end_matches('…'), &["xml"])
                 {
                     self.import_qweb(&p);
                 }
@@ -828,7 +829,7 @@ impl Designer {
                 ui.horizontal(|ui| {
                     ui.label(tl!("Pages"));
                     ui.add(egui::TextEdit::singleline(&mut self.export_pages).hint_text(tl!("all, or 1-3,5")).desired_width(90.0))
-                        .on_hover_text(tl!("the pages the PDF, HTML and Word exports keep"));
+                        .on_hover_text(tl!("the pages the PDF, HTML and DOCX exports keep"));
                 });
                 if self.is_label_sheet() {
                     ui.horizontal(|ui| {
@@ -837,7 +838,7 @@ impl Designer {
                         ui.add(egui::DragValue::new(&mut self.export_skip_labels).range(0..=999));
                     });
                 }
-                for (label, format) in [("Export PDF…", "pdf"), ("Export HTML…", "html"), ("Export Word…", "docx"), ("Export Excel…", "xlsx")]
+                for (label, format) in [("Export PDF…", "pdf"), ("Export HTML…", "html"), ("Export DOCX…", "docx"), ("Export XLSX…", "xlsx")]
                 {
                     if ui.button(tl!(label)).clicked()
                         && let Some(p) = self.dialogs.save(tl!(label).trim_end_matches('…'), format, &format!("report.{format}"))
@@ -848,7 +849,7 @@ impl Designer {
                         && ui
                             .button(tl!("Export interactive HTML…"))
                             .on_hover_text(tl!(
-                                "a page whose charts, cross-tab headings and slicers filter it on a click, with the report's bookmarks"
+                                "a page whose charts, cross-tab headings and filter controls filter it on a click, with the report's bookmarks"
                             ))
                             .clicked()
                         && let Some(p) = self.dialogs.save(tl!("Export interactive HTML…").trim_end_matches('…'), "html", "report.html")
@@ -856,8 +857,11 @@ impl Designer {
                         self.export_interactive(&p);
                     }
                 }
-                if ui.button(tl!("Export Excel (data only)…")).on_hover_text(tl!("the detail rows as an Excel table, for further analysis")).clicked()
-                    && let Some(p) = self.dialogs.save(tl!("Export Excel (data only)…").trim_end_matches('…'), "xlsx", "rows.xlsx")
+                if ui
+                    .button(tl!("Export XLSX (data only)…"))
+                    .on_hover_text(tl!("the detail rows as a table with a header row, to analyse in a spreadsheet"))
+                    .clicked()
+                    && let Some(p) = self.dialogs.save(tl!("Export XLSX (data only)…").trim_end_matches('…'), "xlsx", "rows.xlsx")
                 {
                     self.export_rows("xlsx", &p);
                 }
@@ -919,7 +923,8 @@ impl Designer {
                 }
             });
             ui.menu_button(tl!("Insert"), |ui| {
-                for kind in ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "KPI tile", "Slicer", "Cross-tab", "Barcode"]
+                for kind in
+                    ["Text", "Field", "Formula", "Total", "Page number", "Line", "Box", "Chart", "KPI tile", "Filter control", "Cross-tab", "Barcode"]
                 {
                     if ui.button(tl!(kind)).clicked() {
                         self.insert(kind);

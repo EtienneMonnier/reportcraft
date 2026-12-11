@@ -7,7 +7,7 @@ DeckCraft, WordCraft…), with a CLI and an MCP server.
 
 > Status: **pre-alpha**. Paginated reports from CSV, SQLite, PostgreSQL or SQL Server data, with spreadsheet-style
 > formulas, to HTML, PDF, XLSX and DOCX work today. The designer edits and previews them, and
-> dashboards are taking shape: charts, cross-tabs, KPI tiles and slicers on a page fitted to its
+> dashboards are taking shape: charts, cross-tabs, KPI tiles and filter controls on a page fitted to its
 > content, filtered by a click in the preview (next steps on the [roadmap](docs/ROADMAP.md)).
 
 ## Try it
@@ -24,7 +24,7 @@ cargo run -p reportcraft-cli -- sample rentals > rentals.rcr.json      # the rep
 cargo run -p reportcraft-cli -- render rentals.rcr.json --data mydata.csv --out out.html
 cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --filter branch=Lyon --filter branch=Annecy --format pdf --out lyon-annecy.pdf  # as a viewer's filters
 cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --range date=2026-03-01..2026-06-30 --range amount=100.. --format pdf --out spring.pdf  # rows between two dates or numbers
-cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --interactive --out dashboard.html  # clicks on charts, headings and slicers filter the page
+cargo run -p reportcraft-cli -- render dashboard.rcr.json --data mydata.csv --interactive --out dashboard.html  # clicks on charts, headings and filter controls filter the page
 cargo run -p reportcraft-cli -- render rentals.rcr.json --sqlite shop.db --query "SELECT * FROM rental" --out out.html
 PGPASSWORD=… cargo run -p reportcraft-cli -- render rentals.rcr.json --postgres "host=db user=report dbname=erp" --query "SELECT …"
 SQLCMDPASSWORD=… cargo run -p reportcraft-cli -- render rentals.rcr.json --sqlserver "Server=tcp:db,1433;User Id=report;Database=erp" --query "SELECT …"

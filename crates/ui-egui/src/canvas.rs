@@ -156,7 +156,7 @@ pub(crate) fn label(content: &Content) -> String {
             let more = more_values.iter().map(|v| format!(", {}([{}])", aggregate_name(v.function.unwrap_or(*function)), v.value));
             format!("{}: {}([{value}]){} / [{rows}] × [{columns}]", tl!("Cross-tab"), aggregate_name(*function), more.collect::<String>())
         }
-        Content::Slicer { field, .. } => format!("{}: [{field}]", tl!("Slicer")),
+        Content::Slicer { field, .. } => format!("{}: [{field}]", tl!("Filter control")),
         Content::Kpi { value, function, label, .. } => match label {
             Some(l) if !l.trim().is_empty() => format!("{}: {l} = {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
             _ => format!("{}: {}([{value}])", tl!("KPI tile"), aggregate_name(*function)),
