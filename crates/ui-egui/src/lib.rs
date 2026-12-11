@@ -1033,6 +1033,8 @@ impl Designer {
         if matches!(el.content, reportcraft_model::Content::Chart { .. } | reportcraft_model::Content::Crosstab { .. }) {
             (el.width_mm, el.height_mm) = (120.0, 50.0);
         }
+        // A cross-tab shows every line, as tables do; unticked, it fits its box (a dashboard's).
+        el.can_grow = matches!(el.content, reportcraft_model::Content::Crosstab { .. });
         if matches!(el.content, reportcraft_model::Content::Barcode { .. }) {
             (el.width_mm, el.height_mm) = (50.0, 15.0);
         }

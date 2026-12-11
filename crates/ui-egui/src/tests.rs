@@ -242,6 +242,12 @@ fn insert_adds_each_kind_to_the_selected_band_and_the_panel_edits_it() {
     d.sync_draft();
     assert!(matches!(&d.draft, Some((_, crate::Draft::Report(r))) if r.title == "Rentals by branch" && r.paper == "custom"));
     assert!(frames(&mut d, 2) > 50, "the panel draws every editor");
+    // A new cross-tab shows every line, as tables do; nothing else grows unasked.
+    d.selected_band = Some("report_footer".into());
+    d.insert("Cross-tab");
+    let elements = &d.session().report.report_footer.elements;
+    assert!(elements.last().is_some_and(|e| matches!(e.content, Content::Crosstab { .. }) && e.can_grow));
+    assert!(elements.iter().filter(|e| !matches!(e.content, Content::Crosstab { .. })).all(|e| !e.can_grow));
 }
 
 /// Runs one frame with these pointer events (a 1400 × 900 window, as `frames`).

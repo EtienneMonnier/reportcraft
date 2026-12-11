@@ -260,7 +260,8 @@ Anything marked **decision** waits for a maintainer.
   - [x] Charts in XLSX exports: native Excel charts over their totals, written on a sheet of their own (#23)
     - [x] Stacked totals white on a part and dark on a faded one, as drawn (Excel's custom data labels) (#23)
   - [x] Cross-tabs in reports: rows × columns, a field totalled in each cell, totals on the right and at the bottom
-  - [ ] Cross-tabs that grow with their data (today they fit their element's height, with a "… N more" line), several values per cell
+  - [x] Cross-tabs that grow with their data: every line, on the next pages under their column headings again, the totals line with the last line ("can grow", ticked for new cross-tabs) (#23)
+    - [ ] Several values per cell
   - [x] KPI tiles: a field totalled in large type under its caption, with an optional target (share reached, green or red) (#23)
     - [x] A target read from a field, a formula or a parameter: a formula worked out for the tile's band (#23)
     - [x] A trend (previous period) and a sparkline: totals per day, week, month, quarter or year of a date field (#23)

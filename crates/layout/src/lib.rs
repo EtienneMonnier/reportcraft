@@ -1458,29 +1458,89 @@ impl<'a> Writer<'a> {
         page.margin_mm + column * (page.column_width() + page.column_gap_mm)
     }
 
-    /// Draws a band at the current height and moves below it, flowing its subreport if it has one.
-    fn place(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, order: &[usize], keep: bool) -> Result<()> {
-        let (top, item) = (self.y, self.page.items.len());
+    /// The element of a band that flows across pages for this row: its last subreport shown,
+    /// else its first cross-tab shown that can grow (another one fits its box).
+    fn flowing<'b>(&mut self, band: &'b Band, scope: Scope<'_>) -> Option<(usize, &'b Element)> {
         let mut subreport = None;
         for (i, el) in band.elements.iter().enumerate().filter(|(_, e)| matches!(e.content, Content::Subreport { .. })) {
             if self.element_visible(el, scope) {
                 subreport = Some((i, el));
             }
         }
-        // What lies below a subreport follows it, wherever it ends.
-        let cut = subreport.map_or(f64::INFINITY, |(i, el)| fit.y(i, el) + fit.h(i, el));
-        self.draw_part(band, fit, scope, columned, f64::NEG_INFINITY, cut);
-        match subreport {
+        if subreport.is_some() {
+            return subreport;
+        }
+        let grows = |el: &Element| el.can_grow && matches!(el.content, Content::Crosstab { .. });
+        band.elements.iter().enumerate().filter(|(_, el)| grows(el)).find(|(_, el)| self.element_visible(el, scope))
+    }
+
+    /// Draws a band at the current height and moves below it, flowing its subreport or its
+    /// cross-tab that grows if it has one.
+    fn place(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, order: &[usize], keep: bool) -> Result<()> {
+        let (top, item) = (self.y, self.page.items.len());
+        let flowing = self.flowing(band, scope);
+        // What lies below a subreport or a cross-tab that grows follows it, wherever it ends.
+        let cut = flowing.map_or(f64::INFINITY, |(i, el)| fit.y(i, el) + fit.h(i, el));
+        self.draw_part(band, fit, scope, columned, (f64::NEG_INFINITY, cut), flowing.map(|(i, _)| i));
+        match flowing {
             None => {
                 self.marks.push(Mark { item, top, height: fit.height, keep });
                 self.y += fit.height;
             }
             Some((i, el)) => {
                 self.marks.push(Mark { item, top, height: fit.y(i, el), keep });
-                self.flow_subreport((i, el), band, fit, top, scope, (columned, order))?;
+                if matches!(el.content, Content::Subreport { .. }) {
+                    self.flow_subreport((i, el), band, fit, top, scope, (columned, order))?;
+                } else {
+                    self.flow_crosstab((i, el), band, fit, top, scope, (columned, order))?;
+                }
             }
         }
         Ok(())
+    }
+
+    /// Lays a cross-tab that grows out below its band's top: as many of its lines as fit on the
+    /// page or in the column, then on the next, its header again at the top of each, its totals
+    /// line with its last line. The band ends below it, as below a subreport.
+    fn flow_crosstab(
+        &mut self,
+        (index, el): (usize, &Element),
+        band: &Band,
+        fit: &Fit,
+        top: f64,
+        scope: Scope<'_>,
+        (columned, order): (bool, &[usize]),
+    ) -> Result<()> {
+        let mut y = top + fit.y(index, el);
+        let (mut moved, mut fresh) = (false, false);
+        let (rows, locale) = (scope.group.unwrap_or(scope.rows), self.locale);
+        if let Some(table) = crosstab::Table::new(el, self.rows, rows, &locale) {
+            let count = table.len().min(crosstab::MAX_GROWN_LINES);
+            let more = table.len() - count;
+            let end = usize::from(more > 0) + usize::from(table.has_totals());
+            let line = table.line_mm();
+            let mut next = 0;
+            loop {
+                // Lines below the header that fit above the page's bottom.
+                let room = ((self.body_bottom() - y) / line + 1e-9).floor().max(0.0) as usize;
+                let (take, last) = crosstab::part_lines(count - next, end, room.saturating_sub(1), fresh);
+                if take > 0 || last {
+                    let area = (self.left(columned) + fit.x(index, el), y, fit.w(index, el));
+                    let (items, height) = table.part(area, next..next + take, if last { more } else { 0 }, last);
+                    self.marks.push(Mark { item: self.page.items.len(), top: y, height, keep: false });
+                    self.page.items.extend(items);
+                    y += height;
+                    next += take;
+                    if last {
+                        break;
+                    }
+                }
+                self.next_column_or_page(columned, order)?;
+                y = self.y;
+                (moved, fresh) = (true, true);
+            }
+        }
+        self.below_flow((index, band, fit), (top, y, moved, fresh), scope, (columned, order))
     }
 
     /// Lays a subreport out below its band's top, block by block, moving to the next column or
@@ -1526,8 +1586,6 @@ impl<'a> Writer<'a> {
         };
         // Its titles, again at the top of each page or column it continues on.
         let titles: Vec<Block> = if *repeat_header { blocks.iter().take(heads).cloned().collect() } else { Vec::new() };
-        let cut = fit.y(index, el) + fit.h(index, el);
-        let below = (fit.height - cut).max(0.0);
         let mut y = top + fit.y(index, el);
         let (mut moved, mut fresh) = (false, false);
         // A block kept with the next one needs room for both (and for the one after, when that
@@ -1557,17 +1615,33 @@ impl<'a> Writer<'a> {
             }
             y = self.place_block(block, self.left(columned) + el.x_mm, y);
         }
-        // The elements below the subreport, under its end (never above where the band put them),
-        // on the next page when they don't fit.
+        self.below_flow((index, band, fit), (top, y, moved, fresh), scope, (columned, order))
+    }
+
+    /// Draws what lies below the band's element `index` that flowed down to `y` (from the band's
+    /// `top`; `moved` on to another page or column, the last of them `fresh`): under its end,
+    /// never above where the band put it, on the next page when it doesn't fit. The band ends
+    /// below it, keeping the room it had under the element.
+    fn below_flow(
+        &mut self,
+        (index, band, fit): (usize, &Band, &Fit),
+        (top, y, moved, fresh): (f64, f64, bool, bool),
+        scope: Scope<'_>,
+        (columned, order): (bool, &[usize]),
+    ) -> Result<()> {
+        let Some(el) = band.elements.get(index) else { return Ok(()) };
+        let cut = fit.y(index, el) + fit.h(index, el);
+        let below = (fit.height - cut).max(0.0);
         let mut tail = if moved { y } else { y.max(top + cut) };
-        let has_tail = band.elements.iter().enumerate().any(|(i, e)| fit.y(i, e) >= cut && !matches!(e.content, Content::Subreport { .. }));
+        let has_tail =
+            band.elements.iter().enumerate().any(|(i, e)| fit.y(i, e) >= cut && i != index && !matches!(e.content, Content::Subreport { .. }));
         if has_tail && !fresh && tail + below > self.body_bottom() + 1e-9 {
             self.next_column_or_page(columned, order)?;
             tail = self.y;
         }
         let item = self.page.items.len();
         self.y = tail - cut;
-        self.draw_part(band, fit, scope, columned, cut, f64::INFINITY);
+        self.draw_part(band, fit, scope, columned, (cut, f64::INFINITY), Some(index));
         let end = tail + below;
         self.marks.push(Mark { item, top: y.min(tail), height: end - y.min(tail), keep: false });
         self.y = end;
@@ -1764,11 +1838,11 @@ impl<'a> Writer<'a> {
 
     /// Draws a band at the current height; `columned` bands go into the current column.
     fn draw(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool) {
-        self.draw_part(band, fit, scope, columned, f64::NEG_INFINITY, f64::INFINITY);
+        self.draw_part(band, fit, scope, columned, (f64::NEG_INFINITY, f64::INFINITY), None);
     }
 
     /// Draws the band's elements whose top is from `from` to before `to` (millimetres in the band).
-    fn draw_part(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, from: f64, to: f64) {
+    fn draw_part(&mut self, band: &Band, fit: &Fit, scope: Scope<'_>, columned: bool, (from, to): (f64, f64), flowing: Option<usize>) {
         if scope.current.is_some() {
             self.last_row = scope.current;
         }
@@ -1784,7 +1858,7 @@ impl<'a> Writer<'a> {
             if matches!(el.content, Content::PageNumber) {
                 self.page_number_items.push((self.pages.len(), self.page.items.len()));
             }
-            if let Content::Subreport { .. } = &el.content {
+            if matches!(el.content, Content::Subreport { .. }) || flowing == Some(i) {
                 // Laid out by `place`, below the band's top.
                 continue;
             }
@@ -4994,6 +5068,76 @@ mod tests {
     }
 
     #[test]
+    fn a_crosstab_that_grows_goes_on_to_the_next_pages_and_ends_with_its_totals_and_what_follows() {
+        let col = |n: &str, t| Column { name: n.into(), field_type: t };
+        let data = |customers: usize| RowSet {
+            columns: vec![col("customer", FieldType::Text), col("month", FieldType::Text), col("amount", FieldType::Number)],
+            rows: (1..=customers).map(|c| vec![Value::Text(format!("C{c:05}")), Value::Text("01".into()), Value::Number(1.0)]).collect(),
+        };
+        let cross = Element {
+            width_mm: 100.0,
+            height_mm: 20.0,
+            can_grow: true,
+            ..el(Content::Crosstab {
+                rows: "customer".into(),
+                columns: "month".into(),
+                value: "amount".into(),
+                function: AggregateFn::Sum,
+                totals: true,
+            })
+        };
+        // A note beside the cross-tab stays at the band's top; one 2 mm below it follows its end.
+        let beside = Element { x_mm: 110.0, ..el(Content::Text { text: "beside".into() }) };
+        let below = Element { y_mm: 22.0, ..el(Content::Text { text: "below".into() }) };
+        let mut r = Report::new("t");
+        r.report_footer = Band { height_mm: 30.0, elements: vec![cross.clone(), beside, below], ..Band::default() };
+        let pages = |r: &Report, n| layout(r, &data(n), &Params::new()).unwrap().pages;
+        let customers = |page: &Page| page.items.iter().filter(|i| i.text.starts_with('C')).map(|i| i.text.clone()).collect::<Vec<_>>();
+        let find = |page: &Page, t: &str, align: Align| page.items.iter().find(|i| i.text == t && i.style.align == align).map(|i| i.y_mm);
+        let many = pages(&r, 200);
+        assert!(many.len() >= 4, "{}", many.len());
+        // Every customer once, in order, and each page starts with the column headings.
+        let all: Vec<String> = many.iter().flat_map(customers).collect();
+        assert_eq!(all, (1..=200).map(|c| format!("C{c:05}")).collect::<Vec<_>>());
+        for page in &many {
+            let (Some(heading), Some(first)) = (find(page, "01", Align::Right), page.items.iter().find(|i| i.text.starts_with('C'))) else {
+                panic!("{page:?}")
+            };
+            assert!(heading < first.y_mm, "the headings come first on every page");
+        }
+        assert_eq!(find(&many[0], "beside", Align::Left), Some(15.0), "beside the cross-tab, at the band's top");
+        // The totals line after the last customer, the note 2 mm below the cross-tab's end.
+        let last = many.last().unwrap();
+        let (Some(c200), Some(totals), Some(note)) =
+            (find(last, "C00200", Align::Left), find(last, "Total", Align::Left), find(last, "below", Align::Left))
+        else {
+            panic!()
+        };
+        let line = 10.0 * 1.2 * 25.4 / 72.0 + 1.0;
+        assert!((totals - c200 - line).abs() < 1e-9 && (note - (totals - 0.5 + line + 2.0)).abs() < 1e-9, "{c200} {totals} {note}");
+        assert!(many.iter().take(many.len() - 1).all(|p| find(p, "Total", Align::Left).is_none() && find(p, "below", Align::Left).is_none()));
+        // As many customers as fill the first page: the last goes on with the totals line.
+        let k = customers(&many[0]).len();
+        let tight = pages(&r, k);
+        assert_eq!((customers(&tight[0]).len(), customers(&tight[1])), (k - 1, vec![format!("C{k:05}")]));
+        assert!(find(&tight[1], "Total", Align::Left).is_some());
+        // Past 10,000 lines, the rest are counted.
+        let most = pages(&r, crosstab::MAX_GROWN_LINES + 3);
+        let end = most.last().unwrap();
+        assert!(end.items.iter().any(|i| i.text == "… +3") && find(end, "Total", Align::Left).is_some());
+        assert_eq!(most.iter().flat_map(customers).count(), crosstab::MAX_GROWN_LINES);
+        // Hidden, it draws nothing and the band keeps its place; without "can grow", it fits its box.
+        r.report_footer.elements[0].visible_if = Some("1 = 0".into());
+        let hidden = pages(&r, 200);
+        assert_eq!((hidden.len(), customers(&hidden[0]).len()), (1, 0));
+        assert_eq!(find(&hidden[0], "below", Align::Left), Some(37.0));
+        r.report_footer.elements[0] = Element { can_grow: false, ..cross };
+        let fitted = pages(&r, 200);
+        assert_eq!(fitted.len(), 1);
+        assert!(fitted[0].items.iter().any(|i| i.text.starts_with("… +")));
+    }
+
+    #[test]
     fn crosstabs_total_each_cell_line_and_column() {
         let col = |n: &str, t| reportcraft_core::Column { name: n.into(), field_type: t };
         let data = RowSet {
@@ -5024,7 +5168,7 @@ mod tests {
         // Too short for every line: the last one says how many are left out.
         r.report_footer.elements = vec![cross(17.0)];
         let short = layout(&r, &data, &Params::new()).unwrap();
-        assert!(short.pages[0].items.iter().any(|i| i.text == "… 2 more"), "{:?}", texts(&short));
+        assert!(short.pages[0].items.iter().any(|i| i.text == "… +2"), "{:?}", texts(&short));
     }
 
     #[test]

@@ -250,6 +250,7 @@
 	not printed when every field, formula or total in it is blank	non imprimée quand tous ses champs, formules et totaux sont vides
 	hidden or blank elements give their room back	les éléments masqués ou vides rendent leur place
 	text too wide wraps onto more lines; what lies below moves down	un texte trop large passe à la ligne ; ce qui est en dessous descend
+	every line, past its box: on the next page when they don't fit, under the headings again; what lies below follows	toutes ses lignes, au-delà de son cadre : à la page suivante quand elles ne tiennent pas, sous les en-têtes à nouveau ; ce qui est en dessous suit
 	before	avant
 	after	après
 	as written	tel quel
