@@ -311,6 +311,22 @@ static COMMANDS: &[CommandSpec] = &[
         run: report_remove_elements,
     },
     CommandSpec {
+        id: "report.alignElements",
+        label: "Align elements",
+        menu: "Edit",
+        params: r#"{"elements": [{"band": string, "index": integer}] (at least two), "edge": "left" | "center" | "right" | "top" | "middle" | "bottom"} (each element's edge, or centre, lined up with the selection's outermost one, or the middle of its extent; top, middle and bottom are measured in each element's own band; one undo step; answers how many moved)"#,
+        access: Access::Edit,
+        run: report_align_elements,
+    },
+    CommandSpec {
+        id: "report.distributeElements",
+        label: "Space elements evenly",
+        menu: "Edit",
+        params: r#"{"elements": [{"band": string, "index": integer}] (at least three), "axis": "horizontal" | "vertical"} (the selection keeps its outer edges; its elements, in the order of their centres, get equal gaps between them; vertical is measured in each element's own band; one undo step; answers how many moved)"#,
+        access: Access::Edit,
+        run: report_distribute_elements,
+    },
+    CommandSpec {
         id: "report.removeElement",
         label: "Delete element",
         menu: "Edit",
@@ -1573,6 +1589,123 @@ fn report_remove_elements(s: &mut Session, params: &Json) -> EngineResult<Json> 
             }
         }
         Ok(json!({"removed": removed}))
+    })
+}
+
+/// The distinct elements an `elements` list names, as listed, each with its band's name and index.
+fn listed_elements(r: &mut Report, command: &str, list: &[Json]) -> EngineResult<Vec<(String, usize, reportcraft_model::Element)>> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(list.len());
+    for item in list {
+        let band = band_param(r, command, item)?;
+        let index = index_param(command, item, band.elements.len())?;
+        let element = band.elements.get(index).cloned().ok_or_else(|| bad(command, format!("no element {index}")))?;
+        let name = str_param(command, item, "band")?.to_owned();
+        if seen.insert((name.clone(), index)) {
+            out.push((name, index, element));
+        }
+    }
+    Ok(out)
+}
+
+/// Puts elements back at their places in their bands; answers how many changed.
+fn put_back(r: &mut Report, command: &str, elements: Vec<(String, usize, reportcraft_model::Element)>) -> EngineResult<usize> {
+    let mut changed = 0;
+    for (name, index, element) in elements {
+        let band = band_param(r, command, &json!({"band": name}))?;
+        if let Some(slot) = band.elements.get_mut(index)
+            && *slot != element
+        {
+            *slot = element;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// An element's start and length across the page (left edge, width) or down its band (top, height).
+fn extent(e: &reportcraft_model::Element, across: bool) -> (f64, f64) {
+    if across { (e.x_mm, e.width_mm) } else { (e.y_mm, e.height_mm) }
+}
+
+/// Moves an element to start at `start` mm across or down, to the thousandth of a millimetre and
+/// never past its band's left or top edge.
+fn place(e: &mut reportcraft_model::Element, across: bool, start: f64) {
+    let start = ((start * 1_000.0).round() / 1_000.0).max(0.0);
+    if across {
+        e.x_mm = start;
+    } else {
+        e.y_mm = start;
+    }
+}
+
+/// Where the elements start and end together across or down: the lowest start and highest end.
+fn outer_edges(elements: &[(String, usize, reportcraft_model::Element)], across: bool) -> (f64, f64) {
+    elements
+        .iter()
+        .map(|(_, _, e)| extent(e, across))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), (start, len)| (low.min(start), high.max(start + len)))
+}
+
+fn report_align_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.alignElements";
+    let list = element_list(CMD, params)?;
+    let edge = str_param(CMD, params, "edge")?;
+    let across = match edge {
+        "left" | "center" | "right" => true,
+        "top" | "middle" | "bottom" => false,
+        other => return Err(bad(CMD, format!("`edge` is left, center, right, top, middle or bottom, not `{other}`"))),
+    };
+    edit_report(s, CMD, |r| {
+        let mut elements = listed_elements(r, CMD, list)?;
+        if elements.len() < 2 {
+            return Err(bad(CMD, "two elements at least are lined up"));
+        }
+        let (low, high) = outer_edges(&elements, across);
+        for (_, _, e) in &mut elements {
+            let (_, len) = extent(e, across);
+            let start = match edge {
+                "left" | "top" => low,
+                "right" | "bottom" => high - len,
+                _ => (low + high - len) / 2.0,
+            };
+            place(e, across, start);
+        }
+        Ok(json!({"changed": put_back(r, CMD, elements)?}))
+    })
+}
+
+fn report_distribute_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.distributeElements";
+    let list = element_list(CMD, params)?;
+    let across = match str_param(CMD, params, "axis")? {
+        "horizontal" => true,
+        "vertical" => false,
+        other => return Err(bad(CMD, format!("`axis` is horizontal or vertical, not `{other}`"))),
+    };
+    edit_report(s, CMD, |r| {
+        let mut elements = listed_elements(r, CMD, list)?;
+        if elements.len() < 3 {
+            return Err(bad(CMD, "three elements at least are spaced out"));
+        }
+        let centre = |e: &reportcraft_model::Element| {
+            let (start, len) = extent(e, across);
+            start + len / 2.0
+        };
+        // In the order of their centres, as listed when two share one.
+        elements.sort_by(|a, b| centre(&a.2).total_cmp(&centre(&b.2)));
+        let (low, high) = outer_edges(&elements, across);
+        let lengths: f64 = elements.iter().map(|(_, _, e)| extent(e, across).1).sum();
+        let gaps = elements.len().saturating_sub(1).max(1) as f64;
+        let gap = (high - low - lengths) / gaps;
+        let mut at = low;
+        for (_, _, e) in &mut elements {
+            let (_, len) = extent(e, across);
+            // Elements wider together than the room (a negative gap) stay within the outer edges.
+            place(e, across, at.min(high - len).max(low));
+            at += len + gap;
+        }
+        Ok(json!({"changed": put_back(r, CMD, elements)?}))
     })
 }
 

@@ -277,6 +277,18 @@
 	Move elements	Déplacer les éléments
 	Edit elements	Modifier les éléments
 	Delete elements	Supprimer les éléments
+	Align elements	Aligner les éléments
+	Space elements evenly	Espacer les éléments régulièrement
+	Align	Aligner
+	Left	À gauche
+	Centre	Au centre
+	Right	À droite
+	Top	En haut
+	Middle	Au milieu
+	Bottom	En bas
+	Space evenly	Espacer régulièrement
+	Across	Horizontalement
+	Down	Verticalement
 	{n} elements selected: they move, nudge and delete together; this panel edits the last one clicked.	{n} éléments sélectionnés : ils se déplacent et se suppriment ensemble ; ce panneau modifie le dernier cliqué.
 	The system's language	Langue du système
 	Cut	Couper

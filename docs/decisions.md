@@ -2388,3 +2388,25 @@ answers.
   back to the last clicked element rather than pointing at the wrong ones; moves of the selection
   re-select the same elements.
 - Next: align and distribute (they are `report.setElements` too), copy and paste of several.
+
+## Lining up and spacing out the selection (R3.2)
+- **Commands of their own**: `report.alignElements` and `report.distributeElements`, rather than
+  the designer working positions out and sending `report.setElements`: the CLI, the MCP server and
+  the control channel line elements up as the menu does (AGENTS.md rule 14), and the arithmetic is
+  tested without a window. Each is one edit, validated whole, one undo step.
+- **What they line up with**: the selection's outer edges (the leftmost left edge, the rightmost
+  right edge, the middle between them), not one chosen element. The result doesn't depend on the
+  order of the clicks, and needs no "first" element. Lining up with the last clicked one is left
+  as an option for later.
+- **Bands**: left, centre and right compare positions across bands, which share the page's width;
+  top, middle and bottom are measured from each element's own band's top, so a label in the page
+  header and a field in the detail can sit at the same height in their bands. As with a drag,
+  nothing stops an element from ending below its band's bottom.
+- **Spacing out** keeps the selection's outer edges and gives equal gaps between neighbours, taken
+  in the order of their centres (a wide element that starts early but reaches far doesn't jump the
+  queue). Elements too wide together for positive gaps overlap by equal amounts where they can,
+  each kept within the selection's outer edges (and never past its band's left or top edge).
+  Spacing out takes three elements at least, lining up two.
+- **Positions** are rounded to the thousandth of a millimetre and not snapped to the grid: snapping
+  a lined-up right edge would move the left one off it, and the file shouldn't keep
+  `3.0000000000000004`.
