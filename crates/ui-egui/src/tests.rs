@@ -1585,6 +1585,27 @@ fn several_elements_are_selected_moved_nudged_and_deleted_together() {
 }
 
 #[test]
+fn the_selection_lines_up_and_spaces_out_in_one_step_and_stays_selected() {
+    use crate::canvas::Event;
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    let items = vec![("detail".to_owned(), 0), ("detail".to_owned(), 1), ("report_footer".to_owned(), 0)];
+    let lefts = |d: &Designer| items.iter().map(|(band, index)| d.element(band, *index).map(|e| e.x_mm)).collect::<Vec<_>>();
+    assert!(lefts(&d).windows(2).any(|w| w[0] != w[1]), "the sample's elements start apart: {:?}", lefts(&d));
+    d.apply(Event::SelectMany { items: items.clone(), add: false });
+    d.arrange_selection("report.alignElements", ("edge", "left"));
+    assert!(lefts(&d).windows(2).all(|w| w[0] == w[1]), "{:?}", lefts(&d));
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Align elements"));
+    assert_eq!(d.selection(), items, "the selection stays");
+    // Spaced out from where they were (lined up on one edge, they have no room to spread).
+    d.undo();
+    d.apply(Event::SelectMany { items: items.clone(), add: false });
+    d.arrange_selection("report.distributeElements", ("axis", "horizontal"));
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Space elements evenly"));
+    assert_eq!(d.selection(), items);
+}
+
+#[test]
 fn with_the_mouse_a_rectangle_selects_and_a_drag_moves_the_selection() {
     let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
     d.open_sample("rentals");

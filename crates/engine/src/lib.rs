@@ -1156,6 +1156,77 @@ mod tests {
     }
 
     #[test]
+    fn selected_elements_line_up_and_space_out_in_one_step() {
+        let mut s = Session::default();
+        s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();
+        // Three detail elements and one of the report footer, at different places and sizes.
+        let picked = [("detail", 0), ("detail", 1), ("detail", 2), ("report_footer", 0)];
+        for (n, (band, index)) in picked.iter().enumerate() {
+            let e = &mut s.report.band_mut(band).unwrap().elements[*index];
+            let n = n as f64;
+            (e.x_mm, e.y_mm, e.width_mm, e.height_mm) = (5.0 + 37.0 * n, 0.5 + 1.5 * n, 30.0 - 7.0 * n, 3.0 + n);
+        }
+        let start = s.report.clone();
+        let all = |s: &Session| picked.map(|(band, index)| s.report.bands().into_iter().find(|(n, _)| n == band).unwrap().1.elements[index].clone());
+        let items: Vec<Json> = picked.iter().map(|(band, index)| json!({"band": band, "index": index})).collect();
+        let before = all(&s);
+        let low = before.iter().map(|e| e.x_mm).fold(f64::INFINITY, f64::min);
+        let high = before.iter().map(|e| e.x_mm + e.width_mm).fold(0.0, f64::max);
+        let near = |a: f64, b: f64| (a - b).abs() < 0.002;
+        // Left, right and centre: across the bands, on the selection's outer edges or its middle.
+        for (edge, point, want) in [
+            ("left", Box::new(|e: &reportcraft_model::Element| e.x_mm) as Box<dyn Fn(&reportcraft_model::Element) -> f64>, low),
+            ("right", Box::new(|e: &reportcraft_model::Element| e.x_mm + e.width_mm), high),
+            ("center", Box::new(|e: &reportcraft_model::Element| e.x_mm + e.width_mm / 2.0), (low + high) / 2.0),
+        ] {
+            let r = s.execute("report.alignElements", &json!({"elements": items, "edge": edge})).unwrap();
+            assert!(r["changed"].as_u64().unwrap() >= 3, "{edge}: {r}");
+            assert!(all(&s).iter().all(|e| near(point(e), want)), "{edge}: {:?}", all(&s));
+            assert!(all(&s).iter().zip(&before).all(|(e, b)| e.y_mm == b.y_mm && e.width_mm == b.width_mm), "{edge} moves across only");
+            s.execute("edit.undo", &json!({})).unwrap();
+            assert_eq!(s.report, start, "{edge} is one step");
+        }
+        // Top and bottom: in each element's own band.
+        s.execute("report.alignElements", &json!({"elements": items, "edge": "top"})).unwrap();
+        let top = before.iter().map(|e| e.y_mm).fold(f64::INFINITY, f64::min);
+        assert!(all(&s).iter().all(|e| near(e.y_mm, top)));
+        s.report = start.clone();
+        s.execute("report.alignElements", &json!({"elements": items, "edge": "bottom"})).unwrap();
+        let bottom = before.iter().map(|e| e.y_mm + e.height_mm).fold(0.0, f64::max);
+        assert!(all(&s).iter().all(|e| near(e.y_mm + e.height_mm, bottom)));
+        s.report = start.clone();
+        // Spaced out across: the outer edges stay, the gaps between neighbours are equal.
+        s.execute("report.distributeElements", &json!({"elements": items, "axis": "horizontal"})).unwrap();
+        let mut after = all(&s).to_vec();
+        after.sort_by(|a, b| a.x_mm.total_cmp(&b.x_mm));
+        let gaps: Vec<f64> = after.windows(2).map(|w| w[1].x_mm - (w[0].x_mm + w[0].width_mm)).collect();
+        assert!(near(after[0].x_mm, low) && near(after[3].x_mm + after[3].width_mm, high), "{after:?}");
+        assert!(gaps.iter().all(|g| near(*g, gaps[0])) && gaps[0] > 0.0, "{gaps:?}");
+        assert!(all(&s).iter().zip(&before).all(|(e, b)| e.y_mm == b.y_mm), "across only");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.report, start);
+        // Too few elements, or an unknown edge, axis or element: an error and nothing changes.
+        for (id, params) in [
+            ("report.alignElements", json!({"elements": [items[0], items[0]], "edge": "left"})),
+            ("report.alignElements", json!({"elements": items, "edge": "centre"})),
+            ("report.alignElements", json!({"elements": [items[0], {"band": "detail", "index": 99}], "edge": "left"})),
+            ("report.distributeElements", json!({"elements": [items[0], items[1]], "axis": "horizontal"})),
+            ("report.distributeElements", json!({"elements": items, "axis": "diagonal"})),
+        ] {
+            assert!(s.execute(id, &params).is_err(), "{id} {params}");
+            assert_eq!(s.report, start);
+        }
+        // Elements wider together than the room between the outer edges overlap, each within them.
+        for (n, width) in [1.0, 100.0, 100.0].into_iter().enumerate() {
+            let e = &mut s.report.detail.elements[n];
+            (e.x_mm, e.width_mm) = (50.0, width);
+        }
+        s.execute("report.distributeElements", &json!({"elements": &items[..3], "axis": "horizontal"})).unwrap();
+        let inside = |e: &reportcraft_model::Element| e.x_mm > 49.99 && e.x_mm + e.width_mm < 150.01;
+        assert!(s.report.detail.elements[..3].iter().all(inside), "{:?}", &s.report.detail.elements[..3]);
+    }
+
+    #[test]
     fn report_edits_are_undone_and_redone() {
         let mut s = Session::default();
         s.execute("file.openSample", &json!({"name": "rentals"})).unwrap();

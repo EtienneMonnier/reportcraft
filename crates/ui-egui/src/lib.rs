@@ -921,6 +921,8 @@ impl Designer {
                 if ui.add_enabled(selected, egui::Button::new(delete)).clicked() {
                     self.delete_selected();
                 }
+                ui.separator();
+                self.arrange_menus(ui);
             });
             ui.menu_button(tl!("Insert"), |ui| {
                 for kind in
@@ -1313,6 +1315,43 @@ impl Designer {
             return;
         }
         if self.run_as("report.setElements", json!({"elements": changes}), Some(step)).is_some() {
+            // The same elements, at the same indexes.
+            self.select(selection);
+        }
+    }
+
+    /// Edit ▸ Align and Edit ▸ Space evenly, for two or three selected elements at least.
+    fn arrange_menus(&mut self, ui: &mut egui::Ui) {
+        let count = self.selection().len();
+        ui.menu_button(tl!("Align"), |ui| {
+            for (label, edge) in
+                [("Left", "left"), ("Centre", "center"), ("Right", "right"), ("Top", "top"), ("Middle", "middle"), ("Bottom", "bottom")]
+            {
+                if edge == "top" {
+                    ui.separator();
+                }
+                if ui.add_enabled(count >= 2, egui::Button::new(tl!(label))).clicked() {
+                    self.arrange_selection("report.alignElements", ("edge", edge));
+                }
+            }
+        });
+        ui.menu_button(tl!("Space evenly"), |ui| {
+            for (label, axis) in [("Across", "horizontal"), ("Down", "vertical")] {
+                if ui.add_enabled(count >= 3, egui::Button::new(tl!(label))).clicked() {
+                    self.arrange_selection("report.distributeElements", ("axis", axis));
+                }
+            }
+        });
+    }
+
+    /// Lines up (`report.alignElements`) or spaces out (`report.distributeElements`) every selected
+    /// element: one step that keeps the selection.
+    pub(crate) fn arrange_selection(&mut self, command: &str, (key, value): (&str, &str)) {
+        let selection = self.selection();
+        let mut params = serde_json::Map::new();
+        params.insert("elements".into(), selection.iter().map(|(band, index)| json!({"band": band, "index": index})).collect());
+        params.insert(key.into(), Json::from(value));
+        if self.run(command, Json::Object(params)).is_some() {
             // The same elements, at the same indexes.
             self.select(selection);
         }
