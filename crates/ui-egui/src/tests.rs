@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use reportcraft_engine::Session;
-use reportcraft_model::Content;
+use reportcraft_model::{Content, Element};
 
 use crate::{Designer, NoDialogs, canvas, preview};
 
@@ -1351,7 +1351,11 @@ fn an_element_is_copied_pasted_beside_itself_and_into_another_band() {
     assert!(d.status().contains("copy an element first"), "{}", d.status());
     d.selected = Some(("detail".into(), 0));
     let json = d.copy_selected().unwrap_or_default();
-    assert_eq!(crate::clipboard::element_of(&json), Some(original.clone()), "the system clipboard gets the element's JSON");
+    assert_eq!(
+        crate::clipboard::elements_of(&json).map(|p| p[0].element.clone()),
+        Some(original.clone()),
+        "the system clipboard gets the element's JSON"
+    );
     // Pasted into its own band: 2 mm right, and down as far as the band leaves room.
     d.paste(None);
     let band = d.session().report.detail.height_mm;
@@ -1414,7 +1418,7 @@ fn ctrl_d_duplicates_and_the_window_s_copy_and_paste_events_reach_the_designer()
     assert_eq!(d.session().report.detail.elements.len(), detail + 2);
     // The system clipboard still holds the copied element's JSON: Paste steps on from the last copy.
     let json = copied.text.clone();
-    let x = d.clipboard.as_ref().map_or(0.0, |c| c.element.x_mm);
+    let x = d.clipboard.as_ref().map_or(0.0, |c| c.items[0].element.x_mm);
     frame_with(&ctx, &mut d, vec![egui::Event::Paste(json)]);
     assert_eq!(d.session().report.detail.elements.last().map(|e| e.x_mm), Some(x + 2.0), "not on top of the last copy");
     // An element's JSON from another window is pasted as it is written, into the selected band.
@@ -1434,11 +1438,81 @@ fn ctrl_d_duplicates_and_the_window_s_copy_and_paste_events_reach_the_designer()
 
 #[test]
 fn pasted_text_is_an_element_only_when_it_reads_as_one() {
-    assert!(crate::clipboard::element_of("hello").is_none());
-    assert!(crate::clipboard::element_of("{\"x_mm\": 1}").is_none(), "an element needs its content and size");
-    assert!(crate::clipboard::element_of(&"{".repeat(30_000_000)).is_none(), "past the cap it isn't even read");
+    assert!(crate::clipboard::elements_of("hello").is_none());
+    assert!(crate::clipboard::elements_of("{\"x_mm\": 1}").is_none(), "an element needs its content and size");
+    assert!(crate::clipboard::elements_of(&"{".repeat(30_000_000)).is_none(), "past the cap it isn't even read");
     let el = canvas::FieldDrop::Field("days".into()).element(1.0, 2.0);
-    assert_eq!(crate::clipboard::element_of(&serde_json::to_string(&el).unwrap_or_default()), Some(el));
+    let read = crate::clipboard::elements_of(&serde_json::to_string(&el).unwrap_or_default());
+    assert_eq!(read.map(|p| p[0].element.clone()), Some(el));
+    assert!(crate::clipboard::elements_of("{\"elements\": []}").is_none(), "no elements, nothing to paste");
+}
+
+#[test]
+fn several_elements_are_copied_pasted_cut_and_duplicated_in_one_step_and_stay_lined_up() {
+    use crate::canvas::Event;
+    let two = |band: &str| vec![(band.to_owned(), 0), (band.to_owned(), 1)];
+    let mut d = Designer::new(Session::default(), Box::new(NoDialogs));
+    d.open_sample("rentals");
+    // Two elements at different heights and off the grid, the lower one near the band's bottom.
+    d.session.report.detail.height_mm = 12.0;
+    for (el, (y, h)) in d.session.report.detail.elements.iter_mut().zip([(1.25, 4.0), (6.25, 5.0)]) {
+        (el.y_mm, el.height_mm) = (y, h);
+    }
+    let start = d.session().report.clone();
+    let count = start.detail.elements.len();
+    let from: Vec<_> = start.detail.elements[..2].to_vec();
+    let last_two = |d: &Designer, band: &str| {
+        let bands = d.session().report.bands();
+        let Some((_, b)) = bands.iter().find(|(n, _)| n == band) else { panic!("{band}") };
+        b.elements[b.elements.len() - 2..].to_vec()
+    };
+    // Clicked in the other order: the copies still overlap as the originals do.
+    d.apply(Event::SelectMany { items: two("detail").into_iter().rev().collect(), add: false });
+    let text = d.copy_selected().unwrap_or_default();
+    d.paste(None);
+    let pasted = last_two(&d, "detail");
+    assert_eq!((&pasted[0].content, &pasted[1].content), (&from[0].content, &from[1].content));
+    // Both step aside by as much, up from the band's bottom together.
+    let shift = |to: &[Element], i: usize| (to[i].x_mm - from[i].x_mm, to[i].y_mm - from[i].y_mm);
+    assert_eq!(shift(&pasted, 0), shift(&pasted, 1));
+    assert_eq!(shift(&pasted, 0).0, 2.0);
+    assert!(pasted[1].y_mm + pasted[1].height_mm <= 12.0, "{pasted:?}");
+    assert_eq!(d.selection(), vec![("detail".to_owned(), count), ("detail".to_owned(), count + 1)], "the copies are selected");
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Paste elements"));
+    d.undo();
+    assert_eq!(d.session().report, start, "one step");
+    // Copied from one band, they all go into the selected one.
+    d.apply(Event::SelectBand("report_footer".into()));
+    d.paste(None);
+    assert_eq!(d.selection().iter().filter(|(b, _)| b == "report_footer").count(), 2);
+    d.undo();
+    // Cut, then brought back.
+    d.apply(Event::SelectMany { items: two("detail"), add: false });
+    assert!(d.cut_selected().is_some());
+    assert_eq!(d.session().report.detail.elements, start.detail.elements[2..]);
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Cut elements"));
+    d.undo();
+    // From several bands, each goes back into its own, whatever is selected.
+    let items = vec![("detail".to_owned(), 0), ("report_footer".to_owned(), 0)];
+    d.apply(Event::SelectMany { items: items.clone(), add: false });
+    let both = d.copy_selected().unwrap_or_default();
+    d.apply(Event::SelectBand("page_header".into()));
+    d.paste(None);
+    let bands = |d: &Designer| d.selection().into_iter().map(|(b, _)| b).collect::<Vec<_>>();
+    assert_eq!(bands(&d), ["detail", "report_footer"]);
+    d.undo();
+    d.apply(Event::SelectMany { items, add: false });
+    d.duplicate_selected();
+    assert_eq!(bands(&d), ["detail", "report_footer"]);
+    assert_eq!(d.menu_steps().0.as_deref(), Some("Undo Duplicate elements"));
+    // Another window: pasted where they were written; a band it doesn't have gives way to the detail.
+    let mut other = Designer::new(Session::default(), Box::new(NoDialogs));
+    other.session.report.detail.height_mm = 12.0;
+    other.paste(Some(&text));
+    let there = last_two(&other, "detail");
+    assert_eq!((shift(&there, 0), shift(&there, 1)), ((0.0, 0.0), (0.0, 0.0)));
+    other.paste(Some(&both.replace("report_footer", "groups[7].footer")));
+    assert_eq!(bands(&other), ["detail", "detail"], "{}", other.status());
 }
 
 #[test]

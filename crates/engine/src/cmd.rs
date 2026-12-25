@@ -287,6 +287,14 @@ static COMMANDS: &[CommandSpec] = &[
         run: report_add_element,
     },
     CommandSpec {
+        id: "report.addElements",
+        label: "Add elements",
+        menu: "Insert",
+        params: r#"{"elements": [{"band": string, "element": {…}}] (several elements added at once, in this order, one undo step: a group pasted or duplicated; at most 4096)} (answers each one's band and index)"#,
+        access: Access::Edit,
+        run: report_add_elements,
+    },
+    CommandSpec {
         id: "report.setElement",
         label: "Element properties",
         menu: "Report",
@@ -1538,16 +1546,34 @@ fn report_remove_element(s: &mut Session, params: &Json) -> EngineResult<Json> {
     })
 }
 
-/// Most elements `report.setElements` and `report.removeElements` take at once.
+/// Most elements the commands on several elements (`report.addElements`, `report.setElements`…)
+/// take at once.
 const MAX_ELEMENTS_AT_ONCE: usize = 4_096;
 
-/// The `elements` list of `report.setElements` / `report.removeElements`: each item's band and index.
+/// The `elements` list of a command on several elements, within the cap.
 fn element_list<'p>(command: &str, params: &'p Json) -> EngineResult<&'p Vec<Json>> {
     let list = params.get("elements").and_then(Json::as_array).ok_or_else(|| bad(command, "`elements` (a list) is required"))?;
     if list.len() > MAX_ELEMENTS_AT_ONCE {
         return Err(bad(command, format!("at most {MAX_ELEMENTS_AT_ONCE} elements at once")));
     }
     Ok(list)
+}
+
+fn report_add_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
+    const CMD: &str = "report.addElements";
+    let mut added = Vec::new();
+    for item in element_list(CMD, params)? {
+        added.push((item, element_param(CMD, item)?));
+    }
+    edit_report(s, CMD, |r| {
+        let mut places = Vec::with_capacity(added.len());
+        for (item, element) in added {
+            let band = band_param(r, CMD, item)?;
+            band.elements.push(element);
+            places.push(json!({"band": item["band"], "index": band.elements.len() - 1}));
+        }
+        Ok(json!({"elements": places}))
+    })
 }
 
 fn report_set_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {

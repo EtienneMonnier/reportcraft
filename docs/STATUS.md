@@ -401,9 +401,10 @@
   lined up on the selection's outer edges or its middle (Edit ▸ Align: left, centre, right, top,
   middle, bottom; heights in each element's own band) or spaced out with equal gaps (Edit ▸ Space
   evenly: across, down), one undo step each (`report.alignElements`, `report.distributeElements`),
-  elements cut, copied, pasted and duplicated (Edit menu, Ctrl+X/C/V/D; a paste goes into the
-  selected band, beside the original in its own band; the system clipboard carries the element as
-  JSON to another window), deleted with
+  one or several elements cut, copied, pasted and duplicated in one undo step (Edit menu,
+  Ctrl+X/C/V/D; a paste goes into the selected band, beside the original in its own band; several
+  keep their arrangement, and those copied from several bands go back into their own;
+  `report.addElements`; the system clipboard carries them as JSON to another window), deleted with
   Delete, inserted from the Insert menu (text, field, formula, total, page number, line, box); the
   properties panel edits the selected element (position, size, content, style, colours, format,
   conditions), band (height, conditions, keep with next) or the report (title, language, paper,
@@ -501,7 +502,7 @@
   covers the page's rows; the page header, drawn before its page is laid out, totals none
   (`RUNNINGSUM([amount], "report") - [amount]` there is the amount brought forward), and
   `report.validate` says so.
-- CLI and MCP server reaching every command. 461 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
+- CLI and MCP server reaching every command. 462 tests (plus 17 live tests run on demand: 9 PostgreSQL, 8 SQL Server), including 40 golden rendering snapshots; `cargo xtask ci` green.
 
 ## Not yet
 - No ODBC source yet, so no Advantage (see `ROADMAP.md`); SQL Server only with SQL Server logins.
