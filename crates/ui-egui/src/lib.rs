@@ -1359,19 +1359,22 @@ impl Designer {
 
     /// Deletes the selected elements (one step).
     pub fn delete_selected(&mut self) {
-        let selection = self.selection();
-        if selection.len() > 1 {
-            let items: Vec<Json> = selection.iter().map(|(band, index)| json!({"band": band, "index": index})).collect();
-            if self.run("report.removeElements", json!({"elements": items})).is_some() {
-                self.select(Vec::new());
-            }
-            return;
+        self.remove_selected(None);
+    }
+
+    /// Removes the selected elements in one undo step, named `step` or after the command; `false`
+    /// when nothing went.
+    fn remove_selected(&mut self, step: Option<&str>) -> bool {
+        let items: Vec<Json> = self.selection().iter().map(|(band, index)| json!({"band": band, "index": index})).collect();
+        let removed = match items.as_slice() {
+            [] => None,
+            [one] => self.run_as("report.removeElement", one.clone(), step),
+            _ => self.run_as("report.removeElements", json!({"elements": items}), step),
+        };
+        if removed.is_some() {
+            self.select(Vec::new());
         }
-        if let Some((band, index)) = self.selected.take()
-            && self.run("report.removeElement", json!({"band": band, "index": index})).is_none()
-        {
-            self.selected = Some((band, index));
-        }
+        removed.is_some()
     }
 
     /// The working copy for what is selected, taken again after every change to the session.
@@ -1421,10 +1424,7 @@ impl Designer {
                     ui.label(format!("{} · {index}", canvas::band_title(report, band)));
                 });
                 if selected > 1 {
-                    ui.label(tf!(
-                        "{n} elements selected: they move, nudge and delete together; this panel edits the last one clicked.",
-                        n = selected
-                    ));
+                    ui.label(tf!("{n} elements selected: they move, copy and delete together; this panel edits the last one clicked.", n = selected));
                 }
                 props::element(ui, el, &fields, &datasets, &report.locale)
                     .then(|| ("report.setElement", json!({"band": band, "index": index, "element": el})))

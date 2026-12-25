@@ -186,7 +186,7 @@ Anything marked **decision** waits for a maintainer.
       - [ ] Same width or height for the selection, and lining up with the last clicked element instead of the selection's outer edges
   - [x] The arrow keys move the selected element: 0.5 mm, 5 mm with Shift (#16)
   - [x] Cut, copy, paste and duplicate the selected element (Edit menu, Ctrl+X/C/V/D), through the system clipboard as JSON between windows (#16)
-    - [ ] Copy and paste several elements (several can be selected now; copy takes the last clicked)
+    - [x] Several elements cut, copied, pasted and duplicated together, keeping their arrangement (`report.addElements`) (#16)
   - [x] Band height dragged on the canvas by its bottom edge, never above its lowest element (#16)
   - [x] Barcodes edited in the panel; parameters in the structure window
   - [ ] Subreports edited in the designer (today in the file)

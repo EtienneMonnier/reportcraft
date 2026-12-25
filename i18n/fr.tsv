@@ -289,7 +289,7 @@
 	Space evenly	Espacer régulièrement
 	Across	Horizontalement
 	Down	Verticalement
-	{n} elements selected: they move, nudge and delete together; this panel edits the last one clicked.	{n} éléments sélectionnés : ils se déplacent et se suppriment ensemble ; ce panneau modifie le dernier cliqué.
+	{n} elements selected: they move, copy and delete together; this panel edits the last one clicked.	{n} éléments sélectionnés : ils se déplacent, se copient et se suppriment ensemble ; ce panneau modifie le dernier cliqué.
 	The system's language	Langue du système
 	Cut	Couper
 	Copy	Copier
@@ -298,7 +298,13 @@
 	Cut element	Couper l'élément
 	Paste element	Coller l'élément
 	Duplicate element	Dupliquer l'élément
+	Cut elements	Couper les éléments
+	Paste elements	Coller les éléments
+	Duplicate elements	Dupliquer les éléments
+	Add elements	Ajouter des éléments
 	Element copied	Élément copié
+	{n} elements copied	{n} éléments copiés
+	Copied, but too large to paste into another window	Copié, mais trop volumineux pour être collé dans une autre fenêtre
 	Nothing to paste: copy an element first	Rien à coller : copiez d'abord un élément
 	Change picture	Changer l'image
 	Add element	Ajouter un élément

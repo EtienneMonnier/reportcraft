@@ -4248,6 +4248,7 @@ dependencies = [
  "reportcraft-model",
  "reportcraft-pdf",
  "rusqlite",
+ "serde",
  "serde_json",
 ]
 

@@ -1137,6 +1137,18 @@ mod tests {
         assert_eq!(s.report.report_footer.elements.len(), footer.len() - 1);
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(s.report.detail.elements, detail);
+        // Added in the order given, each at the end of its band, and undone together.
+        let r = s
+            .execute(
+                "report.addElements",
+                &json!({"elements": [{"band": "detail", "element": a}, {"band": "report_footer", "element": b}, {"band": "detail", "element": b}]}),
+            )
+            .unwrap();
+        let (d, f) = (detail.len(), footer.len());
+        assert_eq!(r["elements"], json!([{"band": "detail", "index": d}, {"band": "report_footer", "index": f}, {"band": "detail", "index": d + 1}]));
+        assert_eq!((s.report.detail.elements[d].x_mm, s.report.detail.elements[d + 1].y_mm), (1.5, 2.0));
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!((&s.report.detail.elements, &s.report.report_footer.elements), (&detail, &footer));
         // One bad item and nothing changes.
         let before = s.report.clone();
         let many = vec![json!({"band": "detail", "index": 0}); 5_000];
@@ -1146,6 +1158,8 @@ mod tests {
                 json!({"elements": [{"band": "detail", "index": 0, "element": a}, {"band": "detail", "index": 99, "element": a}]}),
             ),
             ("report.setElements", json!({"elements": [{"band": "detail", "index": 0}]})),
+            ("report.addElements", json!({"elements": [{"band": "detail", "element": a}, {"band": "nowhere", "element": a}]})),
+            ("report.addElements", json!({"elements": [{"band": "detail", "element": a}, {"band": "detail"}]})),
             ("report.removeElements", json!({"elements": [{"band": "detail", "index": 0}, {"band": "nowhere", "index": 0}]})),
             ("report.removeElements", json!({"elements": "detail"})),
             ("report.removeElements", json!({"elements": many})),

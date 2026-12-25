@@ -2300,7 +2300,7 @@ answers.
 
 ## Cut, copy, paste and duplicate in the designer (R3.2)
 - **A designer action, not an engine command**: copying changes nothing in the report, and a
-  paste is `report.addElement` (and a cut `report.removeElement`), so agents and the CLI already
+  paste is `report.addElements` (and a cut `report.removeElement`), so agents and the CLI already
   reach the same edits. Each is one undo step: "Cut element", "Paste element", "Duplicate element".
 - **Where a paste goes**: into the selected element's band, else the selected band, else the band
   it was copied from. Into the band it came from it moves 2 mm right and down, so it doesn't hide
@@ -2313,7 +2313,7 @@ answers.
   text is read only below a cap (a picture at its size cap, in base64, and 1 MB) and only as an
   element; the report then validates it as any other added element.
 - **Duplicate** (Ctrl+D) adds the copy beside the original without touching the clipboard.
-- Not done: several elements at once (it waits for multiple selection).
+- Several elements at once: see "Copying several elements" below.
 
 ## Arrow keys move the selected element (R3.2)
 - One grid step (0.5 mm) per press, 5 mm with Shift, as banded designers do; never past the
@@ -2410,3 +2410,25 @@ answers.
 - **Positions** are rounded to the thousandth of a millimetre and not snapped to the grid: snapping
   a lined-up right edge would move the left one off it, and the file shouldn't keep
   `3.0000000000000004`.
+
+## Copying several elements (R3.2)
+- **`report.addElements`** adds several elements in one edit and one undo step, all or nothing, as
+  `report.setElements` and `report.removeElements` change and remove them; it answers each one's
+  band and index, so the designer selects the copies. The designer pastes one element with it too.
+- **A band too low for them grows** (`grow_bands`), in the same step, when elements come from
+  another band or window: a new report's bands have no height, and copies squeezed to their top
+  would print one over the other, rows included. In the band they came from, it stays as it is.
+- **Which band**: elements copied from one band follow the rule for one element (the band the
+  person is in, else the one they came from). Copied from several bands, each goes back into its
+  own, whatever is selected: a heading and its column piled into one band would be no use. A band
+  the report doesn't have (another window's third group) gives way to the selected band, or the
+  detail band; the paste isn't refused for it.
+- **The arrangement is kept**: the copies that share a band step aside, and up from the band's
+  bottom, by one common distance. Each kept inside the band on its own would lose the line they
+  were on. For the same reason a copy is no longer snapped to the grid: it keeps the place of an
+  element lined up off it.
+- **Order**: copies are added in the order the band draws them, not in the order of the clicks, so
+  a text over a rectangle stays over it.
+- **The system clipboard** carries one element as its own JSON, as before, and several as
+  `{"elements": [{"band", "element"}]}`. Several large pictures may pass the size a paste reads:
+  copying says so, and pasting in the same window still works.

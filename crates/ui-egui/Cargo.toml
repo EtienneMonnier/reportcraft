@@ -13,6 +13,7 @@ reportcraft-model.workspace = true
 reportcraft-layout.workspace = true
 reportcraft-engine.workspace = true
 egui = { workspace = true, features = ["default_fonts"] }
+serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 craft-i18n.workspace = true
