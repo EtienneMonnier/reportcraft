@@ -290,7 +290,7 @@ static COMMANDS: &[CommandSpec] = &[
         id: "report.addElements",
         label: "Add elements",
         menu: "Insert",
-        params: r#"{"elements": [{"band": string, "element": {…}}] (several elements added at once, in this order, one undo step: a group pasted or duplicated; at most 4096)} (answers each one's band and index)"#,
+        params: r#"{"elements": [{"band": string, "element": {…}}] (several elements added at once, in this order, one undo step: a group pasted or duplicated; at most 4096), "grow_bands"?: boolean (a band too low for the elements it gets is made high enough)} (answers each one's band and index)"#,
         access: Access::Edit,
         run: report_add_elements,
     },
@@ -1561,6 +1561,7 @@ fn element_list<'p>(command: &str, params: &'p Json) -> EngineResult<&'p Vec<Jso
 
 fn report_add_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
     const CMD: &str = "report.addElements";
+    let grow = params.get("grow_bands").and_then(Json::as_bool).unwrap_or(false);
     let mut added = Vec::new();
     for item in element_list(CMD, params)? {
         added.push((item, element_param(CMD, item)?));
@@ -1569,6 +1570,9 @@ fn report_add_elements(s: &mut Session, params: &Json) -> EngineResult<Json> {
         let mut places = Vec::with_capacity(added.len());
         for (item, element) in added {
             let band = band_param(r, CMD, item)?;
+            if grow {
+                band.height_mm = band.height_mm.max(element.y_mm + element.height_mm.max(0.0));
+            }
             band.elements.push(element);
             places.push(json!({"band": item["band"], "index": band.elements.len() - 1}));
         }

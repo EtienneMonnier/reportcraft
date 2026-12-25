@@ -1513,6 +1513,17 @@ fn several_elements_are_copied_pasted_cut_and_duplicated_in_one_step_and_stay_li
     assert_eq!((shift(&there, 0), shift(&there, 1)), ((0.0, 0.0), (0.0, 0.0)));
     other.paste(Some(&both.replace("report_footer", "groups[7].footer")));
     assert_eq!(bands(&other), ["detail", "detail"], "{}", other.status());
+    // Into a new report, whose bands have no height: they keep their places and the band grows to
+    // hold them, in the same step.
+    let mut new = Designer::new(Session::default(), Box::new(NoDialogs));
+    let empty = new.session().report.clone();
+    assert_eq!(empty.detail.height_mm, 0.0);
+    new.paste(Some(&text));
+    let there = last_two(&new, "detail");
+    assert_eq!((shift(&there, 0), shift(&there, 1)), ((0.0, 0.0), (0.0, 0.0)));
+    assert_eq!(new.session().report.detail.height_mm, there[1].y_mm + there[1].height_mm);
+    new.undo();
+    assert_eq!(new.session().report, empty);
 }
 
 #[test]

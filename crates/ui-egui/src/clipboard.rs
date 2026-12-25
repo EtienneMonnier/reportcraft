@@ -1,8 +1,7 @@
 //! Cut, copy, paste and duplicate the selected elements (Edit menu, Ctrl+X, Ctrl+C, Ctrl+V,
 //! Ctrl+D). The designer keeps what was copied; it also goes to the system clipboard as JSON,
 //! so it can be pasted into another designer window, and a paste whose text is such JSON pastes
-//! those elements. Pasting adds them with `report.addElement` (`report.addElements` for several),
-//! one undo step.
+//! those elements. Pasting adds them with `report.addElements`, one undo step.
 
 use reportcraft_model::{Element, Report};
 use serde::{Deserialize, Serialize};
@@ -78,8 +77,10 @@ fn destinations(report: &Report, items: &[Placed], target: Option<&str>) -> Vec<
 
 /// `items` placed in the bands `to`: moved right and down by [`PASTE_OFFSET_MM`] in the band they
 /// came from (`beside`), and kept inside each band's height when they fit there. Those that go into
-/// one band move together, so they stay lined up as they were.
-fn placed(report: &Report, items: &[Placed], to: Vec<String>, beside: bool) -> Vec<Placed> {
+/// one band move together, so they stay lined up as they were. Elements too tall together for a
+/// band they didn't come from keep their places there, and the answer's `true` asks for the band to
+/// grow (a new report's bands have no height at all).
+fn placed(report: &Report, items: &[Placed], to: Vec<String>, beside: bool) -> (Vec<Placed>, bool) {
     let mut out: Vec<Placed> = items
         .iter()
         .zip(to)
@@ -92,19 +93,23 @@ fn placed(report: &Report, items: &[Placed], to: Vec<String>, beside: bool) -> V
             Placed { band, element }
         })
         .collect();
+    let mut grow = false;
     for (name, band) in report.bands() {
         let here = || out.iter().filter(|p| p.band == name).map(|p| &p.element);
         let top = here().map(|e| e.y_mm).fold(f64::INFINITY, f64::min);
         let bottom = here().map(|e| e.y_mm + e.height_mm.max(0.0)).fold(f64::NEG_INFINITY, f64::max);
         // Whole grid steps up, never past the band's top.
         let up = (((bottom - band.height_mm) / SNAP_MM - 1e-6).ceil() * SNAP_MM).min(top);
-        if up > 0.0 {
+        let own = beside && items.iter().zip(&out).all(|(from, to)| to.band != name || from.band == name);
+        if !own && bottom - top > band.height_mm {
+            grow = true;
+        } else if up > 0.0 {
             for p in out.iter_mut().filter(|p| p.band == name) {
                 p.element.y_mm -= up;
             }
         }
     }
-    out
+    (out, grow)
 }
 
 /// A step's name for one element, or for several.
@@ -161,8 +166,8 @@ impl Designer {
         };
         let report = &self.session.report;
         let to = destinations(report, &items, self.paste_target().as_deref());
-        let items = placed(report, &items, to, beside);
-        if self.add_copies(&items, step(items.len(), "Paste element", "Paste elements")) {
+        let (items, grow) = placed(report, &items, to, beside);
+        if self.add_copies(&items, grow, step(items.len(), "Paste element", "Paste elements")) {
             // The next paste steps on from these copies.
             self.clipboard = Some(Clipboard { items, text });
         }
@@ -176,8 +181,8 @@ impl Designer {
             return;
         }
         let to = items.iter().map(|i| i.band.clone()).collect();
-        let items = placed(&self.session.report, &items, to, true);
-        self.add_copies(&items, step(items.len(), "Duplicate element", "Duplicate elements"));
+        let (items, grow) = placed(&self.session.report, &items, to, true);
+        self.add_copies(&items, grow, step(items.len(), "Duplicate element", "Duplicate elements"));
     }
 
     /// The band a paste goes into: the selected element's, or the selected band.
@@ -185,18 +190,12 @@ impl Designer {
         self.selected.as_ref().map(|(b, _)| b.clone()).or_else(|| self.selected_band.clone())
     }
 
-    /// Adds the elements to their bands and selects them; `false` (the reason in the status line)
-    /// when the report can't hold them.
-    fn add_copies(&mut self, items: &[Placed], step: &str) -> bool {
-        let place = |band: &Json, index: &Json| Some((band.as_str()?.to_owned(), usize::try_from(index.as_u64()?).ok()?));
-        let added = match items {
-            [one] => self.run_as("report.addElement", json!(one), Some(step)).map(|r| place(&json!(one.band), &r["index"]).into_iter().collect()),
-            several => self
-                .run_as("report.addElements", json!({"elements": several}), Some(step))
-                .map(|r| r["elements"].as_array().into_iter().flatten().filter_map(|p| place(&p["band"], &p["index"])).collect()),
-        };
-        let Some(added) = added else { return false };
-        self.select(added);
+    /// Adds the elements to their bands, made high enough for them with `grow`, and selects them;
+    /// `false` (the reason in the status line) when the report can't hold them.
+    fn add_copies(&mut self, items: &[Placed], grow: bool, step: &str) -> bool {
+        let Some(r) = self.run_as("report.addElements", json!({"elements": items, "grow_bands": grow}), Some(step)) else { return false };
+        let place = |p: &Json| Some((p["band"].as_str()?.to_owned(), usize::try_from(p["index"].as_u64()?).ok()?));
+        self.select(r["elements"].as_array().into_iter().flatten().filter_map(place).collect());
         true
     }
 }

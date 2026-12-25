@@ -2300,7 +2300,7 @@ answers.
 
 ## Cut, copy, paste and duplicate in the designer (R3.2)
 - **A designer action, not an engine command**: copying changes nothing in the report, and a
-  paste is `report.addElement` (and a cut `report.removeElement`), so agents and the CLI already
+  paste is `report.addElements` (and a cut `report.removeElement`), so agents and the CLI already
   reach the same edits. Each is one undo step: "Cut element", "Paste element", "Duplicate element".
 - **Where a paste goes**: into the selected element's band, else the selected band, else the band
   it was copied from. Into the band it came from it moves 2 mm right and down, so it doesn't hide
@@ -2414,8 +2414,10 @@ answers.
 ## Copying several elements (R3.2)
 - **`report.addElements`** adds several elements in one edit and one undo step, all or nothing, as
   `report.setElements` and `report.removeElements` change and remove them; it answers each one's
-  band and index, so the designer selects the copies. One element still goes through
-  `report.addElement`.
+  band and index, so the designer selects the copies. The designer pastes one element with it too.
+- **A band too low for them grows** (`grow_bands`), in the same step, when elements come from
+  another band or window: a new report's bands have no height, and copies squeezed to their top
+  would print one over the other, rows included. In the band they came from, it stays as it is.
 - **Which band**: elements copied from one band follow the rule for one element (the band the
   person is in, else the one they came from). Copied from several bands, each goes back into its
   own, whatever is selected: a heading and its column piled into one band would be no use. A band
